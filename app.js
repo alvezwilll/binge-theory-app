@@ -1,4 +1,4 @@
-// After Credits MVP — dados de demonstração.
+// Binge Theory MVP — dados de demonstração.
 // Produção: TMDB (metadados/onde assistir) + Supabase (contas/tracking/social).
 const TITLES = [
   {id:"interstellar",type:"Filme",title:"Interstellar",year:2014,genres:["Ficção científica","Drama"],
@@ -190,8 +190,8 @@ document.addEventListener("click",e=>{
   if(e.target.closest("[data-comment]"))toast("Comentários com proteção de spoilers chegam com as contas.");
   const login=e.target.closest("[data-login]");
   if(login){closeSheet("#loginBackdrop");
-    toast(login.dataset.login==="email"?"Conta criada (demonstração). Bem-vindo ao After Credits!":
-      `Entrada com ${login.dataset.login} (demonstração). Bem-vindo ao After Credits!`);}
+    toast(login.dataset.login==="email"?"Conta criada (demonstração). Bem-vindo ao Binge Theory!":
+      `Entrada com ${login.dataset.login} (demonstração). Bem-vindo ao Binge Theory!`);}
   const list=e.target.closest("[data-list]");
   if(list)toast(list.dataset.list==="want"&&state.want.size===0?
     "A tua lista Quero ver está vazia. Explora em Descobrir.":"Lista aberta (demonstração).");

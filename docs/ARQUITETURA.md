@@ -1,4 +1,4 @@
-# After Credits — arquitetura e plano
+# Binge Theory — arquitetura e plano
 
 ## Decisão de plataforma
 
@@ -34,7 +34,7 @@ e pode ser publicado grátis no GitHub Pages.
 - **TMDB API** (grátis, chave pessoal do Will): metadados, elenco/equipa,
   imagens, episódios, watch providers (origem JustWatch) por país.
 - **IMDb:** sem API gratuita oficial para notas. Não fazer scraping.
-  Mostrar nota TMDB + nota After Credits; botão "Ver no IMDb" quando houver id.
+  Mostrar nota TMDB + nota Binge Theory; botão "Ver no IMDb" quando houver id.
 - **Supabase** (grátis): utilizadores, tracking, notas, comentários,
   follows, listas. Row Level Security em todas as tabelas.
 

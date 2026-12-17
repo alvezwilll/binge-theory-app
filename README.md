@@ -1,4 +1,4 @@
-# After Credits
+# Binge Theory
 
 Rede social leve e fluida para cinéfilos e novos cinéfilos acompanharem filmes e séries:
 o que já viram, o que estão a ver, próximos episódios, listas, notas, comentários,
@@ -37,7 +37,7 @@ Depois abre `http://localhost:8000`.
 - **Dados de filmes/séries:** TMDB API (gratuita com chave de programador) —
   elenco, realizadores, equipa, sinopses, imagens e onde assistir
   (watch providers por país). A nota IMDb não tem API gratuita oficial;
-  mostramos a nota TMDB e a nota da comunidade After Credits, e ligamos à página IMDb.
+  mostramos a nota TMDB e a nota da comunidade Binge Theory, e ligamos à página IMDb.
 - **Código e publicação web:** GitHub + GitHub Pages (gratuitos em repo público).
 
 Nenhuma chave secreta vai para o repositório. Ver `.env.example`.
