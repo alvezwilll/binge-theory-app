@@ -271,3 +271,46 @@ document.addEventListener("click", async e=>{
   }
 });
 if(tmdbKey()) loadTrending();
+
+// Supabase: URL + chave pública ficam só no aparelho. Login email via Auth REST.
+function supa(){ return {url:localStorage.getItem("binge_supa_url")||"", key:localStorage.getItem("binge_supa_key")||""}; }
+async function supaAuth(path, body){
+  const {url,key}=supa();
+  if(!url||!key) throw new Error("sem-config");
+  const r=await fetch(`${url}/auth/v1/${path}`,{method:"POST",
+    headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.msg||data.message||("Auth "+r.status));
+  return data;
+}
+document.addEventListener("click", async e=>{
+  if(e.target.id==="saveSupabase"){
+    const url=$("#supabaseUrl").value.trim().replace(/\/$/,""), key=$("#supabaseKey").value.trim();
+    if(!url||!key){ toast("Cola o URL e a chave pública do Supabase."); return; }
+    localStorage.setItem("binge_supa_url",url); localStorage.setItem("binge_supa_key",key);
+    toast("Supabase ligado. Já podes criar conta com email no login.");
+  }
+  const login=e.target.closest("[data-login]");
+  if(login && login.dataset.login==="email"){
+    const email=$("#loginEmail").value.trim(), password=$("#loginPass").value;
+    if(!email||password.length<6){ toast("Email válido e palavra-passe com 6+ caracteres."); return; }
+    try{
+      let data;
+      try{ data=await supaAuth("signup",{email,password}); }
+      catch(err){ data=await supaAuth("token?grant_type=password",{email,password}); }
+      if(data.access_token) localStorage.setItem("binge_session",JSON.stringify(data));
+      closeSheet("#loginBackdrop");
+      toast(data.access_token?"Conta criada e sessão iniciada. Bem-vindo ao Binge Theory!":
+        "Conta criada. Confirma o email que o Supabase te enviou e depois entra.");
+    }catch(err){
+      toast(err.message==="sem-config"?"Primeiro liga o Supabase em Perfil.":"Não consegui: "+err.message);
+    }
+  }
+  if(login && ["Google","Apple","Facebook"].includes(login.dataset.login)){
+    const {url}=supa();
+    if(!url){ toast("Primeiro liga o Supabase em Perfil."); return; }
+    const provider=login.dataset.login.toLowerCase();
+    const redirect=encodeURIComponent(location.href);
+    location.href=`${url}/auth/v1/authorize?provider=${provider}&redirect_to=${redirect}`;
+  }
+});
