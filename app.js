@@ -367,8 +367,23 @@ let searchTimer=null;
 async function tmdbSearch(q){
   if(!tmdbKey()) return false;
   try{
-    const data=await tmdb(`/search/multi?query=${encodeURIComponent(q)}&include_adult=false`);
-    const items=(data.results||[]).filter(x=>x.media_type==="movie"||x.media_type==="tv"||x.media_type==="person").slice(0,18);
+    const enc=encodeURIComponent(q);
+    const [moviesPt,moviesEn,tvPt,tvEn,people]=await Promise.all([
+      tmdb(`/search/movie?query=${enc}&include_adult=false`),
+      fetch(`${TMDB}/search/movie?api_key=${encodeURIComponent(tmdbKey())}&language=en-US&query=${enc}`).then(r=>r.json()),
+      tmdb(`/search/tv?query=${enc}&include_adult=false`),
+      fetch(`${TMDB}/search/tv?api_key=${encodeURIComponent(tmdbKey())}&language=en-US&query=${enc}`).then(r=>r.json()),
+      tmdb(`/search/person?query=${enc}&include_adult=false`)
+    ]);
+    const seen=new Map();
+    const add=(list,type)=>{(list.results||[]).forEach(x=>{
+      const k=type+"-"+x.id;
+      if(!seen.has(k)) seen.set(k,{...x,media_type:type});
+    });};
+    add(moviesPt,"movie"); add(tvPt,"tv"); add(moviesEn,"movie"); add(tvEn,"tv");
+    const titles=[...seen.values()].sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,15);
+    const persons=(people.results||[]).slice(0,3).map(x=>({...x,media_type:"person"}));
+    const items=[...persons,...titles];
     $("#discoverGrid").innerHTML=items.map(x=>{
       if(x.media_type==="person"){
         const img=x.profile_path?`https://image.tmdb.org/t/p/w342${x.profile_path}`:"";
@@ -381,9 +396,10 @@ async function tmdbSearch(q){
       const original=x.original_title||x.original_name||"";
       const year=(x.release_date||x.first_air_date||"").slice(0,4);
       const img=x.poster_path?`https://image.tmdb.org/t/p/w342${x.poster_path}`:"";
+      const kind=x.media_type==="tv"?"Série":"Filme";
       return `<button class="tile" data-tmdb="${x.id}" data-type="${x.media_type}">
         <span class="poster" style="background:#2e4a5a center/cover url('${img}')">${img?"":title}</span>
-        <strong>${title}</strong><span>★ ${(x.vote_average||0).toFixed(1)} · ${year}${original&&original!==title?" · "+original:""}</span></button>`;
+        <strong>${title}</strong><span>${kind} · ★ ${(x.vote_average||0).toFixed(1)} · ${year}${original&&original!==title?" · "+original:""}</span></button>`;
     }).join("");
     $("#discoverEmpty").hidden=items.length>0;
     return true;
@@ -401,7 +417,10 @@ document.addEventListener("click",async e=>{
   if(person&&tmdbKey()){
     try{
       const d=await tmdb(`/person/${person.dataset.person}?append_to_response=combined_credits`);
-      const credits=[...(d.combined_credits?.cast||[])].sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,10);
+      const allCredits=[...(d.combined_credits?.cast||[]),
+        ...(d.combined_credits?.crew||[]).filter(c=>["Director","Writer","Creator","Executive Producer"].includes(c.job))];
+      const seenC=new Map(); allCredits.forEach(c=>{const k=c.media_type+"-"+c.id; if(!seenC.has(k)) seenC.set(k,c);});
+      const credits=[...seenC.values()].sort((a,b)=>String(b.release_date||b.first_air_date||"").localeCompare(String(a.release_date||a.first_air_date||""))).slice(0,30);
       $("#detailBody").innerHTML=`
         <div class="detail-hero" style="background:#3a6b6b center/cover url('https://image.tmdb.org/t/p/w780${d.profile_path||""}')">
           <h2 id="detailTitle">${d.name}</h2></div>
@@ -409,7 +428,7 @@ document.addEventListener("click",async e=>{
         ${d.birthday?`<span class="pill">Nasceu ${d.birthday}</span>`:""}
         ${d.place_of_birth?`<span class="pill">${d.place_of_birth}</span>`:""}</div>
         <p>${(d.biography||"Sem biografia em português.").slice(0,600)}</p>
-        <h2>Conhecido por</h2>
+        <h2>Filmografia</h2>
         <div class="stack">${credits.map(c=>`<button class="big-btn ghost" data-tmdb="${c.id}" data-type="${c.media_type}">${c.title||c.name}<span>★ ${(c.vote_average||0).toFixed(1)}</span></button>`).join("")}</div>`;
       $("#detailBackdrop").hidden=false;
     }catch(err){ toast("Não consegui carregar esta pessoa."); }
