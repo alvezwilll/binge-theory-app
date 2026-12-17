@@ -199,3 +199,75 @@ document.addEventListener("click",e=>{
 $("#shareProfile").addEventListener("click",()=>toast("Link do perfil pronto a partilhar (demonstração)."));
 
 renderContinue();renderGenres();renderDiscover();renderFeed();
+
+// TMDB real: a chave fica só no aparelho (localStorage), nunca no repositório.
+const TMDB = "https://api.themoviedb.org/3";
+function tmdbKey(){ return localStorage.getItem("binge_tmdb_key") || ""; }
+async function tmdb(path){
+  const sep = path.includes("?") ? "&" : "?";
+  const r = await fetch(`${TMDB}${path}${sep}api_key=${encodeURIComponent(tmdbKey())}&language=pt-PT`);
+  if(!r.ok) throw new Error("TMDB " + r.status);
+  return r.json();
+}
+async function loadTrending(){
+  if(!tmdbKey()) return;
+  try{
+    const data = await tmdb("/trending/all/week");
+    const items = (data.results||[]).filter(x=>x.media_type==="movie"||x.media_type==="tv").slice(0,18);
+    $("#discoverGrid").innerHTML = items.map(x=>{
+      const title = x.title || x.name || "Sem título";
+      const year = (x.release_date||x.first_air_date||"").slice(0,4);
+      const img = x.poster_path ? `https://image.tmdb.org/t/p/w342${x.poster_path}` : "";
+      return `<button class="tile" data-tmdb="${x.id}" data-type="${x.media_type}">
+        <span class="poster" style="background:#2e4a5a center/cover url('${img}')">${img?"":title}</span>
+        <strong>${title}</strong><span>★ ${(x.vote_average||0).toFixed(1)} · ${year}</span></button>`;
+    }).join("");
+    $("#discoverEmpty").hidden = items.length>0;
+    toast("Tendências reais do TMDB carregadas.");
+  }catch(e){ toast("Não consegui falar com o TMDB. Confirma a chave."); }
+}
+document.addEventListener("click", async e=>{
+  if(e.target.id==="saveTmdbKey"){
+    const v=$("#tmdbKey").value.trim();
+    if(!v){ toast("Cola primeiro a tua chave TMDB."); return; }
+    localStorage.setItem("binge_tmdb_key", v);
+    document.querySelector('[data-screen="descobrir"]').click();
+    loadTrending();
+  }
+  const tile=e.target.closest("[data-tmdb]");
+  if(tile && tmdbKey()){
+    try{
+      const type=tile.dataset.type, id=tile.dataset.tmdb;
+      const [d,credits,providers]=await Promise.all([
+        tmdb(`/${type}/${id}`),
+        tmdb(`/${type}/${id}/credits`),
+        tmdb(`/${type}/${id}/watch/providers`)
+      ]);
+      const title=d.title||d.name, year=(d.release_date||d.first_air_date||"").slice(0,4);
+      const director=(credits.crew||[]).filter(c=>c.job==="Director").map(c=>c.name).join(", ")
+        || (d.created_by||[]).map(c=>c.name).join(", ") || "—";
+      const cast=(credits.cast||[]).slice(0,8);
+      const pt=(providers.results||{}).PT||{};
+      const watch=[...(pt.flatrate||[]),...(pt.rent||[]),...(pt.buy||[])].map(p=>p.provider_name);
+      const uniq=[...new Set(watch)];
+      $("#detailBody").innerHTML=`
+        <div class="detail-hero" style="background:#2e4a5a center/cover url('https://image.tmdb.org/t/p/w780${d.backdrop_path||""}')">
+          <h2 id="detailTitle">${title}</h2></div>
+        <div class="pill-row"><span class="pill">${type==="movie"?"Filme":"Série"} · ${year}</span>
+        <span class="pill">Nota TMDB <b>★ ${(d.vote_average||0).toFixed(1)}</b></span>
+        ${(d.genres||[]).map(g=>`<span class="pill">${g.name}</span>`).join("")}</div>
+        <p>${d.overview||"Sem sinopse em português."}</p>
+        <p class="meta">Realização / criação: <strong style="color:var(--bone)">${director}</strong></p>
+        <h2>Elenco</h2><div class="cast">${cast.map(c=>`
+          <div class="person"><div class="avatar">${(c.name||"?")[0]}</div><strong>${c.name}</strong>${c.character||""}</div>`).join("")}</div>
+        <h2>Onde assistir (Portugal)</h2>
+        <div class="watch-row">${uniq.length?uniq.map(w=>`<span class="watch">${w}</span>`).join(""):'<span class="meta">Sem plataformas listadas para Portugal.</span>'}</div>
+        <div class="stack" style="margin-top:20px">
+          <button class="big-btn primary" data-want="tmdb-${id}">＋ Quero ver</button>
+          ${d.imdb_id?`<a class="big-btn ghost" style="text-decoration:none" href="https://www.imdb.com/title/${d.imdb_id}/" target="_blank" rel="noopener">Ver no IMDb</a>`:""}
+        </div>`;
+      $("#detailBackdrop").hidden=false;
+    }catch(err){ toast("Não consegui carregar este título do TMDB."); }
+  }
+});
+if(tmdbKey()) loadTrending();
