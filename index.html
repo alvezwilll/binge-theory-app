@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>After Credits — filmes e séries, sem perder o fio</title>
+<meta name="description" content="Acompanha séries e filmes, marca episódios, dá notas, descobre onde assistir e partilha com amigos.">
+<link rel="stylesheet" href="styles.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#10151c">
+</head>
+<body>
+<div class="phone" role="application" aria-label="After Credits">
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span>After Credits</div>
+    <div class="top-actions">
+      <button class="round-btn" id="searchBtn" aria-label="Pesquisar">⌕</button>
+      <button class="round-btn" id="loginBtn" aria-label="Entrar na conta">◎</button>
+    </div>
+  </header>
+
+  <main id="screens">
+    <!-- HOJE -->
+    <section class="screen active" id="screen-hoje" aria-label="Hoje">
+      <h1>Boa noite, Will</h1>
+      <p class="sub">Continua onde ficaste. Um toque e o episódio fica marcado.</p>
+      <div class="stats-row">
+        <div class="stat"><strong id="statHours">312 h</strong><span>de ecrã</span></div>
+        <div class="stat"><strong id="statEpisodes">1 248</strong><span>episódios</span></div>
+        <div class="stat"><strong>186</strong><span>filmes</span></div>
+      </div>
+      <h2>Continuar a ver</h2>
+      <div id="continueList" class="stack"></div>
+      <h2>A seguir no teu calendário</h2>
+      <div id="calendarList" class="stack"></div>
+    </section>
+
+    <!-- DESCOBRIR -->
+    <section class="screen" id="screen-descobrir" aria-label="Descobrir">
+      <h1>Descobrir</h1>
+      <label class="search-box">
+        <span class="sr-only">Pesquisar filmes e séries</span>
+        <input id="searchInput" type="search" placeholder="Pesquisar filmes, séries, pessoas…">
+      </label>
+      <div class="chips" id="genreChips" role="group" aria-label="Géneros"></div>
+      <div id="discoverGrid" class="poster-grid"></div>
+      <p class="empty" id="discoverEmpty" hidden>Nada encontrado. Tenta outro título ou género.</p>
+    </section>
+
+    <!-- SOCIAL -->
+    <section class="screen" id="screen-social" aria-label="Social">
+      <h1>Dos teus amigos</h1>
+      <p class="sub">O que viram, avaliaram e comentaram — sem spoilers à vista.</p>
+      <div id="feedList" class="stack"></div>
+    </section>
+
+    <!-- PERFIL -->
+    <section class="screen" id="screen-perfil" aria-label="Perfil">
+      <div class="profile-head">
+        <div class="avatar" aria-hidden="true">W</div>
+        <div>
+          <h1>Will</h1>
+          <p class="sub">@alvezwilll · Porto</p>
+        </div>
+      </div>
+      <div class="stats-row">
+        <div class="stat"><strong>312 h</strong><span>de ecrã</span></div>
+        <div class="stat"><strong>42</strong><span>seguindo</span></div>
+        <div class="stat"><strong>58</strong><span>seguidores</span></div>
+      </div>
+      <h2>As tuas listas</h2>
+      <div class="stack">
+        <button class="big-btn ghost" data-list="want">Quero ver <span id="countWant">0</span></button>
+        <button class="big-btn ghost" data-list="watching">A ver agora</button>
+        <button class="big-btn ghost" data-list="watched">Já vi</button>
+        <button class="big-btn ghost" data-list="favorite">Favoritos</button>
+      </div>
+      <h2>Géneros que mais vês</h2>
+      <div class="chips"><span class="chip on">Ficção científica</span><span class="chip on">Drama</span><span class="chip on">Thriller</span><span class="chip">Crime</span></div>
+      <button class="big-btn primary" id="shareProfile">Partilhar o meu perfil</button>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Navegação principal">
+    <button class="tab active" data-screen="hoje"><span aria-hidden="true">◉</span>Hoje</button>
+    <button class="tab" data-screen="descobrir"><span aria-hidden="true">⌕</span>Descobrir</button>
+    <button class="tab" data-screen="social"><span aria-hidden="true">♡</span>Social</button>
+    <button class="tab" data-screen="perfil"><span aria-hidden="true">◎</span>Perfil</button>
+  </nav>
+</div>
+
+<!-- DETALHE -->
+<div class="sheet-backdrop" id="detailBackdrop" hidden>
+  <article class="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <button class="round-btn sheet-close" id="detailClose" aria-label="Fechar">✕</button>
+    <div id="detailBody"></div>
+  </article>
+</div>
+
+<!-- LOGIN -->
+<div class="sheet-backdrop" id="loginBackdrop" hidden>
+  <article class="sheet" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <button class="round-btn sheet-close" id="loginClose" aria-label="Fechar">✕</button>
+    <h2 id="loginTitle">Entrar no After Credits</h2>
+    <p class="sub">Cria a tua conta ou entra com uma conta que já tens.</p>
+    <div class="stack">
+      <button class="big-btn primary" data-login="Google">Continuar com Google</button>
+      <button class="big-btn dark" data-login="Apple">Continuar com Apple</button>
+      <button class="big-btn ghost" data-login="Facebook">Continuar com Facebook</button>
+      <label class="field">Email<input type="email" id="loginEmail" placeholder="o-teu@email.pt" autocomplete="email"></label>
+      <label class="field">Palavra-passe<input type="password" id="loginPass" placeholder="••••••••" autocomplete="current-password"></label>
+      <button class="big-btn ghost" data-login="email">Criar conta com email</button>
+      <p class="fineprint">O Instagram não é um método de login da Meta; podes ligar o teu @ ao perfil depois de entrar.</p>
+    </div>
+  </article>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
