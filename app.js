@@ -337,3 +337,25 @@ document.addEventListener("click",e=>{
   const want=e.target.closest("[data-want]");
   if(want) setTimeout(()=>syncWant(want.dataset.want, state.want.has(want.dataset.want)),50);
 });
+
+// Carregar a lista guardada na nuvem e criar o perfil na primeira sessão.
+async function loadCloudState(){
+  try{
+    const session=JSON.parse(localStorage.getItem("binge_session")||"null");
+    const {url,key}=supa();
+    if(!session?.access_token||!session?.user?.id||!url) return;
+    const headers={apikey:key,Authorization:`Bearer ${session.access_token}`};
+    const r=await fetch(`${url}/rest/v1/user_titles?select=tmdb_id,status&user_id=eq.${session.user.id}`,{headers});
+    if(r.ok){
+      const rows=await r.json();
+      rows.filter(x=>x.status==="want").forEach(x=>state.want.add("tmdb-"+x.tmdb_id));
+      const el=document.querySelector("#countWant"); if(el) el.textContent=state.want.size;
+    }
+    const email=session.user.email||"";
+    const username=(email.split("@")[0]||"cinefilo").replace(/[^a-z0-9_]/gi,"").toLowerCase();
+    await fetch(`${url}/rest/v1/profiles`,{method:"POST",
+      headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates"},
+      body:JSON.stringify({id:session.user.id,username,display_name:"Will"})});
+  }catch(e){/* sem rede: segue com dados locais */}
+}
+loadCloudState();
