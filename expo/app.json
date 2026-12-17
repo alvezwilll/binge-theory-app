@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "Binge Theory",
+    "slug": "binge-theory",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": { "backgroundColor": "#10151c" },
+    "ios": { "supportsTablet": true, "bundleIdentifier": "pt.bingetheory.app" },
+    "android": { "package": "pt.bingetheory.app", "adaptiveIcon": { "backgroundColor": "#10151c" } },
+    "web": { "favicon": "./assets/favicon.png" }
+  }
+}
