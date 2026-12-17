@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator, FlatList, Image, Pressable, SafeAreaView,
   ScrollView, StyleSheet, Text, TextInput, View,
@@ -23,17 +23,28 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState(null);
+  const [saved, setSaved] = useState([]);
+  const searchTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
+    AsyncStorage.getItem("binge_saved").then((v) => {
+      if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
+    });
   }, []);
   useEffect(() => { if (key) loadTrending(); }, [key]);
 
-  async function tmdb(path) {
+  async function tmdb(path, lang) {
     const sep = path.includes("?") ? "&" : "?";
-    const r = await fetch(`${TMDB}${path}${sep}api_key=${encodeURIComponent(key)}&language=pt-PT`);
+    const r = await fetch(`${TMDB}${path}${sep}api_key=${encodeURIComponent(key)}&language=${lang || "pt-PT"}`);
     if (!r.ok) throw new Error("TMDB " + r.status);
     return r.json();
+  }
+  async function toggleSaved(item) {
+    const id = item.media_type + "-" + item.id;
+    const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
+    setSaved(next);
+    await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
   }
   async function loadTrending() {
     setLoading(true);
@@ -43,24 +54,39 @@ export default function App() {
     } catch (e) { setItems([]); }
     setLoading(false);
   }
-  async function search(q) {
+  function search(q) {
     setQuery(q);
     if (!key) return;
+    if (searchTimer.current) clearTimeout(searchTimer.current);
     if (q.trim().length < 2) { loadTrending(); return; }
-    setLoading(true);
-    try {
-      const enc = encodeURIComponent(q.trim());
-      const [movies, tv, people] = await Promise.all([
-        tmdb(`/search/movie?query=${enc}`), tmdb(`/search/tv?query=${enc}`),
-        tmdb(`/search/person?query=${enc}`),
-      ]);
-      setItems([
-        ...(people.results || []).slice(0, 3).map((x) => ({ ...x, media_type: "person" })),
-        ...(movies.results || []).map((x) => ({ ...x, media_type: "movie" })),
-        ...(tv.results || []).map((x) => ({ ...x, media_type: "tv" })),
-      ].slice(0, 30));
-    } catch (e) { setItems([]); }
-    setLoading(false);
+    // Mesma pesquisa da versão web: filmes e séries em PT e EN, mais pessoas,
+    // sem duplicados e ordenados por popularidade — para "Duna" e séries
+    // não ficarem enterrados, como aconteceu na web.
+    searchTimer.current = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const enc = encodeURIComponent(q.trim());
+        const [moviesPt, tvPt, moviesEn, tvEn, people] = await Promise.all([
+          tmdb(`/search/movie?query=${enc}`), tmdb(`/search/tv?query=${enc}`),
+          tmdb(`/search/movie?query=${enc}`, "en-US"), tmdb(`/search/tv?query=${enc}`, "en-US"),
+          tmdb(`/search/person?query=${enc}`),
+        ]);
+        const seen = new Map();
+        const add = (list, type) => (list || []).forEach((x) => {
+          const k = type + "-" + x.id;
+          if (!seen.has(k)) seen.set(k, { ...x, media_type: type });
+        });
+        add(moviesPt.results, "movie"); add(tvPt.results, "tv");
+        add(moviesEn.results, "movie"); add(tvEn.results, "tv");
+        const titles = [...seen.values()]
+          .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 27);
+        setItems([
+          ...(people.results || []).slice(0, 3).map((x) => ({ ...x, media_type: "person" })),
+          ...titles,
+        ]);
+      } catch (e) { setItems([]); }
+      setLoading(false);
+    }, 350);
   }
   async function openDetail(item) {
     if (item.media_type === "person") {
@@ -69,7 +95,10 @@ export default function App() {
         ...(d.combined_credits?.crew || []).filter((c) => ["Director", "Writer", "Creator"].includes(c.job))];
       const seen = new Map();
       credits.forEach((c) => { const k = c.media_type + "-" + c.id; if (!seen.has(k)) seen.set(k, c); });
-      setDetail({ person: true, ...d, credits: [...seen.values()].slice(0, 30) });
+      const sorted = [...seen.values()].sort((a, b) =>
+        String(b.release_date || b.first_air_date || "").localeCompare(
+          String(a.release_date || a.first_air_date || "")));
+      setDetail({ person: true, ...d, credits: sorted.slice(0, 30) });
       return;
     }
     const type = item.media_type;
@@ -117,7 +146,13 @@ export default function App() {
               </Pressable>
             ))}
           </> : null}
-          <Pressable style={s.bigPrimary}><Text style={s.bigPrimaryText}>＋ Quero ver</Text></Pressable>
+          {!detail.person && (
+            <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
+              <Text style={s.bigPrimaryText}>
+                {saved.includes(detail.media_type + "-" + detail.id) ? "✓ Na tua lista" : "＋ Quero ver"}
+              </Text>
+            </Pressable>
+          )}
         </ScrollView>
       </SafeAreaView>
     );
