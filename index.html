@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Binge Theory — filmes e séries, sem perder o fio</title>
 <meta name="description" content="Acompanha séries e filmes, marca episódios, dá notas, descobre onde assistir e partilha com amigos.">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261217b">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#10151c">
@@ -43,6 +43,7 @@
         <span class="sr-only">Pesquisar filmes e séries</span>
         <input id="searchInput" type="search" placeholder="Pesquisar filmes, séries, pessoas…">
       </label>
+      <p class="sub" id="discoverStatus"></p>
       <div class="chips" id="genreChips" role="group" aria-label="Géneros"></div>
       <div id="discoverGrid" class="poster-grid"></div>
       <p class="empty" id="discoverEmpty" hidden>Nada encontrado. Tenta outro título ou género.</p>
@@ -127,6 +128,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
-<script src="app.js"></script>
+<script src="app.js?v=20261217b"></script>
 </body>
 </html>

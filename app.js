@@ -368,13 +368,15 @@ async function tmdbSearch(q){
   if(!tmdbKey()) return false;
   try{
     const enc=encodeURIComponent(q);
-    const [moviesPt,moviesEn,tvPt,tvEn,people]=await Promise.all([
+    const settled=await Promise.allSettled([
       tmdb(`/search/movie?query=${enc}&include_adult=false`),
       fetch(`${TMDB}/search/movie?api_key=${encodeURIComponent(tmdbKey())}&language=en-US&query=${enc}`).then(r=>r.json()),
       tmdb(`/search/tv?query=${enc}&include_adult=false`),
       fetch(`${TMDB}/search/tv?api_key=${encodeURIComponent(tmdbKey())}&language=en-US&query=${enc}`).then(r=>r.json()),
       tmdb(`/search/person?query=${enc}&include_adult=false`)
     ]);
+    const [moviesPt,moviesEn,tvPt,tvEn,people]=settled.map(x=>x.status==="fulfilled"?x.value:{results:[]});
+    if(settled.every(x=>x.status==="rejected")) throw settled[0].reason;
     const seen=new Map();
     const add=(list,type)=>{(list.results||[]).forEach(x=>{
       const k=type+"-"+x.id;
@@ -403,7 +405,7 @@ async function tmdbSearch(q){
     }).join("");
     $("#discoverEmpty").hidden=items.length>0;
     return true;
-  }catch(e){ toast("Pesquisa TMDB falhou. Confirma a chave em Perfil."); return false; }
+  }catch(e){ toast("Pesquisa TMDB falhou: "+(e.message||e)); return false; }
 }
 document.querySelector("#searchInput").addEventListener("input",e=>{
   const q=e.target.value.trim();
@@ -434,3 +436,11 @@ document.addEventListener("click",async e=>{
     }catch(err){ toast("Não consegui carregar esta pessoa."); }
   }
 });
+
+// Estado visível da ligação, para diagnosticar cache/chave.
+(function(){
+  const el=document.querySelector("#discoverStatus");
+  if(el) el.textContent = tmdbKey()
+    ? "TMDB ligado · pesquisa filmes, séries e pessoas"
+    : "Sem chave TMDB neste aparelho · a mostrar demonstração. Cola a chave em Perfil.";
+})();
