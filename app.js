@@ -52,7 +52,9 @@ const FEED = [
    comment:"O final fecha tudo. Sem spoilers: vale cada episódio."},
   {who:"Inês",initial:"I",action:"quer ver",title:"Severance",stars:0,when:"ontem",comment:""}
 ];
-const state = {want:new Set(),ratings:{},watchedEpisodes:new Set(),genre:"Todos"};
+const saved = JSON.parse(localStorage.getItem("binge_state")||"{}");
+const state = {want:new Set(saved.want||[]),ratings:saved.ratings||{},watchedEpisodes:new Set(saved.watchedEpisodes||[]),genre:"Todos"};
+function persist(){localStorage.setItem("binge_state",JSON.stringify({want:[...state.want],ratings:state.ratings,watchedEpisodes:[...state.watchedEpisodes]}));}
 const $ = s => document.querySelector(s);
 const byId = id => TITLES.find(t=>t.id===id);
 let toastTimer;
@@ -62,7 +64,7 @@ function toast(msg){const el=$("#toast");el.textContent=msg;el.hidden=false;
 // Navegação
 document.querySelectorAll(".tab").forEach(tab=>tab.addEventListener("click",()=>{
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("active",t===tab));
-  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id==="screen-"+tab.dataset.screen));
+  document.querySelectorAll(".screen").forEach(s=>s.classList.toggle("active",s.id==="screen-"+tab.dataset.screen));document.querySelector("main").scrollTo({top:0});window.scrollTo({top:0});
 }));
 $("#searchBtn").addEventListener("click",()=>{
   document.querySelector('[data-screen="descobrir"]').click();$("#searchInput").focus();});
@@ -173,15 +175,15 @@ document.addEventListener("click",e=>{
   if(check){const id=check.dataset.check;
     if(state.watchedEpisodes.has(id)){state.watchedEpisodes.delete(id);toast("Episódio desmarcado.");}
     else{state.watchedEpisodes.add(id);toast("Episódio marcado como visto. Bom ritmo!");}
-    renderContinue();}
+    renderContinue();persist();}
   const rate=e.target.closest("[data-rate]");
   if(rate){state.ratings[rate.dataset.id]=+rate.dataset.rate;
-    toast(`Nota guardada: ${rate.dataset.rate} ★`);openDetail(rate.dataset.id);}
+    toast(`Nota guardada: ${rate.dataset.rate} ★`);persist();openDetail(rate.dataset.id);}
   const want=e.target.closest("[data-want]");
   if(want){const id=want.dataset.want;
     state.want.has(id)?state.want.delete(id):state.want.add(id);
     $("#countWant").textContent=state.want.size;
-    toast(state.want.has(id)?"Adicionado a Quero ver.":"Removido da lista.");openDetail(id);}
+    toast(state.want.has(id)?"Adicionado a Quero ver.":"Removido da lista.");persist();openDetail(id);}
   const watched=e.target.closest("[data-watched]");
   if(watched)toast("Marcado como visto. As tuas estatísticas foram atualizadas.");
   const imdb=e.target.closest("[data-imdb]");
@@ -194,7 +196,7 @@ document.addEventListener("click",e=>{
 });
 $("#shareProfile").addEventListener("click",()=>toast("Link do perfil pronto a partilhar (demonstração)."));
 
-renderContinue();renderGenres();renderDiscover();renderFeed();
+renderContinue();renderGenres();renderDiscover();renderFeed();{const el=document.querySelector("#countWant");if(el)el.textContent=state.want.size;}
 
 // TMDB real: a chave fica só no aparelho (localStorage), nunca no repositório.
 const TMDB = "https://api.themoviedb.org/3";
