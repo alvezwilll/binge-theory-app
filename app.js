@@ -361,3 +361,57 @@ async function loadCloudState(){
   }catch(e){/* sem rede: segue com dados locais */}
 }
 loadCloudState();
+
+// Pesquisa real no TMDB: títulos localizados e originais, e pessoas.
+let searchTimer=null;
+async function tmdbSearch(q){
+  if(!tmdbKey()) return false;
+  try{
+    const data=await tmdb(`/search/multi?query=${encodeURIComponent(q)}&include_adult=false`);
+    const items=(data.results||[]).filter(x=>x.media_type==="movie"||x.media_type==="tv"||x.media_type==="person").slice(0,18);
+    $("#discoverGrid").innerHTML=items.map(x=>{
+      if(x.media_type==="person"){
+        const img=x.profile_path?`https://image.tmdb.org/t/p/w342${x.profile_path}`:"";
+        const known=(x.known_for||[]).map(k=>k.title||k.name).filter(Boolean).slice(0,2).join(", ");
+        return `<button class="tile" data-person="${x.id}">
+          <span class="poster" style="background:#3a6b6b center/cover url('${img}')">${img?"":(x.name||"?")[0]}</span>
+          <strong>${x.name}</strong><span>${x.known_for_department||"Pessoa"}${known?" · "+known:""}</span></button>`;
+      }
+      const title=x.title||x.name||"Sem título";
+      const original=x.original_title||x.original_name||"";
+      const year=(x.release_date||x.first_air_date||"").slice(0,4);
+      const img=x.poster_path?`https://image.tmdb.org/t/p/w342${x.poster_path}`:"";
+      return `<button class="tile" data-tmdb="${x.id}" data-type="${x.media_type}">
+        <span class="poster" style="background:#2e4a5a center/cover url('${img}')">${img?"":title}</span>
+        <strong>${title}</strong><span>★ ${(x.vote_average||0).toFixed(1)} · ${year}${original&&original!==title?" · "+original:""}</span></button>`;
+    }).join("");
+    $("#discoverEmpty").hidden=items.length>0;
+    return true;
+  }catch(e){ toast("Pesquisa TMDB falhou. Confirma a chave em Perfil."); return false; }
+}
+document.querySelector("#searchInput").addEventListener("input",e=>{
+  const q=e.target.value.trim();
+  clearTimeout(searchTimer);
+  if(!tmdbKey()) return; // sem chave, fica a pesquisa local de demonstração
+  if(q.length<2){ loadTrending(); return; }
+  searchTimer=setTimeout(()=>tmdbSearch(q),350);
+});
+document.addEventListener("click",async e=>{
+  const person=e.target.closest("[data-person]");
+  if(person&&tmdbKey()){
+    try{
+      const d=await tmdb(`/person/${person.dataset.person}?append_to_response=combined_credits`);
+      const credits=[...(d.combined_credits?.cast||[])].sort((a,b)=>(b.popularity||0)-(a.popularity||0)).slice(0,10);
+      $("#detailBody").innerHTML=`
+        <div class="detail-hero" style="background:#3a6b6b center/cover url('https://image.tmdb.org/t/p/w780${d.profile_path||""}')">
+          <h2 id="detailTitle">${d.name}</h2></div>
+        <div class="pill-row"><span class="pill">${d.known_for_department||"Cinema"}</span>
+        ${d.birthday?`<span class="pill">Nasceu ${d.birthday}</span>`:""}
+        ${d.place_of_birth?`<span class="pill">${d.place_of_birth}</span>`:""}</div>
+        <p>${(d.biography||"Sem biografia em português.").slice(0,600)}</p>
+        <h2>Conhecido por</h2>
+        <div class="stack">${credits.map(c=>`<button class="big-btn ghost" data-tmdb="${c.id}" data-type="${c.media_type}">${c.title||c.name}<span>★ ${(c.vote_average||0).toFixed(1)}</span></button>`).join("")}</div>`;
+      $("#detailBackdrop").hidden=false;
+    }catch(err){ toast("Não consegui carregar esta pessoa."); }
+  }
+});
