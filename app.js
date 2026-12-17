@@ -188,10 +188,6 @@ document.addEventListener("click",e=>{
   if(imdb)toast("Na versão com TMDB, este botão abre a página IMDb do título.");
   if(e.target.closest("[data-like]"))toast("Gostaste disto.");
   if(e.target.closest("[data-comment]"))toast("Comentários com proteção de spoilers chegam com as contas.");
-  const login=e.target.closest("[data-login]");
-  if(login){closeSheet("#loginBackdrop");
-    toast(login.dataset.login==="email"?"Conta criada (demonstração). Bem-vindo ao Binge Theory!":
-      `Entrada com ${login.dataset.login} (demonstração). Bem-vindo ao Binge Theory!`);}
   const list=e.target.closest("[data-list]");
   if(list)toast(list.dataset.list==="want"&&state.want.size===0?
     "A tua lista Quero ver está vazia. Explora em Descobrir.":"Lista aberta (demonstração).");
