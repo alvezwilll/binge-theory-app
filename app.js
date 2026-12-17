@@ -292,7 +292,7 @@ document.addEventListener("click", async e=>{
     if(!email||password.length<6){ toast("Email válido e palavra-passe com 6+ caracteres."); return; }
     try{
       let data;
-      try{ data=await supaAuth("signup",{email,password}); }
+      try{ data=await supaAuth("signup",{email,password,options:{emailRedirectTo:location.href}}); }
       catch(err){ data=await supaAuth("token?grant_type=password",{email,password}); }
       if(data.access_token) localStorage.setItem("binge_session",JSON.stringify(data));
       closeSheet("#loginBackdrop");
