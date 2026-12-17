@@ -313,3 +313,27 @@ document.addEventListener("click", async e=>{
     location.href=`${url}/auth/v1/authorize?provider=${provider}&redirect_to=${redirect}`;
   }
 });
+
+// Sincronizar "Quero ver" com o Supabase quando há sessão.
+async function syncWant(id, added){
+  try{
+    const session=JSON.parse(localStorage.getItem("binge_session")||"null");
+    const {url,key}=supa();
+    if(!session?.access_token||!session?.user?.id||!url) return;
+    const tmdbId=String(id).startsWith("tmdb-")?parseInt(String(id).slice(5)):null;
+    if(!tmdbId) return;
+    if(added){
+      await fetch(`${url}/rest/v1/user_titles`,{method:"POST",
+        headers:{apikey:key,Authorization:`Bearer ${session.access_token}`,
+          "Content-Type":"application/json",Prefer:"resolution=merge-duplicates"},
+        body:JSON.stringify({user_id:session.user.id,tmdb_id:tmdbId,media_type:"movie",status:"want"})});
+    }else{
+      await fetch(`${url}/rest/v1/user_titles?user_id=eq.${session.user.id}&tmdb_id=eq.${tmdbId}`,
+        {method:"DELETE",headers:{apikey:key,Authorization:`Bearer ${session.access_token}`}});
+    }
+  }catch(e){/* offline: fica guardado no aparelho */}
+}
+document.addEventListener("click",e=>{
+  const want=e.target.closest("[data-want]");
+  if(want) setTimeout(()=>syncWant(want.dataset.want, state.want.has(want.dataset.want)),50);
+});
