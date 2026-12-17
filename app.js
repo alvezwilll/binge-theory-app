@@ -287,16 +287,19 @@ document.addEventListener("click", async e=>{
     toast("Supabase ligado. Já podes criar conta com email no login.");
   }
   const login=e.target.closest("[data-login]");
-  if(login && login.dataset.login==="email"){
+  if(login && ["email","email-signin","email-signup"].includes(login.dataset.login)){
     const email=$("#loginEmail").value.trim(), password=$("#loginPass").value;
     if(!email||password.length<6){ toast("Email válido e palavra-passe com 6+ caracteres."); return; }
     try{
       let data;
-      try{ data=await supaAuth("signup",{email,password,options:{emailRedirectTo:location.href}}); }
-      catch(err){ data=await supaAuth("token?grant_type=password",{email,password}); }
+      if(login.dataset.login==="email-signup"){
+        data=await supaAuth("signup",{email,password,options:{emailRedirectTo:location.href}});
+      }else{
+        data=await supaAuth("token?grant_type=password",{email,password});
+      }
       if(data.access_token) localStorage.setItem("binge_session",JSON.stringify(data));
       closeSheet("#loginBackdrop");
-      toast(data.access_token?"Conta criada e sessão iniciada. Bem-vindo ao Binge Theory!":
+      toast(data.access_token?"Sessão iniciada. Bem-vindo ao Binge Theory!":
         "Conta criada. Confirma o email que o Supabase te enviou e depois entra.");
     }catch(err){
       toast(err.message==="sem-config"?"Primeiro liga o Supabase em Perfil.":"Não consegui: "+err.message);
