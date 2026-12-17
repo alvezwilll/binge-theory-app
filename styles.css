@@ -97,3 +97,5 @@ h2{font-size:19px;margin:26px 0 12px}
   background:var(--bone);color:#17202a;font-weight:700;border-radius:999px;padding:13px 24px;
   box-shadow:0 10px 30px #0009;max-width:calc(100vw - 40px);text-align:center}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+[hidden]{display:none!important}
