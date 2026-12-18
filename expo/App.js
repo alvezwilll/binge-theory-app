@@ -605,16 +605,15 @@ export default function App() {
                     </>);
                   })()}
                   <Text style={s.h2}>Sua biblioteca</Text>
-                  <View style={s.statsGrid}>
-                    {[["◷","Histórico",watched.length],["☰",`Listas pessoais (${lists.length})`,lists.length],
-                      ["?",`Avaliação pendente (${pending.length})`,pending.length],
-                      ["♥",`Avaliações (${ratings})`,ratings],["★","Mais bem avaliados",topRated.length],
-                      ["🎬","Review do ano",watched.length]].map(([icon,label])=>(
-                      <View key={label} style={s.shortcutCard}>
-                        <Text style={s.shortcutIcon}>{icon}</Text>
-                        <Text style={s.body}>{label}</Text>
+{[["◷","Histórico",watched.length],["☰","Listas pessoais",lists.length],
+                      ["?","Avaliação pendente",pending.length],
+                      ["♥","Avaliações",ratings],["★","Mais bem avaliados",topRated.length]].map(([icon,label,count])=>(
+                      <View key={label} style={s.libraryRow}>
+                        <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{icon}</Text></View>
+                        <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{label}</Text>
+                        <Text style={s.libraryCount}>{count}</Text>
+                        <Text style={s.amber}>›</Text>
                       </View>))}
-                  </View>
                   <Text style={s.h2}>Avaliações pendentes</Text>
                   {pending.length===0?<Text style={s.body}>Nada pendente. Assistiu, avaliou!</Text>
                     :pending.map(x=>(<Pressable key={"pend"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
@@ -833,9 +832,13 @@ const s = StyleSheet.create({
   posterBig: { width: 128, height: 188, borderRadius: 18, backgroundColor: "#2a2118" },
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
   progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
-  shortcutCard: { width: "31%", backgroundColor: "#141210", borderColor: "#ffffff14",
-    borderWidth: 1, borderRadius: 22, padding: 16, minHeight: 118, justifyContent: "space-between" },
-  shortcutIcon: { color: "#c9974f", fontSize: 28, fontWeight: "800" },
+  libraryRow: { flexDirection: "row", alignItems: "center", gap: 14,
+    backgroundColor: "#0d0b09", borderLeftColor: "#c9974f", borderLeftWidth: 3,
+    borderRadius: 999, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
+  libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#2a2118",
+    alignItems: "center", justifyContent: "center" },
+  libraryCount: { color: "#e8e0d0", fontSize: 18, fontWeight: "800" },
+  shortcutIcon: { color: "#c9974f", fontSize: 22, fontWeight: "800" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
