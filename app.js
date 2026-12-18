@@ -360,7 +360,34 @@ async function loadCloudState(){
       body:JSON.stringify({id:session.user.id,username,display_name:"Will"})});
   }catch(e){/* sem rede: segue com dados locais */}
 }
-loadCloudState();
+// Retorno do login social (Google/Facebook): o Supabase volta com os
+// tokens no # da URL. Sem ler isso, a pessoa volta sem estar logada.
+async function handleOAuthReturn(){
+  if(!location.hash || location.hash.length<2) return false;
+  const p=new URLSearchParams(location.hash.slice(1));
+  const err=p.get("error_description")||p.get("error");
+  const access_token=p.get("access_token");
+  if(!err && !access_token) return false;
+  history.replaceState(null,"",location.pathname+location.search);
+  if(err){ toast("Login não concluído: "+err); return false; }
+  const {url,key}=supa();
+  const session={access_token,refresh_token:p.get("refresh_token")||"",
+    token_type:p.get("token_type")||"bearer",
+    expires_in:Number(p.get("expires_in")||3600),user:null};
+  if(url && key){
+    try{
+      const r=await fetch(`${url}/auth/v1/user`,
+        {headers:{apikey:key,Authorization:`Bearer ${access_token}`}});
+      if(r.ok) session.user=await r.json();
+    }catch(e){/* guarda os tokens mesmo assim */}
+  }
+  localStorage.setItem("binge_session",JSON.stringify(session));
+  toast(session.user
+    ? "Sessão iniciada com Google. Bem-vindo ao Binge Theory!"
+    : "Login recebido. Cole a chave pública do Supabase em Perfil para sincronizar.");
+  return true;
+}
+handleOAuthReturn().then(()=>loadCloudState());
 
 // Pesquisa real no TMDB: títulos localizados e originais, e pessoas.
 let searchTimer=null;
