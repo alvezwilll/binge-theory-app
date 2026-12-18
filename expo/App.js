@@ -2151,7 +2151,7 @@ onPress={async()=>{
         )}
       </View>
       {tab === "Buscar" && !query && (<>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{paddingHorizontal:16}}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{height:56}} contentContainerStyle={{paddingHorizontal:16,alignItems:"center"}}>
         {[["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]].map(([label,id])=>(
           <Pressable key={label} style={[s.genreChip,genreFilter===id&&s.pillOn]}
             onPress={async()=>{ setGenreFilter(id);
@@ -2219,8 +2219,8 @@ onPress={async()=>{
                 return (<>
                   <View style={s.row}>
                     <Pressable style={s.bigPrimary} onPress={()=>save({watched:!st.watched})}>
-                      <Text style={s.bigPrimaryText}>{st.watched?"✓ Visto":"Marcar visto"}</Text></Pressable>
-                    <Pressable style={s.bigGhost} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
+                      <Text style={s.bigPrimaryText}>{st.watched?"✓ Assistido":"Marcar assistido"}</Text></Pressable>
+                    <Pressable style={s.genreChip} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
                       <Text style={s.bigGhostText}>Compartilhar</Text></Pressable>
                   </View>
                   <Text style={s.h2}>Avalie este episódio</Text>
@@ -2365,6 +2365,7 @@ const s = StyleSheet.create({
     backgroundColor: "#ffffff10" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: "#050508", zIndex: 50 },
+  backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
