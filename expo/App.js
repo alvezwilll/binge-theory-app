@@ -9,7 +9,7 @@ import { StatusBar } from "expo-status-bar";
 // Binge Theory — Android/iOS (Expo). Mesma identidade da versão web:
 // paleta Nolan, botões grandes arredondados, botões pequenos circulares.
 const C = {
-  coal: "#10151c", slate: "#1b2733", petrol: "#2e4a5a", teal: "#3a6b6b",
+  coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
 const TMDB = "https://api.themoviedb.org/3";
@@ -262,7 +262,7 @@ const s = StyleSheet.create({
   roundText: { color: C.bone, fontSize: 20 },
   tabbar: {
     position: "absolute", bottom: 16, left: 16, right: 16, flexDirection: "row",
-    backgroundColor: "#16202bee", borderColor: "#ffffff22", borderWidth: 1,
+    backgroundColor: "#100e0cee", borderColor: "#ffffff22", borderWidth: 1,
     borderRadius: 999, padding: 8,
   },
   tab: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: "center", justifyContent: "center" },

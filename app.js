@@ -5,7 +5,7 @@ const TITLES = [
    rating:8.7,runtime:"2 h 49 min",director:"Christopher Nolan",
    cast:[["Matthew McConaughey","Cooper"],["Anne Hathaway","Brand"],["Jessica Chastain","Murph"]],
    overview:"Exploradores atravessam um buraco de minhoca em busca de um novo lar para a humanidade.",
-   watch:["Max","Prime Video"],hue:"linear-gradient(160deg,#2e4a5a,#10151c)"},
+   watch:["Max","Prime Video"],hue:"linear-gradient(160deg,#2a2118,#050508)"},
   {id:"dune2",type:"Filme",title:"Dune: Parte Dois",year:2024,genres:["Ficção científica","Aventura"],
    rating:8.5,runtime:"2 h 46 min",director:"Denis Villeneuve",
    cast:[["Timothée Chalamet","Paul"],["Zendaya","Chani"],["Rebecca Ferguson","Jessica"]],
@@ -20,30 +20,30 @@ const TITLES = [
    rating:8.7,runtime:"2 temporadas",director:"Dan Erickson (criador)",
    cast:[["Adam Scott","Mark"],["Britt Lower","Helly"],["John Turturro","Irving"]],
    overview:"Funcionários separam cirurgicamente a memória do trabalho da vida pessoal.",
-   watch:["Apple TV+"],hue:"linear-gradient(160deg,#3a6b6b,#1b2733)",
+   watch:["Apple TV+"],hue:"linear-gradient(160deg,#8a6a3b,#141210)",
    next:{season:2,episode:4,name:"Woe's Hollow",progress:62}},
   {id:"dark",type:"Série",title:"Dark",year:2017,genres:["Ficção científica","Crime"],
    rating:8.7,runtime:"3 temporadas",director:"Baran bo Odar e Jantje Friese",
    cast:[["Louis Hofmann","Jonas"],["Lisa Vicari","Martha"],["Maja Schöne","Hannah"]],
    overview:"Um desaparecimento expõe segredos de quatro famílias ao longo de gerações.",
-   watch:["Netflix"],hue:"linear-gradient(160deg,#1b2733,#3a6b6b)",
+   watch:["Netflix"],hue:"linear-gradient(160deg,#141210,#8a6a3b)",
    next:{season:3,episode:2,name:"The Survivors",progress:84}},
   {id:"the-bear",type:"Série",title:"The Bear",year:2022,genres:["Drama","Comédia"],
    rating:8.5,runtime:"4 temporadas",director:"Christopher Storer (criador)",
    cast:[["Jeremy Allen White","Carmy"],["Ayo Edebiri","Sydney"],["Ebon Moss-Bachrach","Richie"]],
    overview:"Um chef premiado tenta salvar a sanduicheria da família em Chicago.",
-   watch:["Disney+"],hue:"linear-gradient(160deg,#2e4a5a,#8c4a3c)",
+   watch:["Disney+"],hue:"linear-gradient(160deg,#2a2118,#8c4a3c)",
    next:{season:4,episode:1,name:"Groundhogs",progress:40}},
   {id:"parasite",type:"Filme",title:"Parasitas",year:2019,genres:["Thriller","Drama"],
    rating:8.5,runtime:"2 h 12 min",director:"Bong Joon Ho",
    cast:[["Song Kang-ho","Ki-taek"],["Lee Sun-kyun","Dong-ik"],["Cho Yeo-jeong","Yeon-kyo"]],
    overview:"Uma família pobre infiltra-se, um a um, na casa de uma família rica.",
-   watch:["Max"],hue:"linear-gradient(160deg,#3a6b6b,#c9974f)"},
+   watch:["Max"],hue:"linear-gradient(160deg,#8a6a3b,#c9974f)"},
   {id:"true-detective",type:"Série",title:"True Detective",year:2014,genres:["Crime","Drama"],
    rating:8.9,runtime:"4 temporadas",director:"Nic Pizzolatto (criador)",
    cast:[["Matthew McConaughey","Rust"],["Woody Harrelson","Marty"],["Jodie Foster","Liz"]],
    overview:"Detetives perseguem crimes que os marcam para sempre.",
-   watch:["Max"],hue:"linear-gradient(160deg,#10151c,#8c4a3c)"}
+   watch:["Max"],hue:"linear-gradient(160deg,#050508,#8c4a3c)"}
 ];
 const FEED = [
   {who:"Mariana",initial:"M",action:"avaliou",title:"Dune: Parte Dois",stars:5,when:"há 2 h",
@@ -217,7 +217,7 @@ async function loadTrending(){
       const year = (x.release_date||x.first_air_date||"").slice(0,4);
       const img = x.poster_path ? `https://image.tmdb.org/t/p/w342${x.poster_path}` : "";
       return `<button class="tile" data-tmdb="${x.id}" data-type="${x.media_type}">
-        <span class="poster" style="background:#2e4a5a center/cover url('${img}')">${img?"":title}</span>
+        <span class="poster" style="background:#2a2118 center/cover url('${img}')">${img?"":title}</span>
         <strong>${title}</strong><span>★ ${(x.vote_average||0).toFixed(1)} · ${year}</span></button>`;
     }).join("");
     $("#discoverEmpty").hidden = items.length>0;
@@ -249,7 +249,7 @@ document.addEventListener("click", async e=>{
       const watch=[...(pt.flatrate||[]),...(pt.rent||[]),...(pt.buy||[])].map(p=>p.provider_name);
       const uniq=[...new Set(watch)];
       $("#detailBody").innerHTML=`
-        <div class="detail-hero" style="background:#2e4a5a center/cover url('https://image.tmdb.org/t/p/w780${d.backdrop_path||""}')">
+        <div class="detail-hero" style="background:#2a2118 center/cover url('https://image.tmdb.org/t/p/w780${d.backdrop_path||""}')">
           <h2 id="detailTitle">${title}</h2></div>
         <div class="pill-row"><span class="pill">${type==="movie"?"Filme":"Série"} · ${year}</span>
         <span class="pill">Nota TMDB <b>★ ${(d.vote_average||0).toFixed(1)}</b></span>
@@ -391,7 +391,7 @@ async function tmdbSearch(q){
         const img=x.profile_path?`https://image.tmdb.org/t/p/w342${x.profile_path}`:"";
         const known=(x.known_for||[]).map(k=>k.title||k.name).filter(Boolean).slice(0,2).join(", ");
         return `<button class="tile" data-person="${x.id}">
-          <span class="poster" style="background:#3a6b6b center/cover url('${img}')">${img?"":(x.name||"?")[0]}</span>
+          <span class="poster" style="background:#8a6a3b center/cover url('${img}')">${img?"":(x.name||"?")[0]}</span>
           <strong>${x.name}</strong><span>${x.known_for_department||"Pessoa"}${known?" · "+known:""}</span></button>`;
       }
       const title=x.title||x.name||"Sem título";
@@ -400,7 +400,7 @@ async function tmdbSearch(q){
       const img=x.poster_path?`https://image.tmdb.org/t/p/w342${x.poster_path}`:"";
       const kind=x.media_type==="tv"?"Série":"Filme";
       return `<button class="tile" data-tmdb="${x.id}" data-type="${x.media_type}">
-        <span class="poster" style="background:#2e4a5a center/cover url('${img}')">${img?"":title}</span>
+        <span class="poster" style="background:#2a2118 center/cover url('${img}')">${img?"":title}</span>
         <strong>${title}</strong><span>${kind} · ★ ${(x.vote_average||0).toFixed(1)} · ${year}${original&&original!==title?" · "+original:""}</span></button>`;
     }).join("");
     $("#discoverEmpty").hidden=items.length>0;
@@ -424,7 +424,7 @@ document.addEventListener("click",async e=>{
       const seenC=new Map(); allCredits.forEach(c=>{const k=c.media_type+"-"+c.id; if(!seenC.has(k)) seenC.set(k,c);});
       const credits=[...seenC.values()].sort((a,b)=>String(b.release_date||b.first_air_date||"").localeCompare(String(a.release_date||a.first_air_date||""))).slice(0,30);
       $("#detailBody").innerHTML=`
-        <div class="detail-hero" style="background:#3a6b6b center/cover url('https://image.tmdb.org/t/p/w780${d.profile_path||""}')">
+        <div class="detail-hero" style="background:#8a6a3b center/cover url('https://image.tmdb.org/t/p/w780${d.profile_path||""}')">
           <h2 id="detailTitle">${d.name}</h2></div>
         <div class="pill-row"><span class="pill">${d.known_for_department||"Cinema"}</span>
         ${d.birthday?`<span class="pill">Nasceu ${d.birthday}</span>`:""}

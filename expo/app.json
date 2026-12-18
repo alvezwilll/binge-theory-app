@@ -6,9 +6,9 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "splash": { "backgroundColor": "#10151c" },
+    "splash": { "backgroundColor": "#050508" },
     "ios": { "supportsTablet": true, "bundleIdentifier": "pt.bingetheory.app" },
-    "android": { "package": "pt.bingetheory.app", "adaptiveIcon": { "backgroundColor": "#10151c" } },
+    "android": { "package": "pt.bingetheory.app", "adaptiveIcon": { "backgroundColor": "#050508" } },
     "web": { "favicon": "./assets/favicon.png" }
   }
 }
