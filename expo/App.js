@@ -1493,7 +1493,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
       const data = await r.json();
       if (Array.isArray(data)) { setFeed(data);
         setFeedMsg(data.length ? `Feed atualizado · ${data.length} atividades` : "Feed vazio por enquanto — marque um título como assistido logado."); }
-      else setFeedMsg("Não consegui carregar o feed. Confira o login no Perfil.");
+      else setFeedMsg("Erro do banco: "+(data?.message||JSON.stringify(data).slice(0,120)));
     } catch(e) {}
   }
   async function createList() {
@@ -1810,7 +1810,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v23:08</Text>
+        <Text style={s.brand}>● Binge Theory · v23:10</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
