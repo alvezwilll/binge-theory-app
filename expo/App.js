@@ -533,6 +533,20 @@ onPress={async()=>{
                 setComment("");
               }}><Text style={s.bigGhostText}>Publicar comentário</Text><Text style={s.amber}>→</Text></Pressable>
               <Text style={s.sub}>Comentários de outros usuários chegam com o Social completo.</Text>
+              {lists.length ? <>
+                <Text style={s.h2}>Adicionar a uma lista</Text>
+                <View style={s.row}>
+                  {lists.map((l,i)=>(
+                    <Pressable key={i} style={s.actionPill} onPress={async()=>{
+                      const next=lists.map((x,j)=>j===i?{...x,items:[...(x.items||[]),
+                        {id:detail.id,media_type:detail.media_type,title:detail.title||detail.name,poster_path:detail.poster_path}]}:x);
+                      setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
+                    }}><Text style={s.actionText}>＋ {l.name}</Text></Pressable>))}
+                </View>
+              </> : null}
+              <Pressable style={s.bigGhost} onPress={()=>Share.share({message:`🎬 ${detail.title||detail.name} — no Binge Theory`})}>
+                <Text style={s.bigGhostText}>Compartilhar este título</Text><Text style={s.amber}>↗</Text>
+              </Pressable>
             </>);
           })()}
         </ScrollView>
@@ -570,6 +584,19 @@ onPress={async()=>{
                 <Text style={s.pill}>{saved.filter(x=>x.media_type==="tv").length} séries</Text>
                 <Text style={s.pill}>{saved.filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
+              <Text style={s.h2}>Assistindo</Text>
+              {saved.filter(x=>x.media_type==="tv").length===0
+                ? <Text style={s.body}>Salve uma série e marque episódios para continuar de onde parou aqui.</Text>
+                : saved.filter(x=>x.media_type==="tv").map(x=>{
+                    const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
+                    return (<Pressable key={"watch"+x.id} style={s.libraryRow} onPress={()=>key&&openDetail(x)}>
+                      <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{x.title}</Text>
+                      <Text style={s.amber}>{done} episódio(s) vistos ›</Text>
+                    </Pressable>);})}
+              <Pressable style={s.bigPrimary} onPress={()=>{
+                const pool=saved.length?saved:items;
+                if(pool.length) openDetail(pool[Math.floor(Math.random()*pool.length)]);
+              }}><Text style={s.bigPrimaryText}>✨ O que assistir agora?</Text></Pressable>
               <Text style={s.h2}>Quero ver</Text>
               {saved.length === 0
                 ? <Text style={s.body}>Sua lista está vazia. Vá em Descobrir, abra um título e toque em "Quero ver".</Text>
@@ -802,7 +829,8 @@ onPress={async()=>{
               <Text style={s.h2}>Minhas listas</Text>
               {lists.map((l,i)=>(<View key={i} style={s.card}>
                 <Text style={s.body}><Text style={{fontWeight:"800"}}>{l.name}</Text></Text>
-                <Text style={s.sub}>{l.items.length} títulos · lista pessoal</Text></View>))}
+                <Text style={s.sub}>{(l.items||[]).length} títulos · lista pessoal</Text>
+                {(l.items||[]).map((x,j)=><Text key={j} style={s.body}>• {x.title}</Text>)}</View>))}
               <TextInput style={s.search} placeholder="Nome da nova lista (ex.: Maratona Nolan)"
                 placeholderTextColor={C.muted} value={newList} onChangeText={setNewList} />
               <Pressable style={s.bigGhost} onPress={createList}>
