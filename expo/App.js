@@ -541,16 +541,21 @@ export default function App() {
                 const topRated = saved.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
-                  {profile.bg ? <Image source={{uri:profile.bg}} style={s.hero} /> : null}
-                  <Text style={s.h1}>{profile.avatar} {profile.name}</Text>
-                  <Text style={s.sub}>Nível {level} · {points} pontos {points<1000 ? `· faltam ${nextAt-points} para o próximo nível` : "· nível máximo"}</Text>
-                  <View style={s.row}>
-                    <Text style={s.pill}>{films.length} filmes</Text>
-                    <Text style={s.pill}>{series.length} séries</Text>
-                    <Text style={s.pill}>{watched.length} assistidos</Text>
-                    <Text style={s.pill}>{hours}h assistidas</Text>
-                    <Text style={s.pill}>0 seguindo</Text>
-                    <Text style={s.pill}>0 seguidores</Text>
+{profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:"#141210"}]} />}
+                  <View style={s.avatarRing}><Text style={{fontSize:52}}>{profile.avatar}</Text></View>
+                  <Text style={[s.h1,{textAlign:"center"}]}>{profile.name}</Text>
+                  <Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
+                  <View style={s.levelCard}>
+                    <Text style={s.body}>🎬 <Text style={{fontWeight:"800"}}>{level}</Text></Text>
+                    <View style={s.progressTrack}><View style={[s.progressFill,{width: Math.min(100,Math.round(points/nextAt*100))+"%"}]} /></View>
+                    <Text style={s.amber}>{points} / {nextAt} pontos · {Math.min(100,Math.round(points/nextAt*100))}%</Text>
+                  </View>
+                  <View style={s.statsGrid}>
+                    {[[watched.length,"Assistidos"],[films.length,"Filmes"],[hours+"h","Tempo total"],
+                      [0,"Seguindo"],[0,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
+                      <View key={label} style={s.statBox}>
+                        <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
+                      </View>))}
                   </View>
                   <Text style={s.h2}>Seu nome</Text>
                   <TextInput style={s.search} placeholder="Como quer ser chamado"
@@ -572,14 +577,33 @@ export default function App() {
                         <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
                       </Pressable>))}
                   </ScrollView>
-                  <Text style={s.h2}>Minhas séries</Text>
-                  {series.length===0?<Text style={s.body}>Nenhuma série salva ainda.</Text>
-                    :series.map(x=>(<Pressable key={"ms"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
-                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text></Pressable>))}
-                  <Text style={s.h2}>Meus filmes</Text>
-                  {films.length===0?<Text style={s.body}>Nenhum filme salvo ainda.</Text>
-                    :films.map(x=>(<Pressable key={"mf"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
-                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text></Pressable>))}
+{(() => {
+                    const favSeries = series.filter(x=>myState["tv-"+x.id]?.liked);
+                    const favFilms = films.filter(x=>myState["movie-"+x.id]?.liked);
+                    const Row = ({title, data, empty}) => (<>
+                      <View style={s.sectionHead}>
+                        <Text style={s.h2}>{title}</Text>
+                        <Text style={s.amber}>Ver tudo ({data.length})</Text>
+                      </View>
+                      {data.length===0 ? <Text style={s.body}>{empty}</Text> : (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                          {data.map(x=>(
+                            <Pressable key={title+x.id} style={s.posterCard} onPress={()=>key&&openDetail(x)}>
+                              {x.poster_path
+                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
+                                : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                              <View style={s.progressTrack}><View style={[s.progressFill,{width: myState[x.media_type+"-"+x.id]?.watched?"100%":"35%"}]} /></View>
+                              <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                            </Pressable>))}
+                        </ScrollView>)}
+                    </>);
+                    return (<>
+                      <Row title="Minhas séries" data={series} empty="Nenhuma série salva ainda." />
+                      <Row title="Séries favoritas" data={favSeries} empty="Curta uma série para ela ficar fixada aqui." />
+                      <Row title="Meus filmes" data={films} empty="Nenhum filme salvo ainda." />
+                      <Row title="Filmes favoritos" data={favFilms} empty="Curta um filme para ele ficar fixado aqui." />
+                    </>);
+                  })()}
                   <Text style={s.h2}>Avaliações pendentes</Text>
                   {pending.length===0?<Text style={s.body}>Nada pendente. Assistiu, avaliou!</Text>
                     :pending.map(x=>(<Pressable key={"pend"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
@@ -783,6 +807,21 @@ const s = StyleSheet.create({
     backgroundColor: "#ffffff10", marginRight: 8 },
   star: { color: "#5a5348", fontSize: 24 },
   starOn: { color: "#c9974f" },
+  cover: { width: "100%", height: 210, borderRadius: 28 },
+  avatarRing: { width: 118, height: 118, borderRadius: 59, alignSelf: "center",
+    marginTop: -59, backgroundColor: "#141210", borderColor: "#c9974f", borderWidth: 3,
+    alignItems: "center", justifyContent: "center" },
+  levelCard: { backgroundColor: "#141210", borderColor: "#c9974f55", borderWidth: 1,
+    borderRadius: 24, padding: 18, marginVertical: 10 },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginVertical: 8 },
+  statBox: { width: "31%", backgroundColor: "#141210", borderRadius: 20,
+    paddingVertical: 14, alignItems: "center" },
+  statNum: { color: "#e8e0d0", fontSize: 20, fontWeight: "800" },
+  sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  posterCard: { width: 128, marginRight: 12 },
+  posterBig: { width: 128, height: 188, borderRadius: 18, backgroundColor: "#2a2118" },
+  progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
+  progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
