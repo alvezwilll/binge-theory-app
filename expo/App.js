@@ -1784,7 +1784,7 @@ onPress={async()=>{
               : "Sem chave TMDB neste aparelho · cole em Perfil"}</Text>
             <View style={s.row}>
               {[["movie","Filmes"],["tv","Séries"]].map(([v,label]) => (
-                <Pressable key={v} style={[s.actionPill, discoverType===v && s.actionOn]}
+                <Pressable key={v} style={[s.genreChip, discoverType===v && s.pillOn]}
                   onPress={() => setDiscoverType(v)}>
                   <Text style={s.actionText}>{label}</Text>
                 </Pressable>))}
@@ -2199,6 +2199,50 @@ onPress={async()=>{
                 </Pressable>
               );
             }} />)}
+      {episodeDetail && (
+        <View style={s.episodeOverlay}>
+          <ScrollView>
+            {episodeDetail.ep.still_path
+              ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
+              : null}
+            <View style={{padding:20,gap:10}}>
+              <Pressable style={s.genreChip} onPress={()=>setEpisodeDetail(null)}>
+                <Text style={s.actionText}>✕ Fechar</Text></Pressable>
+              <Text style={s.amber}>{(episodeDetail.series.title||"").toUpperCase()} ›</Text>
+              <Text style={s.h1}>T{episodeDetail.ep.season_number}E{episodeDetail.ep.episode_number}: {episodeDetail.ep.name}</Text>
+              <Text style={s.body}>{episodeDetail.ep.air_date||""}{episodeDetail.ep.runtime?` · ${episodeDetail.ep.runtime}min`:""} · ★ {(episodeDetail.ep.vote_average||0).toFixed(1)}</Text>
+              {episodeDetail.ep.overview ? <Text style={s.body}>{episodeDetail.ep.overview}</Text> : null}
+              {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
+                const st=myState[eid]||{};
+                const save=async(patch)=>{ const next={...myState,[eid]:{...st,...patch}};
+                  setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); };
+                return (<>
+                  <View style={s.row}>
+                    <Pressable style={s.bigPrimary} onPress={()=>save({watched:!st.watched})}>
+                      <Text style={s.bigPrimaryText}>{st.watched?"✓ Visto":"Marcar visto"}</Text></Pressable>
+                    <Pressable style={s.bigGhost} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
+                      <Text style={s.bigGhostText}>Compartilhar</Text></Pressable>
+                  </View>
+                  <Text style={s.h2}>Avalie este episódio</Text>
+                  <View style={s.row}>
+                    {[1,2,3,4,5,6,7,8,9,10].map(n=>(
+                      <Pressable key={n} onPress={()=>save({rating:n,watched:true})}>
+                        <Text style={{fontSize:24,color:(st.rating||0)>=n?"#c9974f":"#5a4a33"}}>♥</Text>
+                      </Pressable>))}
+                  </View>
+                  <Text style={s.h2}>Como isso fez você se sentir?</Text>
+                  <View style={s.row}>
+                    {[["😍","Adorei"],["😂","Divertido"],["😱","Chocado"],["😢","Triste"],["😨","Com medo"],["🤔","Reflexivo"],["😡","Com raiva"],["🥱","Entediado"]].map(([f,label])=>(
+                      <Pressable key={label} style={[s.genreChip,st.feeling===f&&s.pillOn]} onPress={()=>save({feeling:f})}>
+                        <Text style={s.actionText}>{f} {label}</Text></Pressable>))}
+                  </View>
+                  <Pressable style={s.bigGhost} onPress={()=>{ setEpisodeDetail(null); openDetail(episodeDetail.series); }}>
+                    <Text style={s.bigGhostText}>Comentários do episódio</Text><Text style={s.amber}>›</Text>
+                  </Pressable>
+                </>); })()}
+            </View>
+          </ScrollView>
+        </View>)}
       <View style={s.tabbar}>
         {TABS.map((t) => (
           <Pressable key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => setTab(t)}>
