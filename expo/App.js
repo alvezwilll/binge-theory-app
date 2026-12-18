@@ -320,7 +320,7 @@ export default function App() {
           <Text style={s.h1}>{title}</Text>
           <Text style={s.sub}>
             {detail.person ? (detail.known_for_department || "Cinema")
-              : `${detail.media_type === "tv" ? "Série" : "Filme"} · ★ ${(detail.vote_average || 0).toFixed(1)}`}
+              : `${detail.media_type === "tv" ? "Série" : "Filme"} · TMDB ★ ${(detail.vote_average || 0).toFixed(1)} · Binge Theory ★ ${(() => { const r = myState[detail.media_type + "-" + detail.id]?.rating; return r ? (r*2).toFixed(1) : "sem avaliações"; })()}`}
           </Text>
           {!detail.person && (
             <View style={s.row}>
