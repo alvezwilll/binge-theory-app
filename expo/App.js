@@ -1774,7 +1774,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:30</Text>
+        <Text style={s.brand}>● Binge Theory · v21:33</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2205,7 +2205,7 @@ onPress={async()=>{
             {episodeDetail.ep.still_path
               ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
               : null}
-            <View style={{padding:20,paddingTop:64,gap:10}}>
+            <View style={{padding:20,paddingTop:120,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setEpisodeDetail(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               <Text style={s.amber}>{(episodeDetail.series.title||"").toUpperCase()} ›</Text>
