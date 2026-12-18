@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, FlatList, Image, Linking, Pressable, SafeAreaView, Share,
+  ActivityIndicator, Alert, FlatList, Image, Linking, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -69,6 +69,7 @@ export default function App() {
   const [showAllImages, setShowAllImages] = useState(false);
   const [openAward, setOpenAward] = useState(null);
   const [episodes, setEpisodes] = useState([]);
+  const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
   const searchTimer = useRef(null);
 
@@ -397,16 +398,18 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </> : null}
           {detail.media_type==="tv" && detail.seasons?.length ? <>
             <Text style={s.h2}>{detail.number_of_seasons} temporada(s) · {detail.number_of_episodes} episódios</Text>
-            {detail.seasons.filter(x=>x.season_number>0).map(season=>(
-              <View key={season.id} style={s.libraryRow}>
+{detail.seasons.filter(x=>x.season_number>0).map(season=>(
+              <Pressable key={season.id} style={s.libraryRow}
+                onPress={()=>setOpenSeason(openSeason===season.season_number?null:season.season_number)}>
                 <Text style={[s.body,{flex:1,fontWeight:"700"}]}>Temp. {season.season_number}</Text>
                 <Text style={s.sub}>{season.episode_count} episódios · {season.air_date||""}</Text>
-              </View>))}
+                <Text style={s.amber}>{openSeason===season.season_number?"↑":"↓"}</Text>
+              </Pressable>))}
             {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date}</Text> : null}
           </> : null}
           {episodes.length ? <>
-            <Text style={s.h2}>Episódios</Text>
-            {episodes.map(ep=>{
+            <Text style={s.h2}>Episódios · Temp. {openSeason}</Text>
+            {episodes.filter(ep=>ep.season_number===openSeason).map(ep=>{
               const eid = `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`;
               const done = !!(myState[eid] && myState[eid].watched);
               return (
@@ -419,10 +422,22 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""}</Text>
                   </View>
                   <Pressable style={[s.checkBtn, done && s.checkOn]}
-                    onPress={async()=>{
-                      const next={...myState,[eid]:{watched:!done}};
-                      setMyState(next);
-                      await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+onPress={async()=>{
+                      const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
+                        && !(myState[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
+                      const apply = async(markPrevious)=>{
+                        const next={...myState,[eid]:{watched:!done}};
+                        if(markPrevious) previous.forEach(x=>{
+                          next[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]={watched:true};});
+                        setMyState(next);
+                        await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                      };
+                      if(!done && previous.length){
+                        Alert.alert("Marcar episódios anteriores como assistido?",
+                          `Você está marcando o T${ep.season_number}E${ep.episode_number}. Quer marcar também os ${previous.length} episódio(s) anteriores desta temporada?`,
+                          [{text:"Só este",onPress:()=>apply(false)},
+                           {text:"Marcar anteriores",onPress:()=>apply(true)}]);
+                      } else apply(false);
                     }}>
                     <Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text>
                   </Pressable>
