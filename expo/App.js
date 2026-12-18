@@ -1774,7 +1774,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:35</Text>
+        <Text style={s.brand}>● Binge Theory · v21:38</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
