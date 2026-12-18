@@ -1774,7 +1774,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:27</Text>
+        <Text style={s.brand}>● Binge Theory · v21:30</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2218,9 +2218,9 @@ onPress={async()=>{
                   setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); };
                 return (<>
                   <View style={s.row}>
-                    <Pressable style={s.bigPrimary} onPress={()=>save({watched:!st.watched})}>
+<Pressable style={[s.bigPrimary,{flex:1,marginTop:0}]} onPress={()=>save({watched:!st.watched})}>
                       <Text style={s.bigPrimaryText}>{st.watched?"✓ Assistido":"Marcar assistido"}</Text></Pressable>
-                    <Pressable style={s.genreChip} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
+                    <Pressable style={s.shareBtn} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
                       <Text style={s.bigGhostText}>Compartilhar</Text></Pressable>
                   </View>
                   <Text style={s.h2}>Avalie este episódio</Text>
@@ -2366,6 +2366,8 @@ const s = StyleSheet.create({
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: "#050508", zIndex: 50 },
   backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
+  shareBtn: { flex: 1, minHeight: 56, borderRadius: 999, borderColor: "#ffffff2b",
+    borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
