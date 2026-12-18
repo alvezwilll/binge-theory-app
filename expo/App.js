@@ -1774,7 +1774,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory</Text>
+        <Text style={s.brand}>● Binge Theory · v21:27</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2151,15 +2151,15 @@ onPress={async()=>{
         )}
       </View>
       {tab === "Buscar" && !query && (<>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{height:56}} contentContainerStyle={{paddingHorizontal:16,alignItems:"center"}}>
+      <View style={{flexDirection:"row",flexWrap:"wrap",paddingHorizontal:16,gap:8}}>
         {[["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]].map(([label,id])=>(
           <Pressable key={label} style={[s.genreChip,genreFilter===id&&s.pillOn]}
             onPress={async()=>{ setGenreFilter(id);
               if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
                 setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
               else if(key) loadTrending();
-            }}><Text style={s.actionText}>{label}</Text></Pressable>))}
-      </ScrollView>
+}}><Text style={s.actionText}>{label}</Text></Pressable>))}
+      </View>
       </>)}
       {tab === "Buscar" && !query && !genreFilter && (
         <ScrollView contentContainerStyle={s.pad}>
@@ -2205,7 +2205,7 @@ onPress={async()=>{
             {episodeDetail.ep.still_path
               ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
               : null}
-            <View style={{padding:20,gap:10}}>
+            <View style={{padding:20,paddingTop:64,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setEpisodeDetail(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               <Text style={s.amber}>{(episodeDetail.series.title||"").toUpperCase()} ›</Text>
