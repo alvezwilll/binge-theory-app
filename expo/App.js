@@ -2302,7 +2302,7 @@ const s = StyleSheet.create({
   imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: "#2a2118" },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
   episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: "#2a2118" },
-  checkBtn: { width: 40, height: 40, borderRadius: 20, borderColor: "#c9974f", borderWidth: 2,
+  checkBtn: { width: 56, height: 56, borderRadius: 28, borderColor: "#c9974f", borderWidth: 2,
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: "#c9974f" },
   watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 8 },
