@@ -40,9 +40,15 @@ export default function App() {
     if (!r.ok) throw new Error("TMDB " + r.status);
     return r.json();
   }
+  const savedIds = saved.map((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id));
   async function toggleSaved(item) {
     const id = item.media_type + "-" + item.id;
-    const next = saved.includes(id) ? saved.filter((x) => x !== id) : [...saved, id];
+    const exists = savedIds.includes(id);
+    const next = exists
+      ? saved.filter((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id) !== id)
+      : [...saved, { id: item.id, media_type: item.media_type,
+          title: item.title || item.name, poster_path: item.poster_path,
+          vote_average: item.vote_average }];
     setSaved(next);
     await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
   }
@@ -149,7 +155,7 @@ export default function App() {
           {!detail.person && (
             <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
               <Text style={s.bigPrimaryText}>
-                {saved.includes(detail.media_type + "-" + detail.id) ? "✓ Na tua lista" : "＋ Quero ver"}
+                {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na tua lista" : "＋ Quero ver"}
               </Text>
             </Pressable>
           )}
@@ -172,19 +178,62 @@ export default function App() {
               : "Sem chave TMDB neste aparelho · cola em Perfil"}</Text>
           </>
         )}
-        {tab === "Perfil" && (
-          <>
-            <Text style={s.body}>Cola a tua chave gratuita da API do TMDB. Fica só neste aparelho.</Text>
-            <TextInput style={s.search} placeholder="A tua chave de API" placeholderTextColor={C.muted}
-              value={keyInput} onChangeText={setKeyInput} autoCapitalize="none" secureTextEntry />
-            <Pressable style={s.bigPrimary} onPress={async () => {
-              await AsyncStorage.setItem("binge_tmdb_key", keyInput.trim());
-              setKey(keyInput.trim()); setTab("Descobrir");
-            }}><Text style={s.bigPrimaryText}>Guardar chave e carregar tendências</Text></Pressable>
-          </>
-        )}
-        {(tab === "Hoje" || tab === "Social") && (
-          <Text style={s.body}>Em construção — o mesmo ecrã da versão web, a caminho do telemóvel.</Text>
+        {tab !== "Descobrir" && (
+          <ScrollView showsVerticalScrollIndicator={false}>
+            {tab === "Hoje" && (<>
+              <Text style={s.sub}>Sua maratona, suas regras.</Text>
+              <View style={s.row}>
+                <Text style={s.pill}>{saved.length} na sua lista</Text>
+                <Text style={s.pill}>{saved.filter(x=>x.media_type==="tv").length} séries</Text>
+                <Text style={s.pill}>{saved.filter(x=>x.media_type==="movie").length} filmes</Text>
+              </View>
+              <Text style={s.h2}>Quero ver</Text>
+              {saved.length === 0
+                ? <Text style={s.body}>Sua lista está vazia. Vá em Descobrir, abra um título e toque em "Quero ver".</Text>
+                : saved.map((x) => (
+                  <Pressable key={x.media_type + x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
+                    <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
+                    <Text style={s.amber}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
+              <Pressable style={s.bigPrimary} onPress={() => setTab("Descobrir")}>
+                <Text style={s.bigPrimaryText}>Descobrir o que assistir</Text>
+              </Pressable>
+            </>)}
+            {tab === "Social" && (<>
+              <Text style={s.sub}>Atividade da sua rede de cinéfilos.</Text>
+              {saved.length === 0
+                ? <Text style={s.body}>Quando você salvar títulos e seguir amigos, a atividade aparece aqui — sem spoilers.</Text>
+                : saved.slice().reverse().map((x) => (
+                  <View key={"act"+x.media_type+x.id} style={s.card}>
+                    <Text style={s.body}><Text style={s.amber}>Você</Text> quer ver <Text style={{fontWeight:"800"}}>{x.title}</Text></Text>
+                    <Text style={s.sub}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
+                  </View>))}
+              <Text style={s.h2}>Amigos</Text>
+              <Text style={s.body}>Seguir amigos e comentar chega com o login ligado — é o próximo passo depois desta tela.</Text>
+            </>)}
+            {tab === "Perfil" && (<>
+              <View style={s.row}>
+                <Text style={s.pill}>{saved.length} títulos salvos</Text>
+                <Text style={s.pill}>{key ? "TMDB ligado" : "Sem chave TMDB"}</Text>
+              </View>
+              <Text style={s.h2}>Minha lista</Text>
+              {saved.length === 0
+                ? <Text style={s.body}>Nada salvo ainda.</Text>
+                : saved.map((x) => (
+                  <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
+                    <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
+                    <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
+              <Text style={s.h2}>Chave TMDB</Text>
+              <Text style={s.body}>Cole a sua chave gratuita da API do TMDB. Fica só neste aparelho.</Text>
+              <TextInput style={s.search} placeholder="A sua chave de API" placeholderTextColor={C.muted}
+                value={keyInput} onChangeText={setKeyInput} autoCapitalize="none" secureTextEntry />
+              <Pressable style={s.bigPrimary} onPress={async () => {
+                await AsyncStorage.setItem("binge_tmdb_key", keyInput.trim());
+                setKey(keyInput.trim()); setTab("Descobrir");
+              }}><Text style={s.bigPrimaryText}>Guardar chave e carregar tendências</Text></Pressable>
+            </>)}
+          </ScrollView>
         )}
       </View>
       {tab === "Descobrir" && (loading
@@ -269,4 +318,6 @@ const s = StyleSheet.create({
   tabOn: { backgroundColor: C.petrol },
   tabText: { color: C.muted, fontWeight: "700" },
   tabTextOn: { color: C.bone },
+  card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
+    borderRadius: 24, padding: 18, marginVertical: 6 },
 });
