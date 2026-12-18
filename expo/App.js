@@ -13,7 +13,20 @@ const C = {
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
 const TMDB = "https://api.themoviedb.org/3";
-const TABS = ["Hoje", "Descobrir", "Social", "Perfil"];
+const TABS = ["Hoje", "Descobrir", "Prêmios", "Social", "Perfil"];
+const PROVIDERS = [
+  { name: "Netflix", id: 8, url: "https://www.netflix.com/search?q=" },
+  { name: "Prime Video", id: 119, url: "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=" },
+  { name: "Disney+", id: 337, url: "https://www.disneyplus.com/search?q=" },
+  { name: "Max", id: 1899, url: "https://play.max.com/search?q=" },
+  { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
+];
+const AWARDS = [
+  { name: "Oscar", items: ["Oppenheimer","Pobres Criaturas","Assassinos da Lua das Flores","Barbie","Duna: Parte Dois"] },
+  { name: "Globo de Ouro", items: ["Oppenheimer","Pobres Criaturas","The Bear","Succession","Treta"] },
+  { name: "Critics Choice", items: ["Barbie","Oppenheimer","The Bear","Abbott Elementary","Ted Lasso"] },
+  { name: "Framboesa de Ouro", items: ["Madame Teia","Megalopolis","Coringa: Delírio a Dois","Borderlands","Argylle"] },
+];
 
 export default function App() {
   const [tab, setTab] = useState("Descobrir");
@@ -33,22 +46,30 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState("");
   const [myState, setMyState] = useState({});
   const [comment, setComment] = useState("");
+  const [discoverType, setDiscoverType] = useState("movie");
+  const [sections, setSections] = useState([]);
+  const [lists, setLists] = useState([]);
+  const [newList, setNewList] = useState("");
+  const [calendar, setCalendar] = useState([]);
   const searchTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
-    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state"]).then((pairs) => {
+    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       if (k) setSbKey(k);
       if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
       const ms = pairs[2] && pairs[2][1];
       if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
+      const ls = pairs[3] && pairs[3][1];
+      if (ls) { try { setLists(JSON.parse(ls)); } catch (e) {} }
     });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
     });
   }, []);
-  useEffect(() => { if (key) loadTrending(); }, [key]);
+  useEffect(() => { if (key) { loadTrending(); loadSections(discoverType); loadCalendar(); } }, [key]);
+  useEffect(() => { if (key) loadSections(discoverType); }, [discoverType]);
 
   async function tmdb(path, lang) {
     const sep = path.includes("?") ? "&" : "?";
@@ -212,6 +233,43 @@ export default function App() {
       } catch (e) {}
     }
   }
+  async function loadSections(type) {
+    try {
+      const today = new Date().toISOString().slice(0,10);
+      const soon = new Date(Date.now()+28*864e5).toISOString().slice(0,10);
+      const dateField = type === "movie" ? "primary_release_date" : "first_air_date";
+      const calls = [
+        ["Em alta", tmdb(`/trending/${type}/week`)],
+        ["Últimos lançamentos", tmdb(`/discover/${type}?sort_by=popularity.desc&${dateField}.lte=${today}&vote_count.gte=20`)],
+        ["Estreia nas próximas semanas", tmdb(`/discover/${type}?sort_by=popularity.desc&${dateField}.gte=${today}&${dateField}.lte=${soon}`)],
+        ...PROVIDERS.map((pr) => [`Top ${pr.name}`,
+          tmdb(`/discover/${type}?sort_by=popularity.desc&watch_region=PT&with_watch_providers=${pr.id}`)]),
+      ];
+      const out = [];
+      for (const [title, promise] of calls) {
+        try { const d = await promise;
+          out.push({ title, items: (d.results||[]).slice(0,12).map(x=>({...x,media_type:type})) });
+        } catch(e) {}
+      }
+      setSections(out);
+    } catch(e) {}
+  }
+  async function loadCalendar() {
+    const tvs = saved.filter(x=>x.media_type==="tv");
+    const out = [];
+    for (const x of tvs) {
+      try { const d = await tmdb(`/tv/${x.id}`);
+        if (d.next_episode_to_air) out.push({ title: d.name, ep: d.next_episode_to_air });
+      } catch(e) {}
+    }
+    setCalendar(out.sort((a,b)=>String(a.ep.air_date).localeCompare(String(b.ep.air_date))));
+  }
+  async function createList() {
+    if (!newList.trim()) return;
+    const next = [...lists, { name: newList.trim(), items: [] }];
+    setLists(next); setNewList("");
+    await AsyncStorage.setItem("binge_lists", JSON.stringify(next));
+  }
   async function openDetail(item) {
     if (item.media_type === "person") {
       const d = await tmdb(`/person/${item.id}?append_to_response=combined_credits`);
@@ -226,17 +284,18 @@ export default function App() {
       return;
     }
     const type = item.media_type;
-    const [d, credits, providers, videos] = await Promise.all([
+    const [d, credits, providers, videos, similar] = await Promise.all([
       tmdb(`/${type}/${item.id}`), tmdb(`/${type}/${item.id}/credits`),
       tmdb(`/${type}/${item.id}/watch/providers`),
       tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
+      tmdb(`/${type}/${item.id}/similar`).catch(() => ({ results: [] })),
     ]);
     const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
       || (videos.results || []).find((v) => v.site === "YouTube");
     const pt = (providers.results || {}).PT || {};
     const watch = [...new Set([...(pt.flatrate || []), ...(pt.rent || []), ...(pt.buy || [])]
       .map((p) => p.provider_name))];
-    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer });
+    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})) });
   }
 
   if (detail) {
@@ -275,7 +334,24 @@ export default function App() {
           )}
           {detail.watch?.length ? <>
             <Text style={s.h2}>Onde assistir (Portugal)</Text>
-            <View style={s.row}>{detail.watch.map((w) => <Text key={w} style={s.pill}>{w}</Text>)}</View>
+            <View style={s.row}>{detail.watch.map((w) => {
+              const pr = PROVIDERS.find((x) => w.toLowerCase().includes(x.name.toLowerCase().split(" ")[0]));
+              return (<Pressable key={w} onPress={() => pr && Linking.openURL(pr.url + encodeURIComponent(title))}>
+                <Text style={s.pill}>{w}{pr ? " ↗" : ""}</Text></Pressable>);
+            })}</View>
+          </> : null}
+          {detail.similar?.length ? <>
+            <Text style={s.h2}>Semelhantes</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {detail.similar.map((x) => (
+                <Pressable key={x.id} style={s.castCard} onPress={() => openDetail(x)}>
+                  {x.poster_path
+                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
+                    : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
+                  <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
+                  <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                </Pressable>))}
+            </ScrollView>
           </> : null}
           {detail.cast?.length ? <>
             <Text style={s.h2}>Elenco principal</Text>
@@ -358,7 +434,14 @@ export default function App() {
             <TextInput style={s.search} placeholder="Pesquisar filmes, séries, pessoas…"
               placeholderTextColor={C.muted} value={query} onChangeText={search} />
             <Text style={s.sub}>{key ? "TMDB ligado · filmes, séries e pessoas"
-              : "Sem chave TMDB neste aparelho · cola em Perfil"}</Text>
+              : "Sem chave TMDB neste aparelho · cole em Perfil"}</Text>
+            <View style={s.row}>
+              {[["movie","Filmes"],["tv","Séries"]].map(([v,label]) => (
+                <Pressable key={v} style={[s.actionPill, discoverType===v && s.actionOn]}
+                  onPress={() => setDiscoverType(v)}>
+                  <Text style={s.actionText}>{label}</Text>
+                </Pressable>))}
+            </View>
           </>
         )}
         {tab !== "Descobrir" && (
@@ -378,9 +461,38 @@ export default function App() {
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
+              <Text style={s.h2}>Calendário de episódios</Text>
+              {calendar.length === 0
+                ? <Text style={s.body}>Salve séries na sua lista para ver aqui as datas dos próximos episódios.</Text>
+                : calendar.map((c,i) => (
+                  <View key={i} style={s.card}>
+                    <Text style={s.body}><Text style={{fontWeight:"800"}}>{c.title}</Text></Text>
+                    <Text style={s.sub}>T{c.ep.season_number} E{c.ep.episode_number} · {c.ep.air_date} · {c.ep.name}</Text>
+                  </View>))}
               <Pressable style={s.bigPrimary} onPress={() => setTab("Descobrir")}>
                 <Text style={s.bigPrimaryText}>Descobrir o que assistir</Text>
               </Pressable>
+            </>)}
+            {tab === "Prêmios" && (<>
+              <Text style={s.sub}>Marque o que já assistiu de cada premiação.</Text>
+              {AWARDS.map((a) => (
+                <View key={a.name}>
+                  <Text style={s.h2}>{a.name}</Text>
+                  {a.items.map((title) => {
+                    const id = "award-" + a.name + "-" + title;
+                    const done = !!(myState[id] && myState[id].watched);
+                    return (
+                      <Pressable key={id} style={s.bigGhost}
+                        onPress={async () => {
+                          const next = { ...myState, [id]: { watched: !done } };
+                          setMyState(next);
+                          await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
+                        }}>
+                        <Text style={s.bigGhostText}>{title}</Text>
+                        <Text style={s.amber}>{done ? "✓ Assistido" : "Falta assistir"}</Text>
+                      </Pressable>);
+                  })}
+                </View>))}
             </>)}
             {tab === "Social" && (<>
               <Text style={s.sub}>Atividade da sua rede de cinéfilos.</Text>
@@ -407,6 +519,29 @@ export default function App() {
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
+              <Text style={s.h2}>Filmes favoritos</Text>
+              {saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).length===0
+                ? <Text style={s.body}>Curta um filme no detalhe para ele aparecer aqui.</Text>
+                : saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).map(x=>(
+                  <Pressable key={"fav"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                    <Text style={s.bigGhostText}>♥ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
+              <Text style={s.h2}>Séries favoritas</Text>
+              {saved.filter(x=>x.media_type==="tv" && myState["tv-"+x.id]?.liked).length===0
+                ? <Text style={s.body}>Curta uma série no detalhe para ela aparecer aqui.</Text>
+                : saved.filter(x=>x.media_type==="tv" && myState["tv-"+x.id]?.liked).map(x=>(
+                  <Pressable key={"favs"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                    <Text style={s.bigGhostText}>♥ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
+              <Text style={s.h2}>Minhas listas</Text>
+              {lists.map((l,i)=>(<View key={i} style={s.card}>
+                <Text style={s.body}><Text style={{fontWeight:"800"}}>{l.name}</Text></Text>
+                <Text style={s.sub}>{l.items.length} títulos · lista pessoal</Text></View>))}
+              <TextInput style={s.search} placeholder="Nome da nova lista (ex.: Maratona Nolan)"
+                placeholderTextColor={C.muted} value={newList} onChangeText={setNewList} />
+              <Pressable style={s.bigGhost} onPress={createList}>
+                <Text style={s.bigGhostText}>Criar lista</Text><Text style={s.amber}>＋</Text>
+              </Pressable>
               <Text style={s.h2}>Conta Binge Theory</Text>
               {session ? (<>
                 <Text style={s.body}>Logado como {session.user?.email}</Text>
@@ -446,7 +581,25 @@ export default function App() {
           </ScrollView>
         )}
       </View>
-      {tab === "Descobrir" && (loading
+      {tab === "Descobrir" && !query && (
+        <ScrollView contentContainerStyle={s.pad}>
+          {sections.map((sec) => (
+            <View key={sec.title}>
+              <Text style={s.h2}>{sec.title}</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                {sec.items.map((x) => (
+                  <Pressable key={sec.title+x.id} style={s.castCard} onPress={() => openDetail(x)}>
+                    {x.poster_path
+                      ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
+                      : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
+                    <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
+                    <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
+              </ScrollView>
+            </View>))}
+        </ScrollView>
+      )}
+      {tab === "Descobrir" && !!query && (loading
         ? <ActivityIndicator color={C.amber} size="large" />
         : <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
             contentContainerStyle={s.grid}
