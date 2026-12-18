@@ -1209,6 +1209,9 @@ export default function App() {
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
   const [genreFilter, setGenreFilter] = useState(null);
+  const [community, setCommunity] = useState([]);
+  const [spoilerOn, setSpoilerOn] = useState(false);
+  const [revealed, setRevealed] = useState({});
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -1498,7 +1501,12 @@ export default function App() {
     setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})),
 images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
-    setShowAllImages(false);
+    setShowAllImages(false); setCommunity([]);
+    if (sbKey && type !== "person") {
+      fetch(`${SB_URL}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
+        { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
+        .then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setCommunity(d); }).catch(()=>{});
+    }
     if (type === "tv" && d.seasons?.length) {
       const eps = [];
       for (const season of d.seasons.filter(x=>x.season_number>0).slice(0,3)) {
@@ -1706,12 +1714,37 @@ onPress={async()=>{
               ))}
               <TextInput style={s.search} placeholder="Comentário, ou cole o link de uma imagem/GIF…"
                 placeholderTextColor={C.muted} value={comment} onChangeText={setComment} />
-              <Pressable style={s.bigGhost} onPress={() => {
+<Pressable style={s.bigGhost} onPress={async () => {
                 if (!comment.trim()) return;
-                updateMy(detail, { comments: [...(mine.comments || []), comment.trim()] });
+                const body = comment.trim();
+                updateMy(detail, { comments: [...(mine.comments || []), body] });
                 setComment("");
+                if (session && sbKey) {
+                  try {
+                    await fetch(`${SB_URL}/rest/v1/comments`, { method: "POST",
+                      headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+                        "Content-Type": "application/json", Prefer: "return=minimal" },
+                      body: JSON.stringify({ user_id: session.user.id, tmdb_id: detail.id,
+                        media_type: detail.media_type, body, spoiler: spoilerOn }) });
+                    setCommunity([{body, spoiler: spoilerOn}, ...community]);
+                  } catch(e) {}
+                }
               }}><Text style={s.bigGhostText}>Publicar comentário</Text><Text style={s.amber}>→</Text></Pressable>
-              <Text style={s.sub}>Comentários de outros usuários chegam com o Social completo.</Text>
+              <Pressable style={s.actionPill} onPress={()=>setSpoilerOn(!spoilerOn)}>
+                <Text style={s.actionText}>{spoilerOn?"⚠️ Com spoiler":"Sem spoiler"}</Text>
+              </Pressable>
+              <Text style={s.h2}>Comunidade ({community.length})</Text>
+              {community.length===0
+                ? <Text style={s.body}>Ninguém comentou ainda. Seja o primeiro — com conta logada, seu comentário aparece para todos.</Text>
+                : community.map((c,i)=>(
+                  <View key={i} style={s.card}>
+                    {c.spoiler && !revealed[i]
+                      ? <Pressable onPress={()=>setRevealed({...revealed,[i]:true})}>
+                          <Text style={s.amber}>⚠️ Spoiler — toque para revelar</Text></Pressable>
+                      : (/^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c.body)
+                          ? <Image source={{uri:c.body}} style={s.commentImage} />
+                          : <Text style={s.body}>{c.body}</Text>)}
+                  </View>))}
               {lists.length ? <>
                 <Text style={s.h2}>Adicionar a uma lista</Text>
                 <View style={s.row}>
