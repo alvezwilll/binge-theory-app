@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, FlatList, Image, Pressable, SafeAreaView,
+  ActivityIndicator, FlatList, Image, Linking, Pressable, SafeAreaView,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -31,14 +31,18 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [session, setSession] = useState(null);
   const [authMsg, setAuthMsg] = useState("");
+  const [myState, setMyState] = useState({});
+  const [comment, setComment] = useState("");
   const searchTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
-    AsyncStorage.multiGet(["binge_sb_key","binge_session"]).then((pairs) => {
+    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       if (k) setSbKey(k);
       if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
+      const ms = pairs[2] && pairs[2][1];
+      if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
     });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
@@ -189,6 +193,25 @@ export default function App() {
       } else setAuthMsg("Login feito. Sua lista na nuvem está vazia por enquanto.");
     } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
+  async function updateMy(item, patch) {
+    const id = item.media_type + "-" + item.id;
+    const next = { ...myState, [id]: { ...(myState[id] || {}), ...patch } };
+    setMyState(next);
+    await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
+    if (session && sbKey && (patch.watched !== undefined || patch.rating !== undefined)) {
+      try {
+        await fetch(`${sbUrl}/rest/v1/user_titles`, {
+          method: "POST",
+          headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify({ user_id: session.user.id, tmdb_id: item.id,
+            media_type: item.media_type,
+            status: next[id].watched ? "watched" : "want",
+            rating: next[id].rating || null }),
+        });
+      } catch (e) {}
+    }
+  }
   async function openDetail(item) {
     if (item.media_type === "person") {
       const d = await tmdb(`/person/${item.id}?append_to_response=combined_credits`);
@@ -203,14 +226,17 @@ export default function App() {
       return;
     }
     const type = item.media_type;
-    const [d, credits, providers] = await Promise.all([
+    const [d, credits, providers, videos] = await Promise.all([
       tmdb(`/${type}/${item.id}`), tmdb(`/${type}/${item.id}/credits`),
       tmdb(`/${type}/${item.id}/watch/providers`),
+      tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
     ]);
+    const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
+      || (videos.results || []).find((v) => v.site === "YouTube");
     const pt = (providers.results || {}).PT || {};
     const watch = [...new Set([...(pt.flatrate || []), ...(pt.rent || []), ...(pt.buy || [])]
       .map((p) => p.provider_name))];
-    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 10), watch });
+    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer });
   }
 
   if (detail) {
@@ -229,14 +255,42 @@ export default function App() {
             {detail.person ? (detail.known_for_department || "Cinema")
               : `${detail.media_type === "tv" ? "Série" : "Filme"} · ★ ${(detail.vote_average || 0).toFixed(1)}`}
           </Text>
+          {!detail.person && (
+            <View style={s.row}>
+              {(detail.genres || []).map((g) => <Text key={g.id} style={s.pill}>{g.name}</Text>)}
+              {detail.runtime ? <Text style={s.pill}>{detail.runtime} min</Text> : null}
+              {detail.episode_run_time?.[0] ? <Text style={s.pill}>{detail.episode_run_time[0]} min/ep</Text> : null}
+              {(detail.release_date || detail.first_air_date)
+                ? <Text style={s.pill}>{detail.release_date || detail.first_air_date}</Text> : null}
+              <Text style={s.pill}>{detail.watch?.length ? "Em streaming" : "Sem streaming em PT"}</Text>
+              {detail.status ? <Text style={s.pill}>{detail.status}</Text> : null}
+            </View>
+          )}
           <Text style={s.body}>{detail.overview || detail.biography || "Sem sinopse em português."}</Text>
+          {!detail.person && detail.trailer && (
+            <Pressable style={s.bigPrimary}
+              onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${detail.trailer.key}`)}>
+              <Text style={s.bigPrimaryText}>▶ Assistir ao trailer</Text>
+            </Pressable>
+          )}
           {detail.watch?.length ? <>
             <Text style={s.h2}>Onde assistir (Portugal)</Text>
             <View style={s.row}>{detail.watch.map((w) => <Text key={w} style={s.pill}>{w}</Text>)}</View>
           </> : null}
           {detail.cast?.length ? <>
-            <Text style={s.h2}>Elenco</Text>
-            {detail.cast.map((c) => <Text key={c.id} style={s.body}>{c.name} — {c.character}</Text>)}
+            <Text style={s.h2}>Elenco principal</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {detail.cast.map((c) => (
+                <Pressable key={c.id} style={s.castCard}
+                  onPress={() => openDetail({ id: c.id, media_type: "person" })}>
+                  {c.profile_path
+                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${c.profile_path}` }} style={s.castPhoto} />
+                    : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{c.name[0]}</Text></View>}
+                  <Text style={s.tileTitle} numberOfLines={2}>{c.name}</Text>
+                  <Text style={s.amber} numberOfLines={1}>{c.character}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
           </> : null}
           {detail.credits?.length ? <>
             <Text style={s.h2}>Filmografia</Text>
@@ -247,13 +301,47 @@ export default function App() {
               </Pressable>
             ))}
           </> : null}
-          {!detail.person && (
-            <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
-              <Text style={s.bigPrimaryText}>
-                {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na tua lista" : "＋ Quero ver"}
-              </Text>
-            </Pressable>
-          )}
+          {!detail.person && (() => {
+            const mine = myState[detail.media_type + "-" + detail.id] || {};
+            return (<>
+              <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
+                <Text style={s.bigPrimaryText}>
+                  {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na sua lista de desejos" : "＋ Quero ver"}
+                </Text>
+              </Pressable>
+              <View style={s.row}>
+                <Pressable style={[s.actionPill, mine.watched && s.actionOn]}
+                  onPress={() => updateMy(detail, { watched: !mine.watched })}>
+                  <Text style={s.actionText}>{mine.watched ? "✓ Assistido" : "Marcar assistido"}</Text>
+                </Pressable>
+                <Pressable style={[s.actionPill, mine.liked && s.actionOn]}
+                  onPress={() => updateMy(detail, { liked: !mine.liked })}>
+                  <Text style={s.actionText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
+                </Pressable>
+              </View>
+              <Text style={s.h2}>Sua classificação</Text>
+              <View style={s.row}>
+                {[1,2,3,4,5].map((n) => (
+                  <Pressable key={n} style={s.starBtn} onPress={() => updateMy(detail, { rating: n, watched: true })}>
+                    <Text style={[s.star, (mine.rating || 0) >= n && s.starOn]}>★</Text>
+                  </Pressable>
+                ))}
+                {mine.rating ? <Text style={s.amber}>{mine.rating}/5</Text> : null}
+              </View>
+              <Text style={s.h2}>Comentários</Text>
+              {(mine.comments || []).map((c, i) => (
+                <View key={i} style={s.card}><Text style={s.body}>{c}</Text></View>
+              ))}
+              <TextInput style={s.search} placeholder="Deixe um comentário (sem spoilers)…"
+                placeholderTextColor={C.muted} value={comment} onChangeText={setComment} />
+              <Pressable style={s.bigGhost} onPress={() => {
+                if (!comment.trim()) return;
+                updateMy(detail, { comments: [...(mine.comments || []), comment.trim()] });
+                setComment("");
+              }}><Text style={s.bigGhostText}>Publicar comentário</Text><Text style={s.amber}>→</Text></Pressable>
+              <Text style={s.sub}>Comentários de outros usuários chegam com o Social completo.</Text>
+            </>);
+          })()}
         </ScrollView>
       </SafeAreaView>
     );
@@ -440,6 +528,17 @@ const s = StyleSheet.create({
   tabOn: { backgroundColor: C.petrol },
   tabText: { color: C.muted, fontWeight: "700" },
   tabTextOn: { color: C.bone },
+  castCard: { width: 110, marginRight: 12 },
+  castPhoto: { width: 110, height: 140, borderRadius: 20, backgroundColor: "#2a2118" },
+  actionPill: { borderColor: "#ffffff2b", borderWidth: 1, borderRadius: 999,
+    paddingHorizontal: 20, paddingVertical: 14, marginTop: 14, marginRight: 10,
+    backgroundColor: "#ffffff10" },
+  actionOn: { backgroundColor: "#c9974f" },
+  actionText: { color: "#e8e0d0", fontWeight: "800", fontSize: 16 },
+  starBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
+    backgroundColor: "#ffffff10", marginRight: 8 },
+  star: { color: "#5a5348", fontSize: 24 },
+  starOn: { color: "#c9974f" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
