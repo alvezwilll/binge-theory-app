@@ -51,7 +51,7 @@ export default function App() {
   const [lists, setLists] = useState([]);
   const [newList, setNewList] = useState("");
   const [calendar, setCalendar] = useState([]);
-  const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "" });
+  const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
   const searchTimer = useRef(null);
 
   useEffect(() => {
@@ -413,10 +413,14 @@ export default function App() {
                 {mine.rating ? <Text style={s.amber}>{mine.rating}/5</Text> : null}
               </View>
               <Text style={s.h2}>Comentários</Text>
-              {(mine.comments || []).map((c, i) => (
-                <View key={i} style={s.card}><Text style={s.body}>{c}</Text></View>
+{(mine.comments || []).map((c, i) => (
+                <View key={i} style={s.card}>
+                  {/^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c)
+                    ? <Image source={{uri:c}} style={s.commentImage} />
+                    : <Text style={s.body}>{c}</Text>}
+                </View>
               ))}
-              <TextInput style={s.search} placeholder="Deixe um comentário (sem spoilers)…"
+              <TextInput style={s.search} placeholder="Comentário, ou cole o link de uma imagem/GIF…"
                 placeholderTextColor={C.muted} value={comment} onChangeText={setComment} />
               <Pressable style={s.bigGhost} onPress={() => {
                 if (!comment.trim()) return;
@@ -542,9 +546,18 @@ export default function App() {
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
 {profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:"#141210"}]} />}
-                  <View style={s.avatarRing}><Text style={{fontSize:52}}>{profile.avatar}</Text></View>
+                  <View style={s.avatarRing}>
+                    {profile.photo
+                      ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
+                      : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
+                  </View>
                   <Text style={[s.h1,{textAlign:"center"}]}>{profile.name}</Text>
-                  <Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
+<Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
+                  {profile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{profile.bio}</Text> : null}
+                  <View style={[s.row,{justifyContent:"center"}]}>
+                    {profile.instagram ? <Pressable onPress={()=>Linking.openURL("https://instagram.com/"+profile.instagram.replace("@",""))}><Text style={s.pill}>Instagram ↗</Text></Pressable> : null}
+                    {profile.x ? <Pressable onPress={()=>Linking.openURL("https://x.com/"+profile.x.replace("@",""))}><Text style={s.pill}>X ↗</Text></Pressable> : null}
+                  </View>
                   <View style={s.levelCard}>
                     <Text style={s.body}>🎬 <Text style={{fontWeight:"800"}}>{level}</Text></Text>
                     <View style={s.progressTrack}><View style={[s.progressFill,{width: Math.min(100,Math.round(points/nextAt*100))+"%"}]} /></View>
@@ -561,9 +574,23 @@ export default function App() {
                   <TextInput style={s.search} placeholder="Como quer ser chamado"
                     placeholderTextColor={C.muted} value={profile.name}
                     onChangeText={(t)=>saveProfile({name:t})} />
+<Text style={s.h2}>Sobre você</Text>
+                  <TextInput style={s.search} placeholder="Uma frase sobre você, cinéfilo…"
+                    placeholderTextColor={C.muted} value={profile.bio} multiline
+                    onChangeText={(t)=>saveProfile({bio:t})} />
+                  <TextInput style={s.search} placeholder="Seu @ do Instagram"
+                    placeholderTextColor={C.muted} value={profile.instagram} autoCapitalize="none"
+                    onChangeText={(t)=>saveProfile({instagram:t})} />
+                  <TextInput style={s.search} placeholder="Seu @ do X"
+                    placeholderTextColor={C.muted} value={profile.x} autoCapitalize="none"
+                    onChangeText={(t)=>saveProfile({x:t})} />
+                  <TextInput style={s.search} placeholder="Link da sua foto (opcional)"
+                    placeholderTextColor={C.muted} value={profile.photo} autoCapitalize="none"
+                    onChangeText={(t)=>saveProfile({photo:t})} />
                   <Text style={s.h2}>Avatar</Text>
+                  <Text style={s.body}>Personagens e clima de cinema: heróis, vilões, cientistas malucos e clássicos.</Text>
                   <View style={s.row}>
-                    {["🎬","🍿","🕶️","🤠","🦸","👽","🧙","🕵️","🚀","🎭"].map(a=>(
+                    {["🎬","🍿","🕶️","🤠","🦸","🦹","👽","🧙","🕵️","🚀","🎭","🧪","🛸","⚡","🛡️","👑","🤖","🧛","🐺","🦇"].map(a=>(
                       <Pressable key={a} style={s.starBtn} onPress={()=>saveProfile({avatar:a})}>
                         <Text style={{fontSize:24}}>{a}</Text></Pressable>))}
                   </View>
@@ -839,6 +866,8 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center" },
   libraryCount: { color: "#e8e0d0", fontSize: 18, fontWeight: "800" },
   shortcutIcon: { color: "#c9974f", fontSize: 22, fontWeight: "800" },
+  avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
+  commentImage: { width: "100%", height: 220, borderRadius: 18 },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
