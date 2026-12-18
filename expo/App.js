@@ -293,18 +293,21 @@ export default function App() {
       return;
     }
     const type = item.media_type;
-    const [d, credits, providers, videos, similar] = await Promise.all([
+    const [d, credits, providers, videos, similar, images] = await Promise.all([
       tmdb(`/${type}/${item.id}`), tmdb(`/${type}/${item.id}/credits`),
       tmdb(`/${type}/${item.id}/watch/providers`),
       tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/similar`).catch(() => ({ results: [] })),
+      tmdb(`/${type}/${item.id}/images?include_image_language=pt,en,null`).catch(() => ({ backdrops: [], posters: [] })),
     ]);
     const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
       || (videos.results || []).find((v) => v.site === "YouTube");
     const pt = (providers.results || {}).PT || {};
     const watch = [...new Set([...(pt.flatrate || []), ...(pt.rent || []), ...(pt.buy || [])]
       .map((p) => p.provider_name))];
-    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})) });
+    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})),
+      images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
+      crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
   }
 
   if (detail) {
@@ -348,6 +351,36 @@ export default function App() {
               return (<Pressable key={w} onPress={() => pr && Linking.openURL(pr.url + encodeURIComponent(title))}>
                 <Text style={s.pill}>{w}{pr ? " ↗" : ""}</Text></Pressable>);
             })}</View>
+          </> : null}
+          {detail.images?.length ? <>
+            <Text style={s.h2}>Imagens ({detail.images.length})</Text>
+            <Text style={s.sub}>Toque numa imagem para usar como fundo do perfil. Segure para abrir e salvar no telefone.</Text>
+            <View style={s.imageGrid}>
+              {detail.images.map((im,i)=>(
+                <Pressable key={i} style={s.imageCell}
+                  onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${im.file_path}`}); }}
+                  onLongPress={()=>Linking.openURL(`https://image.tmdb.org/t/p/original${im.file_path}`)}>
+                  <Image source={{uri:`https://image.tmdb.org/t/p/w342${im.file_path}`}} style={s.imageThumb} />
+                </Pressable>))}
+            </View>
+          </> : null}
+          {detail.media_type==="tv" && detail.seasons?.length ? <>
+            <Text style={s.h2}>{detail.number_of_seasons} temporada(s) · {detail.number_of_episodes} episódios</Text>
+            {detail.seasons.filter(x=>x.season_number>0).map(season=>(
+              <View key={season.id} style={s.libraryRow}>
+                <Text style={[s.body,{flex:1,fontWeight:"700"}]}>Temp. {season.season_number}</Text>
+                <Text style={s.sub}>{season.episode_count} episódios · {season.air_date||""}</Text>
+              </View>))}
+            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date}</Text> : null}
+          </> : null}
+          {detail.belongs_to_collection ? <>
+            <Text style={s.h2}>{detail.belongs_to_collection.name}</Text>
+            {detail.belongs_to_collection.poster_path
+              ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${detail.belongs_to_collection.poster_path}`}} style={s.castPhoto} /> : null}
+          </> : null}
+          {detail.crew?.length ? <>
+            <Text style={s.h2}>Equipe</Text>
+            {detail.crew.map((c,i)=><Text key={i} style={s.body}>{c.name} — {c.job}</Text>)}
           </> : null}
           {detail.similar?.length ? <>
             <Text style={s.h2}>Semelhantes</Text>
@@ -552,13 +585,11 @@ export default function App() {
                       ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
                       : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
                   </View>
-                  <View style={[s.row,{justifyContent:"center",alignItems:"center"}]}>
-                    <Text style={s.h1}>{profile.name}</Text>
-                    <Pressable style={s.editBtn} onPress={()=>setEditingProfile(!editingProfile)}>
-                      <Text style={s.actionText}>{editingProfile?"Fechar":"✏️ Editar perfil"}</Text>
-                    </Pressable>
-                  </View>
+<Text style={[s.h1,{textAlign:"center"}]}>{profile.name}</Text>
 <Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
+<Pressable style={[s.editBtn,{alignSelf:"center",marginVertical:8}]} onPress={()=>setEditingProfile(!editingProfile)}>
+                    <Text style={s.actionText}>{editingProfile?"Fechar edição":"✏️ Editar perfil"}</Text>
+                  </Pressable>
                   {profile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{profile.bio}</Text> : null}
                   <View style={[s.row,{justifyContent:"center"}]}>
                     {profile.instagram ? <Pressable onPress={()=>Linking.openURL("https://instagram.com/"+profile.instagram.replace("@",""))}><Text style={s.pill}>Instagram ↗</Text></Pressable> : null}
@@ -782,10 +813,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   pad: { padding: 20, paddingBottom: 110 },
   brand: { color: C.bone, fontSize: 22, fontWeight: "800" },
-  h1: { color: C.bone, fontSize: 30, fontWeight: "800", marginVertical: 10 },
-  h2: { color: C.bone, fontSize: 19, fontWeight: "700", marginTop: 24, marginBottom: 10 },
+  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10 },
+  h2: { color: C.bone, fontSize: 16, fontWeight: "700", marginTop: 24, marginBottom: 10 },
   sub: { color: C.muted, marginBottom: 12 },
-  body: { color: C.bone, fontSize: 16, lineHeight: 24, marginVertical: 6 },
+  body: { color: C.bone, fontSize: 14, lineHeight: 20, marginVertical: 6 },
   amber: { color: C.amber, fontSize: 13, fontWeight: "700" },
   search: {
     backgroundColor: "#ffffff14", borderColor: "#ffffff2b", borderWidth: 1,
@@ -866,6 +897,9 @@ const s = StyleSheet.create({
   commentImage: { width: "100%", height: 220, borderRadius: 18 },
   editBtn: { backgroundColor: "#2a2118", borderColor: "#c9974f", borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginLeft: 12 },
+  imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  imageCell: { width: "48%" },
+  imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: "#2a2118" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
