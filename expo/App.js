@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, FlatList, Image, Linking, Pressable, SafeAreaView,
+  ActivityIndicator, FlatList, Image, Linking, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -51,11 +51,12 @@ export default function App() {
   const [lists, setLists] = useState([]);
   const [newList, setNewList] = useState("");
   const [calendar, setCalendar] = useState([]);
+  const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "" });
   const searchTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
-    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists"]).then((pairs) => {
+    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       if (k) setSbKey(k);
       if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
@@ -63,6 +64,8 @@ export default function App() {
       if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
       const ls = pairs[3] && pairs[3][1];
       if (ls) { try { setLists(JSON.parse(ls)); } catch (e) {} }
+      const pf = pairs[4] && pairs[4][1];
+      if (pf) { try { setProfile(JSON.parse(pf)); } catch (e) {} }
     });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
@@ -269,6 +272,11 @@ export default function App() {
     const next = [...lists, { name: newList.trim(), items: [] }];
     setLists(next); setNewList("");
     await AsyncStorage.setItem("binge_lists", JSON.stringify(next));
+  }
+  async function saveProfile(patch) {
+    const next = { ...profile, ...patch };
+    setProfile(next);
+    await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
   }
   async function openDetail(item) {
     if (item.media_type === "person") {
@@ -519,6 +527,89 @@ export default function App() {
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
+              {(() => {
+                const watched = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
+                const comments = Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0);
+                const ratings = Object.values(myState).filter(v=>v.rating).length;
+                const points = watched.length*10 + comments*5 + ratings*3 + saved.length*2;
+                const level = points>=1000?"Cineasta Master":points>=500?"Diretor":points>=250?"Crítico":points>=100?"Cinéfilo":points>=30?"Espectador":"Iniciante";
+                const nextAt = points>=1000?1000:points>=500?1000:points>=250?500:points>=100?250:points>=30?100:30;
+                const films = saved.filter(x=>x.media_type==="movie");
+                const series = saved.filter(x=>x.media_type==="tv");
+                const hours = Math.round(watched.length*1.8);
+                const pending = saved.filter(x=>myState[x.media_type+"-"+x.id]?.watched && !myState[x.media_type+"-"+x.id]?.rating);
+                const topRated = saved.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
+                  .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
+                return (<>
+                  {profile.bg ? <Image source={{uri:profile.bg}} style={s.hero} /> : null}
+                  <Text style={s.h1}>{profile.avatar} {profile.name}</Text>
+                  <Text style={s.sub}>Nível {level} · {points} pontos {points<1000 ? `· faltam ${nextAt-points} para o próximo nível` : "· nível máximo"}</Text>
+                  <View style={s.row}>
+                    <Text style={s.pill}>{films.length} filmes</Text>
+                    <Text style={s.pill}>{series.length} séries</Text>
+                    <Text style={s.pill}>{watched.length} assistidos</Text>
+                    <Text style={s.pill}>{hours}h assistidas</Text>
+                    <Text style={s.pill}>0 seguindo</Text>
+                    <Text style={s.pill}>0 seguidores</Text>
+                  </View>
+                  <Text style={s.h2}>Seu nome</Text>
+                  <TextInput style={s.search} placeholder="Como quer ser chamado"
+                    placeholderTextColor={C.muted} value={profile.name}
+                    onChangeText={(t)=>saveProfile({name:t})} />
+                  <Text style={s.h2}>Avatar</Text>
+                  <View style={s.row}>
+                    {["🎬","🍿","🕶️","🤠","🦸","👽","🧙","🕵️","🚀","🎭"].map(a=>(
+                      <Pressable key={a} style={s.starBtn} onPress={()=>saveProfile({avatar:a})}>
+                        <Text style={{fontSize:24}}>{a}</Text></Pressable>))}
+                  </View>
+                  <Text style={s.h2}>Fundo do perfil</Text>
+                  <Text style={s.body}>Toque num título salvo para usar o pôster como fundo.</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {saved.filter(x=>x.poster_path).map(x=>(
+                      <Pressable key={"bg"+x.id} style={s.castCard}
+                        onPress={()=>saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`})}>
+                        <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.castPhoto} />
+                        <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                      </Pressable>))}
+                  </ScrollView>
+                  <Text style={s.h2}>Minhas séries</Text>
+                  {series.length===0?<Text style={s.body}>Nenhuma série salva ainda.</Text>
+                    :series.map(x=>(<Pressable key={"ms"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text></Pressable>))}
+                  <Text style={s.h2}>Meus filmes</Text>
+                  {films.length===0?<Text style={s.body}>Nenhum filme salvo ainda.</Text>
+                    :films.map(x=>(<Pressable key={"mf"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text></Pressable>))}
+                  <Text style={s.h2}>Avaliações pendentes</Text>
+                  {pending.length===0?<Text style={s.body}>Nada pendente. Assistiu, avaliou!</Text>
+                    :pending.map(x=>(<Pressable key={"pend"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>Avaliar ★</Text></Pressable>))}
+                  <Text style={s.h2}>Mais bem avaliados por você</Text>
+                  {topRated.length===0?<Text style={s.body}>Avalie títulos para montar seu ranking.</Text>
+                    :topRated.map(x=>(<Pressable key={"top"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
+                      <Text style={s.bigGhostText}>{x.title}</Text>
+                      <Text style={s.amber}>{"★".repeat(myState[x.media_type+"-"+x.id].rating)}</Text></Pressable>))}
+                  <Text style={s.h2}>Notificações</Text>
+                  {calendar.length===0
+                    ?<Text style={s.body}>Quando sair episódio novo das suas séries ou estrear um filme guardado, avisamos aqui.</Text>
+                    :calendar.map((c,i)=>(<View key={"not"+i} style={s.card}>
+                      <Text style={s.body}>🔔 {c.title}: novo episódio em {c.ep.air_date}</Text></View>))}
+                  <Text style={s.h2}>Compartilhar</Text>
+                  <TextInput style={s.search} placeholder="Seu @ do Instagram"
+                    placeholderTextColor={C.muted} value={profile.instagram}
+                    onChangeText={(t)=>saveProfile({instagram:t})} autoCapitalize="none" />
+                  <Pressable style={s.bigPrimary} onPress={()=>Share.share({
+                    message:`🎬 No Binge Theory sou nível ${level}, com ${points} pontos, ${watched.length} títulos assistidos e ${hours}h de cinema! ${profile.instagram?"@"+profile.instagram.replace("@",""):""}`})}>
+                    <Text style={s.bigPrimaryText}>Compartilhar minha classificação</Text>
+                  </Pressable>
+                  <Text style={s.sub}>Abre a folha de compartilhamento — escolha Instagram para postar ou mandar para os stories.</Text>
+                  <Text style={s.h2}>Review do ano</Text>
+                  <View style={s.card}>
+                    <Text style={s.body}>Seu {new Date().getFullYear()} até agora: {watched.length} títulos assistidos, {hours}h de tela, {ratings} avaliações, {comments} comentários, nível {level}.</Text>
+                    <Text style={s.sub}>Em dezembro, o review completo do ano aparece aqui.</Text>
+                  </View>
+                </>);
+              })()}
               <Text style={s.h2}>Filmes favoritos</Text>
               {saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).length===0
                 ? <Text style={s.body}>Curta um filme no detalhe para ele aparecer aqui.</Text>
