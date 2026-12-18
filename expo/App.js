@@ -604,6 +604,17 @@ export default function App() {
                       <Row title="Filmes favoritos" data={favFilms} empty="Curta um filme para ele ficar fixado aqui." />
                     </>);
                   })()}
+                  <Text style={s.h2}>Sua biblioteca</Text>
+                  <View style={s.statsGrid}>
+                    {[["◷","Histórico",watched.length],["☰",`Listas pessoais (${lists.length})`,lists.length],
+                      ["?",`Avaliação pendente (${pending.length})`,pending.length],
+                      ["♥",`Avaliações (${ratings})`,ratings],["★","Mais bem avaliados",topRated.length],
+                      ["🎬","Review do ano",watched.length]].map(([icon,label])=>(
+                      <View key={label} style={s.shortcutCard}>
+                        <Text style={s.shortcutIcon}>{icon}</Text>
+                        <Text style={s.body}>{label}</Text>
+                      </View>))}
+                  </View>
                   <Text style={s.h2}>Avaliações pendentes</Text>
                   {pending.length===0?<Text style={s.body}>Nada pendente. Assistiu, avaliou!</Text>
                     :pending.map(x=>(<Pressable key={"pend"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
@@ -822,6 +833,9 @@ const s = StyleSheet.create({
   posterBig: { width: 128, height: 188, borderRadius: 18, backgroundColor: "#2a2118" },
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
   progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
+  shortcutCard: { width: "31%", backgroundColor: "#141210", borderColor: "#ffffff14",
+    borderWidth: 1, borderRadius: 22, padding: 16, minHeight: 118, justifyContent: "space-between" },
+  shortcutIcon: { color: "#c9974f", fontSize: 28, fontWeight: "800" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
