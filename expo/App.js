@@ -1459,7 +1459,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
   async function loadPeople() {
     if (!sbKey) return;
     try {
-      const r = await fetch(`${SB_URL}/rest/v1/profiles?select=id,username,display_name&limit=50`,
+      const r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
       const data = await r.json();
       if (Array.isArray(data)) setPeople(data);
@@ -1507,7 +1507,7 @@ images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
     setShowAllImages(false); setCommunity([]);
     if (sbKey && type !== "person") {
-      fetch(`${SB_URL}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
+      fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
         .then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setCommunity(d); }).catch(()=>{});
     }
@@ -1725,7 +1725,7 @@ onPress={async()=>{
                 setComment("");
                 if (session && sbKey) {
                   try {
-                    await fetch(`${SB_URL}/rest/v1/comments`, { method: "POST",
+                    await fetch(`${sbUrl}/rest/v1/comments`, { method: "POST",
                       headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
                         "Content-Type": "application/json", Prefer: "return=minimal" },
                       body: JSON.stringify({ user_id: session.user.id, tmdb_id: detail.id,
