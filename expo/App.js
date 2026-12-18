@@ -22,10 +22,10 @@ const PROVIDERS = [
   { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
 ];
 const AWARDS = [
-  { name: "Oscar", items: ["Oppenheimer","Pobres Criaturas","Assassinos da Lua das Flores","Barbie","Duna: Parte Dois"] },
-  { name: "Globo de Ouro", items: ["Oppenheimer","Pobres Criaturas","The Bear","Succession","Treta"] },
-  { name: "Critics Choice", items: ["Barbie","Oppenheimer","The Bear","Abbott Elementary","Ted Lasso"] },
-  { name: "Framboesa de Ouro", items: ["Madame Teia","Megalopolis","Coringa: Delírio a Dois","Borderlands","Argylle"] },
+  { name: "Globo de Ouro 2027 · 10/01", items: ["A Odisseia","A Bola Preta","O Sentido da Vida","Amor Possível","Fjord","Club Kid","A Grande Estreia","Eu Sou o Rocky","O Convite","Obsession","Project Hail Mary","Wild Horse Nine"] },
+  { name: "Critics Choice 2027 · 03/01", items: ["A Odisseia","Duna: Parte Três","A Bola Preta","Project Hail Mary","O Convite","Eu Sou o Rocky","Amor Possível","Wild Horse Nine","Elsinore","You Can See Everything"] },
+  { name: "Oscar · edição anterior (indicações 21/01)", items: ["Uma Batalha Após a Outra","Pecadores","O Agente Secreto","Bugonia","F1","Frankenstein","Hamnet","Marty Supreme","Valor Sentimental","Sonhos de Trem"] },
+  { name: "Framboesa de Ouro · edição anterior", items: ["Guerra dos Mundos","Branca de Neve","The Electric State","Hurry Up Tomorrow","Star Trek: Section 31"] },
 ];
 
 export default function App() {
