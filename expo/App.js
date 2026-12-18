@@ -1776,7 +1776,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:44</Text>
+        <Text style={s.brand}>● Binge Theory · v22:04</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2129,6 +2129,10 @@ onPress={async()=>{
                   value={password} onChangeText={setPassword} secureTextEntry />
                 <Pressable style={s.bigPrimary} onPress={signIn}>
                   <Text style={s.bigPrimaryText}>Entrar com email</Text>
+                </Pressable>
+                <Pressable style={s.bigGhost} onPress={()=>Linking.openURL(
+                  `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("https://alvezwilll.github.io/binge-theory-app/")}`)}>
+                  <Text style={s.bigGhostText}>G  Entrar com Google</Text><Text style={s.amber}>›</Text>
                 </Pressable>
               </>)}
               {authMsg ? <Text style={s.sub}>{authMsg}</Text> : null}
