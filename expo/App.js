@@ -1807,21 +1807,23 @@ onPress={async()=>{
                     const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
                     const total=releasedInfo[x.id]?.total||done+1;
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
-                    return (<Pressable key={"watch"+x.id} style={s.watchCard} onPress={()=>key&&openDetail(x)}>
-                      {x.poster_path
-                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
-                        : <View style={[s.watchPoster,s.posterFallback]} />}
-                      <View style={{flex:1}}>
+                    return (<View key={"watch"+x.id} style={s.watchCard}>
+<Pressable onPress={()=>key&&openDetail(x)}>
+                        {x.poster_path
+                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
+                          : <View style={[s.watchPoster,s.posterFallback]} />}
+                      </Pressable>
+                      <Pressable style={{flex:1}} onPress={()=>key&&openDetail(x)}>
                         <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{x.title}</Text>
                         <Text style={s.body}>Próximo episódio para assistir</Text>
                         <Text style={s.amber}>{done}/{total} episódios</Text>
-                        <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
-                      </View>
+<View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                      </Pressable>
                       <Pressable style={s.checkBtn} onPress={(e)=>{ e.stopPropagation?.();
                         const last=releasedInfo[x.id]?.last;
                         if(last) setEpisodeDetail({series:x,ep:last});
-                      }}><Text style={{color:"#c9974f",fontWeight:"800"}}>✓</Text></Pressable>
-                    </Pressable>);})}
+}}><Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
+                    </View>);})}
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
