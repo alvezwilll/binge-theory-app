@@ -22,24 +22,1160 @@ const PROVIDERS = [
   { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
 ];
 const AWARDS = [
-  { name: "Globo de Ouro 2027 · 10/01", categories: [
-    { name: "Melhor Filme – Drama", items: ["A Odisseia","A Bola Preta","O Sentido da Vida","Amor Possível","Fjord","Club Kid"] },
-    { name: "Melhor Filme – Comédia ou Musical", items: ["A Grande Estreia","Eu Sou o Rocky","O Convite","Obsession","Project Hail Mary","Wild Horse Nine"] },
-    { name: "Melhor Série – Drama", items: ["Noturno","The Pitt","Ruptura","Slow Horses","The White Lotus"] },
-    { name: "Melhor Série – Comédia", items: ["The Bear","Hacks","Abbott Elementary","Only Murders in the Building","Ninguém Quer"] },
-  ]},
-  { name: "Critics Choice 2027 · 03/01", categories: [
-    { name: "Melhor Filme", items: ["A Odisseia","Duna: Parte Três","A Bola Preta","Project Hail Mary","O Convite","Eu Sou o Rocky","Amor Possível","Wild Horse Nine","Elsinore","You Can See Everything"] },
-    { name: "Melhor Série – Drama", items: ["Noturno","The Pitt","Ruptura","Slow Horses"] },
-    { name: "Melhor Série – Comédia", items: ["The Bear","Hacks","Abbott Elementary","Only Murders in the Building"] },
-  ]},
-  { name: "Oscar · edição anterior (indicações 21/01)", categories: [
-    { name: "Melhor Filme", items: ["Uma Batalha Após a Outra","Pecadores","O Agente Secreto","Bugonia","F1","Frankenstein","Hamnet","Marty Supreme","Valor Sentimental","Sonhos de Trem"] },
-    { name: "Melhor Direção", items: ["Paul Thomas Anderson","Ryan Coogler","Kleber Mendonça Filho","Chloé Zhao","Josh Safdie"] },
-  ]},
-  { name: "Framboesa de Ouro · edição anterior", categories: [
-    { name: "Pior Filme", items: ["Guerra dos Mundos","Branca de Neve","The Electric State","Hurry Up Tomorrow","Star Trek: Section 31"] },
-  ]},
+  {
+    "name": "Globo de Ouro 2027 · 10/01",
+    "categories": [
+      {
+        "name": "Melhor Filme – Drama",
+        "items": [
+          "All of a Sudden",
+          "Club Kid",
+          "Fjord",
+          "La Bola Negra",
+          "A Odisseia",
+          "Possible Love"
+        ]
+      },
+      {
+        "name": "Melhor Filme – Musical ou Comédia",
+        "items": [
+          "The Debut",
+          "I Play Rocky",
+          "The Invite",
+          "Obsession",
+          "Project Hail Mary",
+          "Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Filme de Animação",
+        "items": [
+          "Coyote vs. Acme",
+          "Iron Boy",
+          "Ray Gunn",
+          "Tangles",
+          "Toy Story 5",
+          "Wildwood"
+        ]
+      },
+      {
+        "name": "Realização Cinematográfica e de Bilheteria",
+        "items": [
+          "Backrooms",
+          "Godzilla Minus Zero",
+          "Michael",
+          "Obsession",
+          "A Odisseia",
+          "Spider-Man: Brand New Day",
+          "Toy Story 5",
+          "You Can See Everything"
+        ]
+      },
+      {
+        "name": "Melhor Filme em Língua Não Inglesa",
+        "items": [
+          "All of a Sudden",
+          "Fatherland",
+          "Fjord",
+          "La Bola Negra",
+          "Minotaur",
+          "Possible Love"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Filme – Drama",
+        "items": [
+          "Emily Blunt — Disclosure Day",
+          "Jeon Do-yeon — Possible Love",
+          "Virginie Efira — All of a Sudden",
+          "Sandra Hüller — Rose",
+          "Renate Reinsve — Fjord",
+          "Léa Seydoux — Gentle Monster"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Filme – Drama",
+        "items": [
+          "Matt Damon — A Odisseia",
+          "Pedro Pascal — Behemoth!",
+          "Robert Pattinson — Primetime",
+          "Andrew Scott — Elsinore",
+          "Sebastian Stan — Fjord",
+          "John Turturro — The Only Living Pickpocket in New York"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Filme – Musical ou Comédia",
+        "items": [
+          "Olivia Colman — Wicker",
+          "Hannah Einbinder — Teenage Sex and Death at Camp Miasma",
+          "Julianne Moore — The Debut",
+          "Inde Navarrette — Obsession",
+          "Olivia Wilde — The Invite",
+          "Zendaya — The Drama"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Filme – Musical ou Comédia",
+        "items": [
+          "Yura Borisov — Artificial",
+          "Tom Cruise — Digger",
+          "Ryan Gosling — Project Hail Mary",
+          "Anthony Ippolito — I Play Rocky",
+          "John Malkovich — Wild Horse Nine",
+          "Seth Rogen — The Invite"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante em Filme",
+        "items": [
+          "Penélope Cruz — The Invite",
+          "Anne Hathaway — A Odisseia",
+          "Sandra Hüller — Fatherland",
+          "Samantha Morton — A Odisseia",
+          "Kate O’Flynn — Tender Loving Care",
+          "Tao Okamoto — All of a Sudden"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante em Filme",
+        "items": [
+          "Andrew Garfield — Artificial",
+          "Paul Giamatti — The Debut",
+          "Guitarricadelafuente — La Bola Negra",
+          "John Leguizamo — A Odisseia",
+          "Edward Norton — The Invite",
+          "Sam Rockwell — Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Direção – Filme",
+        "items": [
+          "Javier Calvo, Javier Ambrossi — La Bola Negra",
+          "Jesse Eisenberg — The Debut",
+          "Alejandro G. Iñárritu — Digger",
+          "Martin McDonagh — Wild Horse Nine",
+          "Christopher Nolan — A Odisseia",
+          "Olivia Wilde — The Invite"
+        ]
+      },
+      {
+        "name": "Melhor Roteiro – Filme",
+        "items": [
+          "Javier Calvo, Javier Ambrossi, Alberto Conejero — La Bola Negra",
+          "Lee Chang-dong, Oh Jung-mi — Possible Love",
+          "Jesse Eisenberg — The Debut",
+          "Ryusuke Hamaguchi — All of a Sudden",
+          "Will McCormack, Rashida Jones — The Invite",
+          "Martin McDonagh — Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Trilha Sonora Original – Filme",
+        "items": [
+          "Damon Albarn — Artificial",
+          "The Behemoth! Collective — Behemoth!",
+          "Ludwig Göransson — A Odisseia",
+          "Daniel Pemberton — Project Hail Mary",
+          "Raül Refree — La Bola Negra",
+          "Hans Zimmer — Dune: Part Three"
+        ]
+      },
+      {
+        "name": "Melhor Canção Original – Filme",
+        "items": [
+          "\"I Knew It, I Knew You\" — Toy Story 5",
+          "\"La Nieve\" — La Bola Negra",
+          "\"The Better Part of Bravery\" — Wildwood",
+          "\"This City May Have Chewed Me Up (But It Hasn’t Spit Me Out)\" — The Debut",
+          "\"When I’m Home\" — A Odisseia",
+          "\"Your God Is Sleeping\" — Behemoth!"
+        ]
+      },
+      {
+        "name": "Melhor Série de TV – Drama",
+        "items": [
+          "Carrie",
+          "The Diplomat",
+          "Furious",
+          "A Knight of the Seven Kingdoms",
+          "The Pitt",
+          "Slow Horses"
+        ]
+      },
+      {
+        "name": "Melhor Série de TV – Musical ou Comédia",
+        "items": [
+          "The Bear",
+          "Hacks",
+          "Margo’s Got Money Troubles",
+          "Only Murders in the Building",
+          "Spider-Noir",
+          "Widow’s Bay"
+        ]
+      },
+      {
+        "name": "Melhor Série Limitada, Antologia ou Filme para TV",
+        "items": [
+          "Bait",
+          "Beef",
+          "DTF St. Louis",
+          "East of Eden",
+          "Half Man",
+          "Love Story: John F. Kennedy Jr. & Carolyn Bessette"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série de TV – Drama",
+        "items": [
+          "Carrie Coon — The Gilded Age",
+          "Chase Infiniti — The Testaments",
+          "Michelle Pfeiffer — The Madison",
+          "Emmy Rossum — Furious",
+          "Keri Russell — The Diplomat",
+          "Zendaya — Euphoria"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série de TV – Drama",
+        "items": [
+          "Sterling K. Brown — Paradise",
+          "Colin Farrell — Sugar",
+          "Tom Hardy — MobLand",
+          "Gary Oldman — Slow Horses",
+          "Rufus Sewell — The Diplomat",
+          "Noah Wyle — The Pitt"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série de TV – Musical ou Comédia",
+        "items": [
+          "Ayo Edebiri — The Bear",
+          "Elle Fanning — Margo’s Got Money Troubles",
+          "Tina Fey — The Four Seasons",
+          "Lisa Kudrow — The Comeback",
+          "Jean Smart — Hacks",
+          "Hannah Waddingham — Ted Lasso"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série de TV – Musical ou Comédia",
+        "items": [
+          "Jeremy Allen White — The Bear",
+          "Nicolas Cage — Spider-Noir",
+          "Steve Carell — Rooster",
+          "Ethan Hawke — The Lowdown",
+          "Matthew Rhys — Widow’s Bay",
+          "Jason Sudeikis — Ted Lasso"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série Limitada, Antologia ou Filme para TV",
+        "items": [
+          "Amy Adams — Cape Fear",
+          "Julia Garner — The Altruists",
+          "Carey Mulligan — Beef",
+          "Sarah Pidgeon — Love Story: John F. Kennedy Jr. & Carolyn Bessette",
+          "Florence Pugh — East of Eden",
+          "Anya Taylor-Joy — Lucky"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série Limitada, Antologia ou Filme para TV",
+        "items": [
+          "Christopher Abbott — East of Eden",
+          "Riz Ahmed — Bait",
+          "Javier Bardem — Cape Fear",
+          "Jason Bateman — DTF St. Louis",
+          "Jamie Bell — Half Man",
+          "Oscar Isaac — Beef"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante em TV",
+        "items": [
+          "Linda Cardellini — DTF St. Louis",
+          "Hannah Einbinder — Hacks",
+          "Allison Janney — The Diplomat",
+          "Kate O’Flynn — Widow’s Bay",
+          "Michelle Pfeiffer — Margo’s Got Money Troubles",
+          "Cailee Spaeny — Beef"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante em TV",
+        "items": [
+          "Harrison Ford — Shrinking",
+          "David Harbour — DTF St. Louis",
+          "Hoon Lee — East of Eden",
+          "Jack Lowden — Slow Horses",
+          "Charles Melton — Beef",
+          "Ben Whishaw — Black Doves"
+        ]
+      },
+      {
+        "name": "Melhor Podcast",
+        "items": [
+          "Conan O’Brien Needs a Friend",
+          "Good Hang with Amy Poehler",
+          "Las Culturistas with Matt Rogers and Bowen Yang",
+          "The Mel Robbins Podcast",
+          "SmartLess",
+          "This American Life"
+        ]
+      },
+      {
+        "name": "Melhor Performance de Stand-Up na TV",
+        "items": [
+          "Jamie Foxx: Take Care of Yourself",
+          "Nikki Glaser: Good Girl",
+          "Marcello Hernández: American Boy",
+          "Trevor Noah: Joy in the Trenches",
+          "Wanda Sykes: Legacy",
+          "Ramy Youssef: In Love"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Critics Choice 2027 · 03/01",
+    "categories": [
+      {
+        "name": "Melhor Filme",
+        "items": [
+          "Duna: Parte Três",
+          "Elsinore",
+          "I Play Rocky",
+          "The Invite",
+          "La Bola Negra",
+          "A Odisseia",
+          "Possible Love",
+          "Project Hail Mary",
+          "Wild Horse Nine",
+          "You Can See Everything"
+        ]
+      },
+      {
+        "name": "Melhor Ator",
+        "items": [
+          "Matt Damon — A Odisseia",
+          "Ryan Gosling — Project Hail Mary",
+          "Anthony Ippolito — I Play Rocky",
+          "John Malkovich — Wild Horse Nine",
+          "Andrew Scott — Elsinore",
+          "John Turturro — The Only Living Pickpocket in New York"
+        ]
+      },
+      {
+        "name": "Melhor Atriz",
+        "items": [
+          "Emily Blunt — Disclosure Day",
+          "Sandra Hüller — Rose",
+          "Jeon Do-yeon — Possible Love",
+          "Julianne Moore — The Debut",
+          "Inde Navarrette — Obsession",
+          "Olivia Wilde — The Invite"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante",
+        "items": [
+          "Andrew Garfield — Artificial",
+          "Paul Giamatti — The Debut",
+          "Guitarricadelafuente — La Bola Negra",
+          "John Leguizamo — A Odisseia",
+          "Robert Pattinson — A Odisseia",
+          "Sam Rockwell — Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante",
+        "items": [
+          "Penélope Cruz — The Invite",
+          "Anne Hathaway — A Odisseia",
+          "Samantha Morton — A Odisseia",
+          "Tao Okamoto — All of a Sudden",
+          "Sophie Okonedo — Mouse",
+          "Amanda Seyfried — You Can See Everything"
+        ]
+      },
+      {
+        "name": "Melhor Ator/Atriz Jovem",
+        "items": [
+          "Reggie Absolom — Club Kid",
+          "Vanessa Ceban — Fjord",
+          "Katherine Mallen Kupferer — Mouse",
+          "Mason Reeves — Josephine",
+          "Alexa Swinton — Behemoth!",
+          "Juliano Valdi — Michael"
+        ]
+      },
+      {
+        "name": "Melhor Direção",
+        "items": [
+          "Javier Calvo, Javier Ambrossi — La Bola Negra",
+          "Nathan Fielder, Lance Oppenheim — You Can See Everything",
+          "Martin McDonagh — Wild Horse Nine",
+          "Christopher Nolan — A Odisseia",
+          "Denis Villeneuve — Duna: Parte Três",
+          "Olivia Wilde — The Invite"
+        ]
+      },
+      {
+        "name": "Melhor Roteiro Original",
+        "items": [
+          "Curry Barker — Obsession",
+          "Jesse Eisenberg — The Debut",
+          "Jordan Firstman — Club Kid",
+          "Peter Gamble — I Play Rocky",
+          "Martin McDonagh — Wild Horse Nine",
+          "Simon Rich — Artificial"
+        ]
+      },
+      {
+        "name": "Melhor Roteiro Adaptado",
+        "items": [
+          "Javier Calvo, Javier Ambrossi, Alberto Conejero — La Bola Negra",
+          "Drew Goddard — Project Hail Mary",
+          "Ryusuke Hamaguchi, Léa Le Dimna — All of a Sudden",
+          "Will McCormack, Rashida Jones — The Invite",
+          "Christopher Nolan — A Odisseia",
+          "Denis Villeneuve, Brian K. Vaughan — Duna: Parte Três"
+        ]
+      },
+      {
+        "name": "Melhor Elenco e Direção de Elenco",
+        "items": [
+          "Bernard Telsey, Adam Caldwell — Being Heumann",
+          "Carmen Cuba — Club Kid",
+          "Rick Montgomery — I Play Rocky",
+          "Eva Leira, Yolanda Serrano — La Bola Negra",
+          "John Papsidera — A Odisseia",
+          "Sarah Halley Finn — Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Fotografia",
+        "items": [
+          "Emmanuel Lubezki — Digger",
+          "Linus Sandgren — Duna: Parte Três",
+          "Gris Jordana — La Bola Negra",
+          "Hoyte van Hoytema — A Odisseia",
+          "Greig Fraser — Project Hail Mary",
+          "Caleb Deschanel — Wildwood"
+        ]
+      },
+      {
+        "name": "Melhor Design de Produção",
+        "items": [
+          "Danny Vermette, Trevor Johnston — Backrooms",
+          "Dennis Gassner, Richard L. Johnson, Anna Pinnock — Digger",
+          "Patrice Vermette, Shane Vieau — Duna: Parte Três",
+          "Ruth De Jong, Larry Dias — A Odisseia",
+          "Charles Wood, John Bush — Project Hail Mary",
+          "Nelson Lowry, Nick Mariana, Nikki Woolsey — Wildwood"
+        ]
+      },
+      {
+        "name": "Melhor Montagem",
+        "items": [
+          "Joe Walker — Duna: Parte Três",
+          "Alberto Gutiérrez — La Bola Negra",
+          "Curry Barker — Obsession",
+          "Jennifer Lame — A Odisseia",
+          "Joel Negron — Project Hail Mary",
+          "Adam Locke-Norton — You Can See Everything"
+        ]
+      },
+      {
+        "name": "Melhor Figurino",
+        "items": [
+          "Jacqueline West — Duna: Parte Três",
+          "Shirley Kurata — I Love Boosters",
+          "Ana López Cobos — La Bola Negra",
+          "Ellen Mirojnick — A Odisseia",
+          "András Dániel Tóth, Attila Godena-Juhász — Wicker",
+          "Jacqueline Durran — Wuthering Heights"
+        ]
+      },
+      {
+        "name": "Melhor Maquiagem e Penteados",
+        "items": [
+          "Flora Moody, John Nolan — 28 Years Later: The Bone Temple",
+          "Kazu Hiro, Alessandro Bertolazzi — Digger",
+          "Heike Merker, Love Larson, Eva von Bahr — Duna: Parte Três",
+          "Bill Corso, Carla Joi Farmer, Christien Tinsley — Michael",
+          "Luisa Abel, Gloria Casny, Conor O’Sullivan, Rox Hodenfield — A Odisseia",
+          "Joe Dunckley, Sarah Rubano — Wicker"
+        ]
+      },
+      {
+        "name": "Melhores Efeitos Visuais",
+        "items": [
+          "Visual Effects Team — Coyote vs. Acme",
+          "Paul Lambert, Mag Sarnowska, Eric Barba, Gerd Nefzer — Duna: Parte Três",
+          "Takayuki Ueki, Eisin Okubo, Takashi Yamazaki, Tatsuji Nojima — Godzilla Minus Zero",
+          "Andrew Jackson, Andrew Lockley, Giacomo Mineo, Scott R. Fisher — A Odisseia",
+          "Paul Lambert, Mag Sarnowska, Neal Scanlan, Chris Corbould — Project Hail Mary",
+          "Steve Emerson, Guy Williams, Benoit Dubuc, Oliver Jones — Wildwood"
+        ]
+      },
+      {
+        "name": "Melhor Design de Dublês",
+        "items": [
+          "Lee Morrison, Roger Yuan — Duna: Parte Três",
+          "Kensuke Sonomura — The Furious",
+          "Dave Macomber — The Further Mis-Adventures of Cliff Booth",
+          "Stunt Design Team — Godzilla Minus Zero",
+          "George Cottle, Colin Follenweider, Marlow Warrington-Mattei — A Odisseia",
+          "Christopher Clark Cowan, Marlow Warrington-Mattei, Leonard Woodcock, Peng Zhang — Spider-Man: Brand New Day"
+        ]
+      },
+      {
+        "name": "Melhor Filme de Animação",
+        "items": [
+          "Coyote vs. Acme",
+          "Hoppers",
+          "Ray Gunn",
+          "Tangles",
+          "Toy Story 5",
+          "Wildwood"
+        ]
+      },
+      {
+        "name": "Melhor Comédia (Filme)",
+        "items": [
+          "Club Kid",
+          "Coyote vs. Acme",
+          "The Debut",
+          "The Invite",
+          "The Sheep Detectives",
+          "Wild Horse Nine"
+        ]
+      },
+      {
+        "name": "Melhor Filme em Língua Estrangeira",
+        "items": [
+          "All of a Sudden",
+          "Fatherland",
+          "Fjord",
+          "La Bola Negra",
+          "Minotaur",
+          "Possible Love"
+        ]
+      },
+      {
+        "name": "Melhor Canção",
+        "items": [
+          "\"Your God Is Sleeping\" — Behemoth!",
+          "\"This City May Have Chewed Me Up (But It Hasn’t Spit Me Out)\" — The Debut",
+          "\"La Nieve\" — La Bola Negra",
+          "\"When I’m Home\" — A Odisseia",
+          "\"How to Write a Song Without You\" — Power Ballad",
+          "\"I Knew It, I Knew You\" — Toy Story 5"
+        ]
+      },
+      {
+        "name": "Melhor Trilha Sonora",
+        "items": [
+          "Michael Abels, Emily Bear, Lukas Frank, Michael Giacchino, James Newton Howard, Henry Jackman, Nami Melumad, Brandon Roberts, Alan Silvestri — Behemoth!",
+          "Naoki Sato — Godzilla Minus Zero",
+          "Raül Refree — La Bola Negra",
+          "Ludwig Göransson — A Odisseia",
+          "Daniel Pemberton — Project Hail Mary",
+          "Ari Balouzian — You Can See Everything"
+        ]
+      },
+      {
+        "name": "Melhor Som",
+        "items": [
+          "David Acord, Margit Pfeiffer, Chris Scarabosio, Steven A. Morrow, John Finklea, Dennis Sands — Behemoth!",
+          "Gareth John, Richard King, Ron Bartlett, Doug Hemphill, Clint Bennett — Duna: Parte Três",
+          "Natsuko Inoue, Hisafumi Takeuchi — Godzilla Minus Zero",
+          "Willie Burton, Craig Henighan, Gary A. Rizzo, Kevin O’Connell — A Odisseia",
+          "Erik Aadahl, Ethan Van der Ryn, Michael Semanick, Juan Peralta, Stuart Wilson — Project Hail Mary",
+          "Johnnie Burn — Tuner"
+        ]
+      },
+      {
+        "name": "Melhor Série de Drama",
+        "items": [
+          "Cupertino",
+          "Dark Winds",
+          "The Diplomat",
+          "Furious",
+          "The Gilded Age",
+          "Lanterns",
+          "Paradise",
+          "The Pitt"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série de Drama",
+        "items": [
+          "Jaalen Best — The Greatest",
+          "Sterling K. Brown — Paradise",
+          "Mike Colter — Cupertino",
+          "Stephen Graham — Nocturne",
+          "Rufus Sewell — The Diplomat",
+          "Noah Wyle — The Pitt"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série de Drama",
+        "items": [
+          "Zazie Beetz — Nocturne",
+          "Carrie Coon — The Gilded Age",
+          "Chase Infiniti — The Testaments",
+          "Michelle Pfeiffer — The Madison",
+          "Emmy Rossum — Furious",
+          "Keri Russell — The Diplomat"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante em Série de Drama",
+        "items": [
+          "Dexter Sol Ansell — A Knight of the Seven Kingdoms",
+          "Patrick Ball — The Pitt",
+          "Ato Essandoh — The Diplomat",
+          "Kiowa Gordon — Dark Winds",
+          "Gerran Howell — The Pitt",
+          "Bradley Whitford — The Diplomat"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante em Série de Drama",
+        "items": [
+          "Christine Baranski — The Gilded Age",
+          "Allison Janney — The Diplomat",
+          "Sepideh Moafi — The Pitt",
+          "Lola Petticrew — Furious",
+          "Ella Stiller — Cupertino",
+          "Shailene Woodley — Paradise"
+        ]
+      },
+      {
+        "name": "Melhor Série de Comédia",
+        "items": [
+          "Adults",
+          "The Comeback",
+          "The Fall and Rise of Reggie Dinkins",
+          "Ghosts",
+          "Hacks",
+          "Margo’s Got Money Troubles",
+          "Shrinking",
+          "Widow’s Bay"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série de Comédia",
+        "items": [
+          "Zach Braff — Scrubs",
+          "David Alan Grier — St. Denis Medical",
+          "Tracy Morgan — The Fall and Rise of Reggie Dinkins",
+          "Matthew Rhys — Widow’s Bay",
+          "Jason Segel — Shrinking",
+          "Jason Sudeikis — Ted Lasso"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série de Comédia",
+        "items": [
+          "Quinta Brunson — Abbott Elementary",
+          "Elle Fanning — Margo’s Got Money Troubles",
+          "Kate Hudson — Running Point",
+          "Lisa Kudrow — The Comeback",
+          "Carrie Preston — Elsbeth",
+          "Jean Smart — Hacks"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante em Série de Comédia",
+        "items": [
+          "Harrison Ford — Shrinking",
+          "Marcello Hernández — Saturday Night Live",
+          "Nick Offerman — Margo’s Got Money Troubles",
+          "Daniel Radcliffe — The Fall and Rise of Reggie Dinkins",
+          "Timothy Simons — Nobody Wants This",
+          "Drew Tarver — Running Point"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante em Série de Comédia",
+        "items": [
+          "Erika Alexander — The Fall and Rise of Reggie Dinkins",
+          "Hannah Einbinder — Hacks",
+          "Kerri Kenney-Silver — The Four Seasons",
+          "Justine Lupe — Nobody Wants This",
+          "Kate O’Flynn — Widow’s Bay",
+          "Michelle Pfeiffer — Margo’s Got Money Troubles"
+        ]
+      },
+      {
+        "name": "Melhor Série Limitada",
+        "items": [
+          "Bait",
+          "Blade Runner 2099",
+          "DTF St. Louis",
+          "East of Eden",
+          "Half Man",
+          "Love Story: John F. Kennedy Jr. & Carolyn Bessette",
+          "The Murder of JonBenét Ramsey",
+          "The Other Bennet Sister"
+        ]
+      },
+      {
+        "name": "Melhor Filme para TV",
+        "items": [
+          "Don’t Say Good Luck",
+          "Heartstopper Forever",
+          "Mayday",
+          "Miss You, Love You",
+          "Remarkably Bright Creatures",
+          "Voicemails for Isabelle"
+        ]
+      },
+      {
+        "name": "Melhor Ator em Série Limitada ou Filme para TV",
+        "items": [
+          "Christopher Abbott — East of Eden",
+          "Riz Ahmed — Bait",
+          "Jason Bateman — DTF St. Louis",
+          "Richard Gadd — Half Man",
+          "Paul Anthony Kelly — Love Story: John F. Kennedy Jr. & Carolyn Bessette",
+          "Will Sharpe — Amadeus"
+        ]
+      },
+      {
+        "name": "Melhor Atriz em Série Limitada ou Filme para TV",
+        "items": [
+          "Meghann Fahy — The Good Daughter",
+          "Sally Field — Remarkably Bright Creatures",
+          "Julia Garner — The Altruists",
+          "Camila Morrone — Something Very Bad Is Going to Happen",
+          "Sarah Pidgeon — Love Story: John F. Kennedy Jr. & Carolyn Bessette",
+          "Florence Pugh — East of Eden"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante em Série Limitada ou Filme para TV",
+        "items": [
+          "Mike Faist — East of Eden",
+          "Brendan Gleeson — The Good Daughter",
+          "David Harbour — DTF St. Louis",
+          "Hoon Lee — East of Eden",
+          "Charles Melton — Beef",
+          "Giovanni Ribisi — American Hostage"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante em Série Limitada ou Filme para TV",
+        "items": [
+          "Rose Byrne — The Good Daughter",
+          "Linda Cardellini — DTF St. Louis",
+          "Grace Gummer — Love Story: John F. Kennedy Jr. & Carolyn Bessette",
+          "Martha Plimpton — East of Eden",
+          "Cailee Spaeny — Beef",
+          "Constance Zimmer — Love Story: John F. Kennedy Jr. & Carolyn Bessette"
+        ]
+      },
+      {
+        "name": "Melhor Série em Língua Estrangeira",
+        "items": [
+          "The House of the Spirits",
+          "Lupin",
+          "My Sad Dead",
+          "One Hundred Years of Solitude",
+          "Teach You a Lesson",
+          "Zorro"
+        ]
+      },
+      {
+        "name": "Melhor Série de Animação",
+        "items": [
+          "Batman: Caped Crusader",
+          "Invincible",
+          "My Adventures with Superman",
+          "The Simpsons",
+          "South Park",
+          "X-Men ’97"
+        ]
+      },
+      {
+        "name": "Melhor Série de Variedades",
+        "items": [
+          "Conan O’Brien Must Go",
+          "Hot Ones",
+          "Jimmy Kimmel Live!",
+          "Last Week Tonight with John Oliver",
+          "Late Night with Seth Meyers",
+          "Saturday Night Live"
+        ]
+      },
+      {
+        "name": "Melhor Especial de Comédia",
+        "items": [
+          "Janelle James: How Romantic",
+          "Lisa Ann Walter: It Was an Accident",
+          "Marcello Hernández: American Boy",
+          "Nikki Glaser: Good Girl",
+          "Trevor Noah: Joy in the Trenches",
+          "Wanda Sykes: Legacy"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "Oscar 2026 · edição anterior (indicações 2027 em 21/01)",
+    "categories": [
+      {
+        "name": "Melhor Filme",
+        "items": [
+          "Bugonia",
+          "F1",
+          "Frankenstein",
+          "Hamnet",
+          "Marty Supreme",
+          "Uma Batalha Após a Outra 🏆",
+          "O Agente Secreto",
+          "Valor Sentimental",
+          "Pecadores",
+          "Sonhos de Trem"
+        ]
+      },
+      {
+        "name": "Melhor Direção",
+        "items": [
+          "Chloé Zhao — Hamnet",
+          "Josh Safdie — Marty Supreme",
+          "Paul Thomas Anderson — Uma Batalha Após a Outra 🏆",
+          "Joachim Trier — Valor Sentimental",
+          "Ryan Coogler — Pecadores"
+        ]
+      },
+      {
+        "name": "Melhor Ator",
+        "items": [
+          "Timothée Chalamet — Marty Supreme",
+          "Leonardo DiCaprio — Uma Batalha Após a Outra",
+          "Ethan Hawke — Blue Moon",
+          "Michael B. Jordan — Pecadores 🏆",
+          "Wagner Moura — O Agente Secreto"
+        ]
+      },
+      {
+        "name": "Melhor Atriz",
+        "items": [
+          "Jessie Buckley — Hamnet 🏆",
+          "Rose Byrne — If I Had Legs I'd Kick You",
+          "Kate Hudson — Song Sung Blue",
+          "Renate Reinsve — Valor Sentimental",
+          "Emma Stone — Bugonia"
+        ]
+      },
+      {
+        "name": "Melhor Ator Coadjuvante",
+        "items": [
+          "Benicio Del Toro — Uma Batalha Após a Outra",
+          "Jacob Elordi — Frankenstein",
+          "Delroy Lindo — Pecadores",
+          "Sean Penn — Uma Batalha Após a Outra 🏆",
+          "Stellan Skarsgård — Valor Sentimental"
+        ]
+      },
+      {
+        "name": "Melhor Atriz Coadjuvante",
+        "items": [
+          "Elle Fanning — Valor Sentimental",
+          "Inga Ibsdotter Lilleaas — Valor Sentimental",
+          "Amy Madigan — Weapons 🏆",
+          "Wunmi Mosaku — Pecadores",
+          "Teyana Taylor — Uma Batalha Após a Outra"
+        ]
+      },
+      {
+        "name": "Melhor Roteiro Original",
+        "items": [
+          "Robert Kaplow — Blue Moon",
+          "Jafar Panahi, Nader Saïvar, Shadmehr Rastin e Mehdi Mahmoudian — It Was Just an Accident",
+          "Ronald Bronstein & Josh Safdie — Marty Supreme",
+          "Eskil Vogt & Joachim Trier — Valor Sentimental",
+          "Ryan Coogler — Pecadores 🏆"
+        ]
+      },
+      {
+        "name": "Melhor Roteiro Adaptado",
+        "items": [
+          "Will Tracy — Bugonia",
+          "Guillermo del Toro — Frankenstein",
+          "Chloé Zhao & Maggie O'Farrell — Hamnet",
+          "Paul Thomas Anderson — Uma Batalha Após a Outra 🏆",
+          "Clint Bentley & Greg Kwedar — Sonhos de Trem"
+        ]
+      },
+      {
+        "name": "Melhor Filme de Animação",
+        "items": [
+          "Arco",
+          "Elio",
+          "KPop Demon Hunters 🏆",
+          "Little Amélie or the Character of Rain",
+          "Zootopia 2"
+        ]
+      },
+      {
+        "name": "Melhor Filme Internacional",
+        "items": [
+          "O Agente Secreto",
+          "It Was Just an Accident",
+          "Valor Sentimental 🏆",
+          "Sirāt",
+          "The Voice of Hind Rajab"
+        ]
+      },
+      {
+        "name": "Melhor Documentário",
+        "items": [
+          "The Alabama Solution",
+          "Come See Me in the Good Light",
+          "Cutting Through Rocks",
+          "Mr. Nobody Against Putin 🏆",
+          "The Perfect Neighbor"
+        ]
+      },
+      {
+        "name": "Melhor Documentário em Curta-Metragem",
+        "items": [
+          "All the Empty Rooms 🏆",
+          "Armed Only with a Camera: The Life and Death of Brent Renaud",
+          "Children No More: \"Were and Are Gone\"",
+          "The Devil Is Busy",
+          "Perfectly a Strangeness"
+        ]
+      },
+      {
+        "name": "Melhor Curta-Metragem em Live-Action",
+        "items": [
+          "Butcher's Stain",
+          "A Friend of Dorothy",
+          "Jane Austen's Period Drama",
+          "The Singers 🏆",
+          "Two People Exchanging Saliva 🏆"
+        ]
+      },
+      {
+        "name": "Melhor Curta de Animação",
+        "items": [
+          "Butterfly",
+          "Forevergreen",
+          "The Girl Who Cried Pearls 🏆",
+          "Retirement Plan",
+          "The Three Sisters"
+        ]
+      },
+      {
+        "name": "Melhor Trilha Sonora Original",
+        "items": [
+          "Bugonia",
+          "Frankenstein",
+          "Hamnet",
+          "Uma Batalha Após a Outra",
+          "Pecadores 🏆"
+        ]
+      },
+      {
+        "name": "Melhor Canção Original",
+        "items": [
+          "\"Dear Me\" — Diane Warren: Relentless",
+          "\"Golden\" — KPop Demon Hunters 🏆",
+          "\"I Lied to You\" — Pecadores",
+          "\"Sweet Dreams of Joy\" — Viva Verdi!",
+          "\"Train Dreams\" — Sonhos de Trem"
+        ]
+      },
+      {
+        "name": "Melhor Som",
+        "items": [
+          "F1 🏆",
+          "Frankenstein",
+          "Uma Batalha Após a Outra",
+          "Pecadores",
+          "Sirāt"
+        ]
+      },
+      {
+        "name": "Melhor Direção de Elenco",
+        "items": [
+          "Hamnet",
+          "Marty Supreme",
+          "Uma Batalha Após a Outra 🏆",
+          "O Agente Secreto",
+          "Pecadores"
+        ]
+      },
+      {
+        "name": "Melhor Design de Produção",
+        "items": [
+          "Frankenstein 🏆",
+          "Hamnet",
+          "Marty Supreme",
+          "Uma Batalha Após a Outra",
+          "Pecadores"
+        ]
+      },
+      {
+        "name": "Melhor Fotografia",
+        "items": [
+          "Frankenstein",
+          "Marty Supreme",
+          "Uma Batalha Após a Outra",
+          "Pecadores 🏆",
+          "Sonhos de Trem"
+        ]
+      },
+      {
+        "name": "Melhor Figurino",
+        "items": [
+          "Avatar: Fire and Ash",
+          "Frankenstein 🏆",
+          "Hamnet",
+          "Marty Supreme",
+          "Pecadores"
+        ]
+      },
+      {
+        "name": "Melhor Montagem",
+        "items": [
+          "F1",
+          "Marty Supreme",
+          "Uma Batalha Após a Outra 🏆",
+          "Valor Sentimental",
+          "Pecadores"
+        ]
+      },
+      {
+        "name": "Melhor Maquiagem e Penteados",
+        "items": [
+          "Frankenstein 🏆",
+          "Kokuho",
+          "Pecadores",
+          "The Smashing Machine",
+          "The Ugly Stepsister"
+        ]
+      },
+      {
+        "name": "Melhores Efeitos Visuais",
+        "items": [
+          "Avatar: Fire and Ash 🏆",
+          "F1",
+          "Jurassic World Rebirth",
+          "The Lost Bus",
+          "Pecadores"
+        ]
+      }
+    ]
+  },
+  {
+    "categories": [
+      {
+        "items": [
+          "Guerra dos Mundos 🏆",
+          "The Electric State",
+          "Hurry Up Tomorrow",
+          "Branca de Neve",
+          "Star Trek: Section 31"
+        ],
+        "name": "Pior Filme"
+      },
+      {
+        "items": [
+          "Rich Lee — Guerra dos Mundos 🏆",
+          "Olatunde Osunsanmi — Star Trek: Section 31",
+          "The Russo Brothers — The Electric State",
+          "Trey Edward Shults — Hurry Up Tomorrow",
+          "Marc Webb — Branca de Neve"
+        ],
+        "name": "Pior Direção"
+      },
+      {
+        "items": [
+          "Ice Cube — Guerra dos Mundos 🏆",
+          "Dave Bautista — In the Lost Lands",
+          "Scott Eastwood — Alarum",
+          "Jared Leto — Tron: Ares",
+          "Abel \"The Weeknd\" Tesfaye — Hurry Up Tomorrow"
+        ],
+        "name": "Pior Ator"
+      },
+      {
+        "items": [
+          "Rebel Wilson — Bride Hard 🏆",
+          "Ariana DeBose — Love Hurts",
+          "Milla Jovovich — In the Lost Lands",
+          "Natalie Portman — Fountain of Youth",
+          "Michelle Yeoh — Star Trek: Section 31"
+        ],
+        "name": "Pior Atriz"
+      },
+      {
+        "items": [
+          "All Seven Artificial Dwarfs — Branca de Neve 🏆",
+          "Nicolas Cage — Gunslingers",
+          "Stephen Dorff — Bride Hard",
+          "Greg Kinnear — Off the Grid",
+          "Sylvester Stallone — Alarum"
+        ],
+        "name": "Pior Ator Coadjuvante"
+      },
+      {
+        "items": [
+          "Scarlet Rose Stallone — Gunslingers 🏆",
+          "Anna Chlumsky — Bride Hard",
+          "Ema Horvath — The Strangers: Chapter 2",
+          "Kacey Rohl — Star Trek: Section 31",
+          "Ísis Valverde — Alarum"
+        ],
+        "name": "Pior Atriz Coadjuvante"
+      },
+      {
+        "items": [
+          "All Seven Artificial Dwarfs — Branca de Neve 🏆",
+          "James Corden & Rihanna — Smurfs",
+          "Ice Cube & His Zoom Camera — Guerra dos Mundos",
+          "Robert De Niro & Robert De Niro (as Frank & Vito) — The Alto Knights",
+          "The Weeknd & His Colossal Ego — Hurry Up Tomorrow"
+        ],
+        "name": "Pior Combinação em Cena"
+      },
+      {
+        "items": [
+          "Guerra dos Mundos 🏆",
+          "Five Nights at Freddy's 2",
+          "I Know What You Did Last Summer",
+          "Smurfs",
+          "Branca de Neve"
+        ],
+        "name": "Pior Prelúdio, Remake, Rip-off ou Sequência"
+      },
+      {
+        "items": [
+          "Kenny Golde e Marc Hyman — Guerra dos Mundos 🏆",
+          "Christopher Markus e Stephen McFeely — The Electric State",
+          "Trey Edward Shults, Abel Tesfaye e Reza Fahim — Hurry Up Tomorrow",
+          "Erin Cressida Wilson e outros — Branca de Neve",
+          "Craig Sweeny, Bo Yeon Kim e Erika Lippoldt — Star Trek: Section 31"
+        ],
+        "name": "Pior Roteiro"
+      },
+      {
+        "items": [
+          "Kate Hudson — Song Sung Blue 🏆"
+        ],
+        "name": "Prêmio Redenção (Razzie Redeemer Award)"
+      }
+    ],
+    "name": "Framboesa de Ouro 2026 · edição anterior"
+  }
 ];
 
 export default function App() {
@@ -68,6 +1204,7 @@ export default function App() {
   const [editingProfile, setEditingProfile] = useState(false);
   const [showAllImages, setShowAllImages] = useState(false);
   const [openAward, setOpenAward] = useState(null);
+  const [openCat, setOpenCat] = useState(null);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -655,9 +1792,15 @@ onPress={async()=>{
                       <Text style={s.amber}>{openAward===a.name?"↑":"↓"}</Text>
                     </View>
                   </Pressable>
-                  {openAward===a.name && a.categories.map((cat)=>(
-                    <View key={cat.name}>
-                      <Text style={s.h2}>{cat.name}</Text>
+{openAward===a.name && a.categories.map((cat)=>(
+                    <View key={cat.name} style={s.catBox}>
+                      <Pressable onPress={()=>setOpenCat(openCat===a.name+cat.name?null:a.name+cat.name)}>
+                        <View style={s.sectionHead}>
+                          <Text style={[s.body,{fontWeight:"700",flex:1}]}>{cat.name}</Text>
+                          <Text style={s.amber}>{openCat===a.name+cat.name?"↑":cat.items.length+" ↓"}</Text>
+                        </View>
+                      </Pressable>
+                      {openCat===a.name+cat.name && <>
                       {cat.items.map((title)=>{
                         const id="award-"+a.name+"-"+cat.name+"-"+title;
                         const done=!!(myState[id]&&myState[id].watched);
@@ -678,7 +1821,8 @@ onPress={async()=>{
                             }}><Text style={{fontSize:16}}>🏆</Text></Pressable>
                           </View>);
                       })}
-                      <Text style={s.sub}>✓ = já vi · 🏆 = meu bolão</Text>
+<Text style={s.sub}>✓ = já vi · 🏆 = meu bolão</Text>
+                      </>}
                     </View>))}
                 </View>))}
             </>)}
@@ -1054,6 +2198,8 @@ const s = StyleSheet.create({
   progressFill: { height: 6, borderRadius: 3, backgroundColor: "#c9974f" },
   soonCard: { width: 120, marginRight: 14 },
   soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118" },
+  catBox: { backgroundColor: "#0d0b09", borderColor: "#ffffff14", borderWidth: 1,
+    borderRadius: 16, padding: 12, marginVertical: 5 },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
