@@ -51,6 +51,7 @@ export default function App() {
   const [lists, setLists] = useState([]);
   const [newList, setNewList] = useState("");
   const [calendar, setCalendar] = useState([]);
+  const [editingProfile, setEditingProfile] = useState(false);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
   const searchTimer = useRef(null);
 
@@ -486,7 +487,7 @@ export default function App() {
               </Pressable>
             </>)}
             {tab === "Prêmios" && (<>
-              <Text style={s.sub}>Marque o que já assistiu de cada premiação.</Text>
+              <Text style={s.sub}>Próxima edição de cada premiação. Sem indicações novas ainda? Fica a lista do ano anterior até sair a atualização. Marque o que já assistiu.</Text>
               {AWARDS.map((a) => (
                 <View key={a.name}>
                   <Text style={s.h2}>{a.name}</Text>
@@ -551,7 +552,12 @@ export default function App() {
                       ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
                       : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
                   </View>
-                  <Text style={[s.h1,{textAlign:"center"}]}>{profile.name}</Text>
+                  <View style={[s.row,{justifyContent:"center",alignItems:"center"}]}>
+                    <Text style={s.h1}>{profile.name}</Text>
+                    <Pressable style={s.editBtn} onPress={()=>setEditingProfile(!editingProfile)}>
+                      <Text style={s.actionText}>{editingProfile?"Fechar":"✏️ Editar perfil"}</Text>
+                    </Pressable>
+                  </View>
 <Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
                   {profile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{profile.bio}</Text> : null}
                   <View style={[s.row,{justifyContent:"center"}]}>
@@ -570,7 +576,8 @@ export default function App() {
                         <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
                       </View>))}
                   </View>
-                  <Text style={s.h2}>Seu nome</Text>
+                  {editingProfile && (<>
+<Text style={s.h2}>Seu nome</Text>
                   <TextInput style={s.search} placeholder="Como quer ser chamado"
                     placeholderTextColor={C.muted} value={profile.name}
                     onChangeText={(t)=>saveProfile({name:t})} />
@@ -584,9 +591,6 @@ export default function App() {
                   <TextInput style={s.search} placeholder="Seu @ do X"
                     placeholderTextColor={C.muted} value={profile.x} autoCapitalize="none"
                     onChangeText={(t)=>saveProfile({x:t})} />
-                  <TextInput style={s.search} placeholder="Link da sua foto (opcional)"
-                    placeholderTextColor={C.muted} value={profile.photo} autoCapitalize="none"
-                    onChangeText={(t)=>saveProfile({photo:t})} />
                   <Text style={s.h2}>Avatar</Text>
                   <Text style={s.body}>Personagens e clima de cinema: heróis, vilões, cientistas malucos e clássicos.</Text>
                   <View style={s.row}>
@@ -594,16 +598,8 @@ export default function App() {
                       <Pressable key={a} style={s.starBtn} onPress={()=>saveProfile({avatar:a})}>
                         <Text style={{fontSize:24}}>{a}</Text></Pressable>))}
                   </View>
-                  <Text style={s.h2}>Fundo do perfil</Text>
-                  <Text style={s.body}>Toque num título salvo para usar o pôster como fundo.</Text>
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {saved.filter(x=>x.poster_path).map(x=>(
-                      <Pressable key={"bg"+x.id} style={s.castCard}
-                        onPress={()=>saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`})}>
-                        <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.castPhoto} />
-                        <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
-                      </Pressable>))}
-                  </ScrollView>
+
+</>)}
 {(() => {
                     const favSeries = series.filter(x=>myState["tv-"+x.id]?.liked);
                     const favFilms = films.filter(x=>myState["movie-"+x.id]?.liked);
@@ -868,6 +864,8 @@ const s = StyleSheet.create({
   shortcutIcon: { color: "#c9974f", fontSize: 22, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
   commentImage: { width: "100%", height: 220, borderRadius: 18 },
+  editBtn: { backgroundColor: "#2a2118", borderColor: "#c9974f", borderWidth: 1,
+    borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginLeft: 12 },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
