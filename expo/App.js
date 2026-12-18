@@ -1583,19 +1583,18 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {!detail.person && (() => {
             const mine = myState[detail.media_type + "-" + detail.id] || {};
             return (<>
-              <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
-                <Text style={s.bigPrimaryText}>
-                  {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na sua lista de desejos" : "＋ Quero ver"}
-                </Text>
-              </Pressable>
-              <View style={s.row}>
-                <Pressable style={[s.actionPill, mine.watched && s.actionOn]}
-                  onPress={() => updateMy(detail, { watched: !mine.watched })}>
-                  <Text style={s.actionText}>{mine.watched ? "✓ Assistido" : "Marcar assistido"}</Text>
+<View style={[s.row,{flexWrap:"nowrap"}]}>
+                <Pressable style={[s.smallBtn, savedIds.includes(detail.media_type + "-" + detail.id) && s.actionOn]}
+                  onPress={() => toggleSaved(detail)}>
+                  <Text style={s.smallBtnText}>{savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na lista" : "＋ Quero ver"}</Text>
                 </Pressable>
-                <Pressable style={[s.actionPill, mine.liked && s.actionOn]}
+                <Pressable style={[s.smallBtn, mine.watched && s.actionOn]}
+                  onPress={() => updateMy(detail, { watched: !mine.watched })}>
+                  <Text style={s.smallBtnText}>{mine.watched ? "✓ Assistido" : "Assistido"}</Text>
+                </Pressable>
+                <Pressable style={[s.smallBtn, mine.liked && s.actionOn]}
                   onPress={() => updateMy(detail, { liked: !mine.liked })}>
-                  <Text style={s.actionText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
+                  <Text style={s.smallBtnText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
                 </Pressable>
               </View>
             </>); })()}
@@ -1810,7 +1809,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v23:10</Text>
+        <Text style={s.brand}>● Binge Theory · v23:14</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2479,6 +2478,10 @@ const s = StyleSheet.create({
   shareImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   shareShade: { flex: 1, justifyContent: "flex-end", padding: 18, gap: 6,
     backgroundColor: "rgba(5,5,8,0.45)" },
+  smallBtn: { flex: 1, minHeight: 44, borderRadius: 999, borderColor: "#ffffff2b",
+    borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 6 },
+  smallBtnText: { color: "#e8e0d0", fontWeight: "800", fontSize: 13, textAlign: "center" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
