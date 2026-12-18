@@ -24,10 +24,22 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [detail, setDetail] = useState(null);
   const [saved, setSaved] = useState([]);
+  const [sbUrl, setSbUrl] = useState("https://dogowonjwimyvlhriqts.supabase.co");
+  const [sbKey, setSbKey] = useState("");
+  const [sbKeyInput, setSbKeyInput] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [session, setSession] = useState(null);
+  const [authMsg, setAuthMsg] = useState("");
   const searchTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
+    AsyncStorage.multiGet(["binge_sb_key","binge_session"]).then((pairs) => {
+      const k = pairs[0][1], sess = pairs[1][1];
+      if (k) setSbKey(k);
+      if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
+    });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
     });
@@ -51,6 +63,25 @@ export default function App() {
           vote_average: item.vote_average }];
     setSaved(next);
     await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
+    if (session && sbKey) {
+      try {
+        if (exists) {
+          await fetch(`${sbUrl}/rest/v1/user_titles?tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`, {
+            method: "DELETE",
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` },
+          });
+        } else {
+          await fetch(`${sbUrl}/rest/v1/user_titles`, {
+            method: "POST",
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+              "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify({ user_id: session.user.id, tmdb_id: item.id,
+              media_type: item.media_type, title: item.title || item.name,
+              poster_path: item.poster_path, vote_average: item.vote_average, status: "want" }),
+          });
+        }
+      } catch (e) {}
+    }
   }
   async function loadTrending() {
     setLoading(true);
@@ -93,6 +124,49 @@ export default function App() {
       } catch (e) { setItems([]); }
       setLoading(false);
     }, 350);
+  }
+  async function sbAuth(path, body) {
+    const r = await fetch(`${sbUrl}/auth/v1/${path}`, {
+      method: "POST",
+      headers: { apikey: sbKey, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.msg || d.error_description || d.message || "Erro de login");
+    return d;
+  }
+  async function signIn() {
+    if (!sbKey) { setAuthMsg("Cole primeiro a chave pública do Supabase abaixo."); return; }
+    try {
+      const d = await sbAuth("token?grant_type=password", { email: email.trim(), password });
+      const sess = { access_token: d.access_token, user: d.user };
+      setSession(sess);
+      await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      setAuthMsg("Login feito. Sincronizando sua lista…");
+      await syncSaved(sess);
+    } catch (e) { setAuthMsg(e.message); }
+  }
+  async function signOut() {
+    setSession(null);
+    await AsyncStorage.removeItem("binge_session");
+    setAuthMsg("Sessão encerrada neste aparelho.");
+  }
+  async function syncSaved(sess) {
+    const s2 = sess || session;
+    if (!s2 || !sbKey) return;
+    try {
+      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,title,poster_path,vote_average,status`, {
+        headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` },
+      });
+      const rows = await r.json();
+      if (Array.isArray(rows) && rows.length) {
+        const cloud = rows.map((x) => ({ id: x.tmdb_id, media_type: x.media_type,
+          title: x.title, poster_path: x.poster_path, vote_average: x.vote_average }));
+        setSaved(cloud);
+        await AsyncStorage.setItem("binge_saved", JSON.stringify(cloud));
+        setAuthMsg(`Lista sincronizada: ${cloud.length} títulos da sua conta.`);
+      } else setAuthMsg("Login feito. Sua lista na nuvem está vazia por enquanto.");
+    } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
   async function openDetail(item) {
     if (item.media_type === "person") {
@@ -224,6 +298,33 @@ export default function App() {
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
+              <Text style={s.h2}>Conta Binge Theory</Text>
+              {session ? (<>
+                <Text style={s.body}>Logado como {session.user?.email}</Text>
+                <Pressable style={s.bigGhost} onPress={() => syncSaved()}>
+                  <Text style={s.bigGhostText}>Sincronizar minha lista</Text><Text style={s.amber}>↻</Text>
+                </Pressable>
+                <Pressable style={s.bigGhost} onPress={signOut}>
+                  <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
+                </Pressable>
+              </>) : (<>
+                <TextInput style={s.search} placeholder="Seu email" placeholderTextColor={C.muted}
+                  value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+                <TextInput style={s.search} placeholder="Sua senha" placeholderTextColor={C.muted}
+                  value={password} onChangeText={setPassword} secureTextEntry />
+                <Pressable style={s.bigPrimary} onPress={signIn}>
+                  <Text style={s.bigPrimaryText}>Entrar com email</Text>
+                </Pressable>
+              </>)}
+              {authMsg ? <Text style={s.sub}>{authMsg}</Text> : null}
+              <Text style={s.h2}>Chave pública do Supabase</Text>
+              <Text style={s.body}>A publishable key do seu projeto. Fica só neste aparelho.</Text>
+              <TextInput style={s.search} placeholder="sb_publishable_…" placeholderTextColor={C.muted}
+                value={sbKeyInput} onChangeText={setSbKeyInput} autoCapitalize="none" secureTextEntry />
+              <Pressable style={s.bigGhost} onPress={async () => {
+                await AsyncStorage.setItem("binge_sb_key", sbKeyInput.trim());
+                setSbKey(sbKeyInput.trim()); setAuthMsg("Chave do Supabase guardada neste aparelho.");
+              }}><Text style={s.bigGhostText}>Guardar chave do Supabase</Text><Text style={s.amber}>✓</Text></Pressable>
               <Text style={s.h2}>Chave TMDB</Text>
               <Text style={s.body}>Cole a sua chave gratuita da API do TMDB. Fica só neste aparelho.</Text>
               <TextInput style={s.search} placeholder="A sua chave de API" placeholderTextColor={C.muted}
