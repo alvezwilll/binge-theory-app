@@ -1215,6 +1215,7 @@ export default function App() {
   const [episodeDetail, setEpisodeDetail] = useState(null);
   const [releasedInfo, setReleasedInfo] = useState({});
   const [shareCard, setShareCard] = useState(null);
+  const [feed, setFeed] = useState([]);
   const [shareFormat, setShareFormat] = useState(0);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
@@ -1465,6 +1466,27 @@ try { const d = await tmdb(`/tv/${x.id}`);
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
       const data = await r.json();
       if (Array.isArray(data)) setPeople(data);
+    } catch(e) {}
+  }
+  async function postActivity(kind, item, extra={}) {
+    if (!session?.access_token || !sbKey) return;
+    try { await fetch(`${sbUrl}/rest/v1/activity`, { method: "POST",
+      headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+        "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: session.user.id, kind,
+        tmdb_id: item.id, media_type: item.media_type,
+        payload: { title: item.title || item.name, poster_path: item.poster_path, ...extra } }) });
+    } catch(e) {}
+  }
+  async function loadFeed() {
+    if (!sbKey) return;
+    try {
+      const ids = [...following, session?.user?.id].filter(Boolean);
+      const q = ids.length ? `&user_id=in.(${ids.join(",")})` : "";
+      const r = await fetch(`${sbUrl}/rest/v1/activity?select=*&order=created_at.desc&limit=50${q}`,
+        { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
+      const data = await r.json();
+      if (Array.isArray(data)) setFeed(data);
     } catch(e) {}
   }
   async function createList() {
@@ -1776,7 +1798,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v22:04</Text>
+        <Text style={s.brand}>● Binge Theory · v22:32</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -1925,6 +1947,22 @@ onPress={async()=>{
                     <Text style={s.body}><Text style={s.amber}>Você</Text> quer ver <Text style={{fontWeight:"800"}}>{x.title}</Text></Text>
                     <Text style={s.sub}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
                   </View>))}
+              <Text style={s.h2}>Feed de atividade</Text>
+              <Pressable style={s.bigGhost} onPress={loadFeed}>
+                <Text style={s.bigGhostText}>Atualizar feed</Text><Text style={s.amber}>↻</Text>
+              </Pressable>
+              {feed.length===0
+                ? <Text style={s.body}>Siga pessoas e marque títulos como assistidos — a atividade aparece aqui, sem spoiler.</Text>
+                : feed.map(a=>(
+                  <View key={a.id} style={s.watchCard}>
+                    {a.payload?.poster_path
+                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${a.payload.poster_path}`}} style={s.watchPoster} />
+                      : null}
+                    <View style={{flex:1}}>
+                      <Text style={s.body}><Text style={{fontWeight:"800"}}>{a.payload?.title||"Título"}</Text></Text>
+                      <Text style={s.sub}>{a.kind==="rated"?"Avaliou":a.kind==="liked"?"Curtiu":"Assistiu"}{a.payload?.rating?` · ${"★".repeat(a.payload.rating)}`:""} · {new Date(a.created_at).toLocaleDateString("pt-BR")}</Text>
+                    </View>
+                  </View>))}
               <Text style={s.h2}>Pessoas no Binge Theory</Text>
               <Pressable style={s.bigGhost} onPress={loadPeople}>
                 <Text style={s.bigGhostText}>Buscar pessoas</Text><Text style={s.amber}>↻</Text>
@@ -1938,6 +1976,13 @@ onPress={async()=>{
                     <Pressable style={s.actionPill} onPress={async()=>{
                       const next=following.includes(u.id)?following.filter(x=>x!==u.id):[...following,u.id];
                       setFollowing(next); await AsyncStorage.setItem("binge_following",JSON.stringify(next));
+                      if(session?.access_token&&sbKey){ try{
+                        if(next.includes(person.id)) await fetch(`${sbUrl}/rest/v1/follows`,{method:"POST",
+                          headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates"},
+                          body:JSON.stringify({follower_id:session.user.id,following_id:person.id})});
+                        else await fetch(`${sbUrl}/rest/v1/follows?follower_id=eq.${session.user.id}&following_id=eq.${person.id}`,{method:"DELETE",
+                          headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`}});
+                      }catch(e){} }
                     }}><Text style={s.actionText}>{following.includes(u.id)?"Seguindo":"Seguir"}</Text></Pressable>
                   </View>))}
               <Text style={s.h2}>Amigos</Text>
