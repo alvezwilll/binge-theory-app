@@ -1487,7 +1487,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
     setFeedMsg("Carregando feed…");
     try {
       const ids = [...following, session?.user?.id].filter(Boolean);
-      const q = ids.length ? `&user_id=in.(${ids.join(",")})` : "";
+      const q = ids.length ? `&user_id=in.(${ids.map(i=>`"${i}"`).join(",")})` : "";
       const r = await fetch(`${sbUrl}/rest/v1/activity?select=*&order=created_at.desc&limit=50${q}`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
       const data = await r.json();
@@ -1810,7 +1810,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v23:05</Text>
+        <Text style={s.brand}>● Binge Theory · v23:08</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
