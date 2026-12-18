@@ -13,7 +13,7 @@ const C = {
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
 const TMDB = "https://api.themoviedb.org/3";
-const TABS = ["Hoje", "Descobrir", "Prêmios", "Social", "Perfil"];
+const TABS = ["Hoje", "Buscar", "Prêmios", "Social", "Perfil"];
 const PROVIDERS = [
   { name: "Netflix", id: 8, url: "https://www.netflix.com/search?q=" },
   { name: "Prime Video", id: 119, url: "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=" },
@@ -1179,7 +1179,7 @@ const AWARDS = [
 ];
 
 export default function App() {
-  const [tab, setTab] = useState("Descobrir");
+  const [tab, setTab] = useState("Buscar");
   const [key, setKey] = useState("");
   const [keyInput, setKeyInput] = useState("");
   const [query, setQuery] = useState("");
@@ -1205,6 +1205,7 @@ export default function App() {
   const [showAllImages, setShowAllImages] = useState(false);
   const [openAward, setOpenAward] = useState(null);
   const [openCat, setOpenCat] = useState(null);
+  const [awardMedia, setAwardMedia] = useState({});
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -1425,6 +1426,25 @@ export default function App() {
       } catch(e) {}
     }
     setCalendar(out.sort((a,b)=>String(a.air_date).localeCompare(String(b.air_date))));
+  }
+  async function resolveAwardItem(title) {
+    const clean = title.replace(/🏆/g,"").trim();
+    if (awardMedia[clean] || !key) return;
+    const person = clean.includes(" — ") ? clean.split(" — ")[0] : null;
+    try {
+      if (person) {
+        const r = await tmdb(`/search/person?query=${encodeURIComponent(person)}`);
+        const hit = (r.results||[])[0];
+        if (hit) setAwardMedia(m=>({...m,[clean]:{...hit,media_type:"person",img:hit.profile_path}}));
+      } else {
+        const [mv,tv] = await Promise.all([
+          tmdb(`/search/movie?query=${encodeURIComponent(clean)}`).catch(()=>({results:[]})),
+          tmdb(`/search/tv?query=${encodeURIComponent(clean)}`).catch(()=>({results:[]}))]);
+        const hit = (mv.results||[])[0] ? {...mv.results[0],media_type:"movie"}
+          : (tv.results||[])[0] ? {...tv.results[0],media_type:"tv"} : null;
+        if (hit) setAwardMedia(m=>({...m,[clean]:{...hit,img:hit.poster_path}}));
+      }
+    } catch(e) {}
   }
   async function createList() {
     if (!newList.trim()) return;
@@ -1700,7 +1720,7 @@ onPress={async()=>{
       <View style={s.pad}>
         <Text style={s.brand}>● Binge Theory</Text>
         <Text style={s.h1}>{tab}</Text>
-        {tab === "Descobrir" && (
+        {tab === "Buscar" && (
           <>
             <TextInput style={s.search} placeholder="Pesquisar filmes, séries, pessoas…"
               placeholderTextColor={C.muted} value={query} onChangeText={search} />
@@ -1715,7 +1735,7 @@ onPress={async()=>{
             </View>
           </>
         )}
-        {tab !== "Descobrir" && (
+        {tab !== "Buscar" && (
           <ScrollView showsVerticalScrollIndicator={false}>
             {tab === "Hoje" && (<>
               <Text style={s.sub}>Sua maratona, suas regras.</Text>
@@ -1764,7 +1784,7 @@ onPress={async()=>{
               }}><Text style={s.bigPrimaryText}>✨ O que assistir agora?</Text></Pressable>
               <Text style={s.h2}>Quero ver</Text>
               {saved.length === 0
-                ? <Text style={s.body}>Sua lista está vazia. Vá em Descobrir, abra um título e toque em "Quero ver".</Text>
+                ? <Text style={s.body}>Sua lista está vazia. Vá em Buscar, abra um título e toque em "Quero ver".</Text>
                 : saved.map((x) => (
                   <Pressable key={x.media_type + x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
@@ -1778,8 +1798,8 @@ onPress={async()=>{
                     <Text style={s.body}><Text style={{fontWeight:"800"}}>{c.title}</Text></Text>
                     <Text style={s.sub}>T{c.ep.season_number} E{c.ep.episode_number} · {c.ep.air_date} · </Text>
                   </View>))}
-              <Pressable style={s.bigPrimary} onPress={() => setTab("Descobrir")}>
-                <Text style={s.bigPrimaryText}>Descobrir o que assistir</Text>
+              <Pressable style={s.bigPrimary} onPress={() => setTab("Buscar")}>
+                <Text style={s.bigPrimaryText}>Buscar o que assistir</Text>
               </Pressable>
             </>)}
             {tab === "Prêmios" && (<>
@@ -1794,7 +1814,7 @@ onPress={async()=>{
                   </Pressable>
 {openAward===a.name && a.categories.map((cat)=>(
                     <View key={cat.name} style={s.catBox}>
-                      <Pressable onPress={()=>setOpenCat(openCat===a.name+cat.name?null:a.name+cat.name)}>
+                      <Pressable onPress={()=>{ const opening=openCat!==a.name+cat.name; setOpenCat(opening?a.name+cat.name:null); if(opening) cat.items.forEach(resolveAwardItem); }}>
                         <View style={s.sectionHead}>
                           <Text style={[s.body,{fontWeight:"700",flex:1}]}>{cat.name}</Text>
                           <Text style={s.amber}>{openCat===a.name+cat.name?"↑":cat.items.length+" ↓"}</Text>
@@ -1806,8 +1826,14 @@ onPress={async()=>{
                         const done=!!(myState[id]&&myState[id].watched);
                         const pick=!!(myState[id]&&myState[id].pick);
                         return (
-                          <View key={id} style={s.libraryRow}>
-                            <Text style={[s.body,{flex:1}]}>{title}</Text>
+<View key={id} style={s.libraryRow}>
+                            {awardMedia[title.replace(/🏆/g,"").trim()]?.img
+                              ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[title.replace(/🏆/g,"").trim()].img}`}} style={s.awardThumb} />
+                              : <View style={[s.awardThumb,s.posterFallback]} />}
+                            <Pressable style={{flex:1}} onPress={()=>{
+                              const hit=awardMedia[title.replace(/🏆/g,"").trim()];
+                              if(hit) openDetail(hit); else resolveAwardItem(title);
+                            }}><Text style={s.body}>{title} <Text style={s.amber}>›</Text></Text></Pressable>
                             <Pressable style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
                               const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
                               setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
@@ -1843,14 +1869,6 @@ onPress={async()=>{
                 <Text style={s.pill}>{saved.length} títulos salvos</Text>
                 <Text style={s.pill}>{key ? "TMDB ligado" : "Sem chave TMDB"}</Text>
               </View>
-              <Text style={s.h2}>Minha lista</Text>
-              {saved.length === 0
-                ? <Text style={s.body}>Nada salvo ainda.</Text>
-                : saved.map((x) => (
-                  <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
-                    <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
-                    <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
-                  </Pressable>))}
               {(() => {
                 const watched = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
                 const comments = Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0);
@@ -1984,6 +2002,14 @@ onPress={async()=>{
                   </View>
                 </>);
               })()}
+              <Text style={s.h2}>Minha lista</Text>
+              {saved.length === 0
+                ? <Text style={s.body}>Nada salvo ainda.</Text>
+                : saved.map((x) => (
+                  <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
+                    <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
+                    <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                  </Pressable>))}
               <Text style={s.h2}>Filmes favoritos</Text>
               {saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).length===0
                 ? <Text style={s.body}>Curta um filme no detalhe para ele aparecer aqui.</Text>
@@ -2041,13 +2067,13 @@ onPress={async()=>{
                 value={keyInput} onChangeText={setKeyInput} autoCapitalize="none" secureTextEntry />
               <Pressable style={s.bigPrimary} onPress={async () => {
                 await AsyncStorage.setItem("binge_tmdb_key", keyInput.trim());
-                setKey(keyInput.trim()); setTab("Descobrir");
+                setKey(keyInput.trim()); setTab("Buscar");
               }}><Text style={s.bigPrimaryText}>Guardar chave e carregar tendências</Text></Pressable>
             </>)}
           </ScrollView>
         )}
       </View>
-      {tab === "Descobrir" && !query && (
+      {tab === "Buscar" && !query && (
         <ScrollView contentContainerStyle={s.pad}>
           {sections.map((sec) => (
             <View key={sec.title}>
@@ -2065,7 +2091,7 @@ onPress={async()=>{
             </View>))}
         </ScrollView>
       )}
-      {tab === "Descobrir" && !!query && (loading
+      {tab === "Buscar" && !!query && (loading
         ? <ActivityIndicator color={C.amber} size="large" />
         : <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
             contentContainerStyle={s.grid}
@@ -2200,6 +2226,7 @@ const s = StyleSheet.create({
   soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118" },
   catBox: { backgroundColor: "#0d0b09", borderColor: "#ffffff14", borderWidth: 1,
     borderRadius: 16, padding: 12, marginVertical: 5 },
+  awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
