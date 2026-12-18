@@ -1824,6 +1824,7 @@ onPress={async()=>{
                         if(last) setEpisodeDetail({series:x,ep:last});
 }}><Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
                     </View>);})}
+              <Text style={s.sub}>Toque no ✓ para abrir a página do episódio.</Text>
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
@@ -2152,7 +2153,7 @@ onPress={async()=>{
       {tab === "Buscar" && !query && (<>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{paddingHorizontal:16}}>
         {[["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]].map(([label,id])=>(
-          <Pressable key={label} style={[s.actionPill,genreFilter===id&&s.pillOn]}
+          <Pressable key={label} style={[s.genreChip,genreFilter===id&&s.pillOn]}
             onPress={async()=>{ setGenreFilter(id);
               if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
                 setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
@@ -2315,6 +2316,9 @@ const s = StyleSheet.create({
     borderRadius: 16, padding: 12, marginVertical: 5 },
   awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
   pillOn: { backgroundColor: "#c9974f" },
+  genreChip: { alignSelf: "flex-start", borderColor: "#ffffff2b", borderWidth: 1,
+    borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginRight: 8,
+    backgroundColor: "#ffffff10" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: "#050508", zIndex: 50 },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
