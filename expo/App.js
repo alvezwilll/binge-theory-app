@@ -1216,6 +1216,7 @@ export default function App() {
   const [releasedInfo, setReleasedInfo] = useState({});
   const [shareCard, setShareCard] = useState(null);
   const [feed, setFeed] = useState([]);
+  const [feedMsg, setFeedMsg] = useState("");
   const [shareFormat, setShareFormat] = useState(0);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
@@ -1482,14 +1483,17 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch(e) {}
   }
   async function loadFeed() {
-    if (!sbKey) return;
+    if (!sbKey) { setFeedMsg("Cole a chave pública do Supabase no Perfil para carregar o feed."); return; }
+    setFeedMsg("Carregando feed…");
     try {
       const ids = [...following, session?.user?.id].filter(Boolean);
       const q = ids.length ? `&user_id=in.(${ids.join(",")})` : "";
       const r = await fetch(`${sbUrl}/rest/v1/activity?select=*&order=created_at.desc&limit=50${q}`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
       const data = await r.json();
-      if (Array.isArray(data)) setFeed(data);
+      if (Array.isArray(data)) { setFeed(data);
+        setFeedMsg(data.length ? `Feed atualizado · ${data.length} atividades` : "Feed vazio por enquanto — marque um título como assistido logado."); }
+      else setFeedMsg("Não consegui carregar o feed. Confira o login no Perfil.");
     } catch(e) {}
   }
   async function createList() {
@@ -1576,6 +1580,26 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </View>
           )}
           <Text style={s.body}>{detail.overview || detail.biography || "Sem sinopse em português."}</Text>
+          {!detail.person && (() => {
+            const mine = myState[detail.media_type + "-" + detail.id] || {};
+            return (<>
+              <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
+                <Text style={s.bigPrimaryText}>
+                  {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na sua lista de desejos" : "＋ Quero ver"}
+                </Text>
+              </Pressable>
+              <View style={s.row}>
+                <Pressable style={[s.actionPill, mine.watched && s.actionOn]}
+                  onPress={() => updateMy(detail, { watched: !mine.watched })}>
+                  <Text style={s.actionText}>{mine.watched ? "✓ Assistido" : "Marcar assistido"}</Text>
+                </Pressable>
+                <Pressable style={[s.actionPill, mine.liked && s.actionOn]}
+                  onPress={() => updateMy(detail, { liked: !mine.liked })}>
+                  <Text style={s.actionText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
+                </Pressable>
+              </View>
+            </>); })()}
+
           {!detail.person && detail.trailer && (
             <Pressable style={s.bigPrimary}
               onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${detail.trailer.key}`)}>
@@ -1711,21 +1735,6 @@ onPress={async()=>{
           {!detail.person && (() => {
             const mine = myState[detail.media_type + "-" + detail.id] || {};
             return (<>
-              <Pressable style={s.bigPrimary} onPress={() => toggleSaved(detail)}>
-                <Text style={s.bigPrimaryText}>
-                  {savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na sua lista de desejos" : "＋ Quero ver"}
-                </Text>
-              </Pressable>
-              <View style={s.row}>
-                <Pressable style={[s.actionPill, mine.watched && s.actionOn]}
-                  onPress={() => updateMy(detail, { watched: !mine.watched })}>
-                  <Text style={s.actionText}>{mine.watched ? "✓ Assistido" : "Marcar assistido"}</Text>
-                </Pressable>
-                <Pressable style={[s.actionPill, mine.liked && s.actionOn]}
-                  onPress={() => updateMy(detail, { liked: !mine.liked })}>
-                  <Text style={s.actionText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
-                </Pressable>
-              </View>
               <Text style={s.h2}>Sua classificação</Text>
               <View style={s.row}>
                 {[1,2,3,4,5].map((n) => (
@@ -1801,7 +1810,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v22:50</Text>
+        <Text style={s.brand}>● Binge Theory · v23:05</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -1966,6 +1975,7 @@ onPress={async()=>{
                       <Text style={s.sub}>{a.kind==="rated"?"Avaliou":a.kind==="liked"?"Curtiu":"Assistiu"}{a.payload?.rating?` · ${"★".repeat(a.payload.rating)}`:""} · {new Date(a.created_at).toLocaleDateString("pt-BR")}</Text>
                     </View>
                   </View>))}
+              {feedMsg ? <Text style={s.sub}>{feedMsg}</Text> : null}
               <Text style={s.h2}>Pessoas no Binge Theory</Text>
               <Pressable style={s.bigGhost} onPress={loadPeople}>
                 <Text style={s.bigGhostText}>Buscar pessoas</Text><Text style={s.amber}>↻</Text>
