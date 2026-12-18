@@ -174,6 +174,18 @@ export default function App() {
         setSaved(cloud);
         await AsyncStorage.setItem("binge_saved", JSON.stringify(cloud));
         setAuthMsg(`Lista sincronizada: ${cloud.length} títulos da sua conta.`);
+      } else if (saved.length) {
+        for (const x of saved) {
+          if (typeof x === "string") continue;
+          await fetch(`${sbUrl}/rest/v1/user_titles`, {
+            method: "POST",
+            headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}`,
+              "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify({ user_id: s2.user.id, tmdb_id: x.id,
+              media_type: x.media_type, status: "want" }),
+          });
+        }
+        setAuthMsg(`Login feito. ${saved.length} título(s) deste aparelho enviados para a sua conta.`);
       } else setAuthMsg("Login feito. Sua lista na nuvem está vazia por enquanto.");
     } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
