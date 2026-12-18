@@ -281,10 +281,13 @@ export default function App() {
     const out = [];
     for (const x of tvs) {
       try { const d = await tmdb(`/tv/${x.id}`);
-        if (d.next_episode_to_air) out.push({ title: d.name, ep: d.next_episode_to_air });
+        if (d.next_episode_to_air) out.push({ title: d.name, poster_path: d.poster_path,
+          season_number: d.next_episode_to_air.season_number,
+          episode_number: d.next_episode_to_air.episode_number,
+          air_date: d.next_episode_to_air.air_date, ep: d.next_episode_to_air });
       } catch(e) {}
     }
-    setCalendar(out.sort((a,b)=>String(a.ep.air_date).localeCompare(String(b.ep.air_date))));
+    setCalendar(out.sort((a,b)=>String(a.air_date).localeCompare(String(b.air_date))));
   }
   async function createList() {
     if (!newList.trim()) return;
@@ -584,15 +587,40 @@ onPress={async()=>{
                 <Text style={s.pill}>{saved.filter(x=>x.media_type==="tv").length} séries</Text>
                 <Text style={s.pill}>{saved.filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
-              <Text style={s.h2}>Assistindo</Text>
+              <Text style={s.h2}>Assistindo · Próximo</Text>
               {saved.filter(x=>x.media_type==="tv").length===0
                 ? <Text style={s.body}>Salve uma série e marque episódios para continuar de onde parou aqui.</Text>
                 : saved.filter(x=>x.media_type==="tv").map(x=>{
                     const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
-                    return (<Pressable key={"watch"+x.id} style={s.libraryRow} onPress={()=>key&&openDetail(x)}>
-                      <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{x.title}</Text>
-                      <Text style={s.amber}>{done} episódio(s) vistos ›</Text>
+                    const total=x.number_of_episodes||done+1;
+                    const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
+                    return (<Pressable key={"watch"+x.id} style={s.watchCard} onPress={()=>key&&openDetail(x)}>
+                      {x.poster_path
+                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
+                        : <View style={[s.watchPoster,s.posterFallback]} />}
+                      <View style={{flex:1}}>
+                        <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{x.title}</Text>
+                        <Text style={s.body}>Próximo episódio para assistir</Text>
+                        <Text style={s.amber}>{done}/{total} episódios</Text>
+                        <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                      </View>
+                      <View style={s.checkBtn}><Text style={{color:"#c9974f",fontWeight:"800"}}>✓</Text></View>
                     </Pressable>);})}
+              <Text style={s.h2}>Em breve</Text>
+              {calendar.length===0
+                ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
+                : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    {calendar.map((c,i)=>{
+                      const days=Math.ceil((new Date(c.air_date)-new Date(new Date().toDateString()))/86400000);
+                      return (<View key={i} style={s.soonCard}>
+                        {c.poster_path
+                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.soonPoster} />
+                          : <View style={[s.soonPoster,s.posterFallback]} />}
+                        <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]}>{c.title}</Text>
+                        <Text style={[s.sub,{textAlign:"center"}]}>T{c.season_number}E{c.episode_number}</Text>
+                        <Text style={[s.amber,{textAlign:"center"}]}>{days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}</Text>
+                      </View>);})}
+                  </ScrollView>}
               <Pressable style={s.bigPrimary} onPress={()=>{
                 const pool=saved.length?saved:items;
                 if(pool.length) openDetail(pool[Math.floor(Math.random()*pool.length)]);
@@ -611,7 +639,7 @@ onPress={async()=>{
                 : calendar.map((c,i) => (
                   <View key={i} style={s.card}>
                     <Text style={s.body}><Text style={{fontWeight:"800"}}>{c.title}</Text></Text>
-                    <Text style={s.sub}>T{c.ep.season_number} E{c.ep.episode_number} · {c.ep.air_date} · {c.ep.name}</Text>
+                    <Text style={s.sub}>T{c.ep.season_number} E{c.ep.episode_number} · {c.ep.air_date} · </Text>
                   </View>))}
               <Pressable style={s.bigPrimary} onPress={() => setTab("Descobrir")}>
                 <Text style={s.bigPrimaryText}>Descobrir o que assistir</Text>
@@ -1020,6 +1048,12 @@ const s = StyleSheet.create({
   checkBtn: { width: 40, height: 40, borderRadius: 20, borderColor: "#c9974f", borderWidth: 2,
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: "#c9974f" },
+  watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 8 },
+  watchPoster: { width: 84, height: 126, borderRadius: 14, backgroundColor: "#2a2118" },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#2a2118", marginTop: 8 },
+  progressFill: { height: 6, borderRadius: 3, backgroundColor: "#c9974f" },
+  soonCard: { width: 120, marginRight: 14 },
+  soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
