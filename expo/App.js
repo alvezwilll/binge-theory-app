@@ -1403,6 +1403,9 @@ export default function App() {
         });
       } catch (e) {}
     }
+    if (patch.rating) postActivity("rated", item, { rating: patch.rating });
+    else if (patch.watched) postActivity("watched", item);
+    else if (patch.liked) postActivity("liked", item);
   }
   async function loadSections(type) {
     try {
@@ -1798,7 +1801,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v22:32</Text>
+        <Text style={s.brand}>● Binge Theory · v22:50</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
