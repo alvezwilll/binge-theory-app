@@ -76,8 +76,7 @@ export default function App() {
             headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
               "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
             body: JSON.stringify({ user_id: session.user.id, tmdb_id: item.id,
-              media_type: item.media_type, title: item.title || item.name,
-              poster_path: item.poster_path, vote_average: item.vote_average, status: "want" }),
+              media_type: item.media_type, status: "want" }),
           });
         }
       } catch (e) {}
@@ -155,13 +154,23 @@ export default function App() {
     const s2 = sess || session;
     if (!s2 || !sbKey) return;
     try {
-      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,title,poster_path,vote_average,status`, {
+      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,status`, {
         headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` },
       });
       const rows = await r.json();
       if (Array.isArray(rows) && rows.length) {
-        const cloud = rows.map((x) => ({ id: x.tmdb_id, media_type: x.media_type,
-          title: x.title, poster_path: x.poster_path, vote_average: x.vote_average }));
+        const cloud = [];
+        for (const x of rows) {
+          let title = "Título " + x.tmdb_id, poster = null, vote = 0;
+          if (key) {
+            try {
+              const d = await tmdb(`/${x.media_type}/${x.tmdb_id}`);
+              title = d.title || d.name || title; poster = d.poster_path; vote = d.vote_average || 0;
+            } catch (e) {}
+          }
+          cloud.push({ id: x.tmdb_id, media_type: x.media_type, title,
+            poster_path: poster, vote_average: vote });
+        }
         setSaved(cloud);
         await AsyncStorage.setItem("binge_saved", JSON.stringify(cloud));
         setAuthMsg(`Lista sincronizada: ${cloud.length} títulos da sua conta.`);
