@@ -1212,6 +1212,8 @@ export default function App() {
   const [community, setCommunity] = useState([]);
   const [spoilerOn, setSpoilerOn] = useState(false);
   const [revealed, setRevealed] = useState({});
+  const [episodeDetail, setEpisodeDetail] = useState(null);
+  const [releasedInfo, setReleasedInfo] = useState({});
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -1234,7 +1236,7 @@ export default function App() {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
     });
   }, []);
-  useEffect(() => { if (key) { loadTrending(); loadSections(discoverType); loadCalendar(); } }, [key]);
+  useEffect(() => { if (key) { loadTrending(); loadSections(discoverType); loadCalendar(); } }, [key, saved.length]);
   useEffect(() => { if (key) loadSections(discoverType); }, [discoverType]);
 
   async function tmdb(path, lang) {
@@ -1424,7 +1426,9 @@ export default function App() {
     const tvs = saved.filter(x=>x.media_type==="tv");
     const out = [];
     for (const x of tvs) {
-      try { const d = await tmdb(`/tv/${x.id}`);
+try { const d = await tmdb(`/tv/${x.id}`);
+        setReleasedInfo(m=>({...m,[x.id]:{released:!!d.last_episode_to_air,
+          total:d.number_of_episodes||0,last:d.last_episode_to_air,next:d.next_episode_to_air}}));
         if (d.next_episode_to_air) out.push({ title: d.name, poster_path: d.poster_path,
           season_number: d.next_episode_to_air.season_number,
           episode_number: d.next_episode_to_air.episode_number,
@@ -1797,11 +1801,11 @@ onPress={async()=>{
                 <Text style={s.pill}>{saved.filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
               <Text style={s.h2}>Assistindo · Próximo</Text>
-              {saved.filter(x=>x.media_type==="tv").length===0
+              {saved.filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).length===0
                 ? <Text style={s.body}>Salve uma série e marque episódios para continuar de onde parou aqui.</Text>
-                : saved.filter(x=>x.media_type==="tv").map(x=>{
+                : saved.filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).map(x=>{
                     const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
-                    const total=x.number_of_episodes||done+1;
+                    const total=releasedInfo[x.id]?.total||done+1;
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
                     return (<Pressable key={"watch"+x.id} style={s.watchCard} onPress={()=>key&&openDetail(x)}>
                       {x.poster_path
@@ -1813,7 +1817,10 @@ onPress={async()=>{
                         <Text style={s.amber}>{done}/{total} episódios</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </View>
-                      <View style={s.checkBtn}><Text style={{color:"#c9974f",fontWeight:"800"}}>✓</Text></View>
+                      <Pressable style={s.checkBtn} onPress={(e)=>{ e.stopPropagation?.();
+                        const last=releasedInfo[x.id]?.last;
+                        if(last) setEpisodeDetail({series:x,ep:last});
+                      }}><Text style={{color:"#c9974f",fontWeight:"800"}}>✓</Text></Pressable>
                     </Pressable>);})}
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
@@ -2306,6 +2313,8 @@ const s = StyleSheet.create({
     borderRadius: 16, padding: 12, marginVertical: 5 },
   awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
   pillOn: { backgroundColor: "#c9974f" },
+  episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+    backgroundColor: "#050508", zIndex: 50 },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
