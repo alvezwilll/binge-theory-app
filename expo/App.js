@@ -22,10 +22,24 @@ const PROVIDERS = [
   { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
 ];
 const AWARDS = [
-  { name: "Globo de Ouro 2027 · 10/01", items: ["A Odisseia","A Bola Preta","O Sentido da Vida","Amor Possível","Fjord","Club Kid","A Grande Estreia","Eu Sou o Rocky","O Convite","Obsession","Project Hail Mary","Wild Horse Nine"] },
-  { name: "Critics Choice 2027 · 03/01", items: ["A Odisseia","Duna: Parte Três","A Bola Preta","Project Hail Mary","O Convite","Eu Sou o Rocky","Amor Possível","Wild Horse Nine","Elsinore","You Can See Everything"] },
-  { name: "Oscar · edição anterior (indicações 21/01)", items: ["Uma Batalha Após a Outra","Pecadores","O Agente Secreto","Bugonia","F1","Frankenstein","Hamnet","Marty Supreme","Valor Sentimental","Sonhos de Trem"] },
-  { name: "Framboesa de Ouro · edição anterior", items: ["Guerra dos Mundos","Branca de Neve","The Electric State","Hurry Up Tomorrow","Star Trek: Section 31"] },
+  { name: "Globo de Ouro 2027 · 10/01", categories: [
+    { name: "Melhor Filme – Drama", items: ["A Odisseia","A Bola Preta","O Sentido da Vida","Amor Possível","Fjord","Club Kid"] },
+    { name: "Melhor Filme – Comédia ou Musical", items: ["A Grande Estreia","Eu Sou o Rocky","O Convite","Obsession","Project Hail Mary","Wild Horse Nine"] },
+    { name: "Melhor Série – Drama", items: ["Noturno","The Pitt","Ruptura","Slow Horses","The White Lotus"] },
+    { name: "Melhor Série – Comédia", items: ["The Bear","Hacks","Abbott Elementary","Only Murders in the Building","Ninguém Quer"] },
+  ]},
+  { name: "Critics Choice 2027 · 03/01", categories: [
+    { name: "Melhor Filme", items: ["A Odisseia","Duna: Parte Três","A Bola Preta","Project Hail Mary","O Convite","Eu Sou o Rocky","Amor Possível","Wild Horse Nine","Elsinore","You Can See Everything"] },
+    { name: "Melhor Série – Drama", items: ["Noturno","The Pitt","Ruptura","Slow Horses"] },
+    { name: "Melhor Série – Comédia", items: ["The Bear","Hacks","Abbott Elementary","Only Murders in the Building"] },
+  ]},
+  { name: "Oscar · edição anterior (indicações 21/01)", categories: [
+    { name: "Melhor Filme", items: ["Uma Batalha Após a Outra","Pecadores","O Agente Secreto","Bugonia","F1","Frankenstein","Hamnet","Marty Supreme","Valor Sentimental","Sonhos de Trem"] },
+    { name: "Melhor Direção", items: ["Paul Thomas Anderson","Ryan Coogler","Kleber Mendonça Filho","Chloé Zhao","Josh Safdie"] },
+  ]},
+  { name: "Framboesa de Ouro · edição anterior", categories: [
+    { name: "Pior Filme", items: ["Guerra dos Mundos","Branca de Neve","The Electric State","Hurry Up Tomorrow","Star Trek: Section 31"] },
+  ]},
 ];
 
 export default function App() {
@@ -52,6 +66,9 @@ export default function App() {
   const [newList, setNewList] = useState("");
   const [calendar, setCalendar] = useState([]);
   const [editingProfile, setEditingProfile] = useState(false);
+  const [showAllImages, setShowAllImages] = useState(false);
+  const [openAward, setOpenAward] = useState(null);
+  const [episodes, setEpisodes] = useState([]);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
   const searchTimer = useRef(null);
 
@@ -306,8 +323,17 @@ export default function App() {
     const watch = [...new Set([...(pt.flatrate || []), ...(pt.rent || []), ...(pt.buy || [])]
       .map((p) => p.provider_name))];
     setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})),
-      images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
-      crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
+images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
+crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
+    setShowAllImages(false);
+    if (type === "tv" && d.seasons?.length) {
+      const eps = [];
+      for (const season of d.seasons.filter(x=>x.season_number>0).slice(0,3)) {
+        try { const sd = await tmdb(`/tv/${item.id}/season/${season.season_number}`);
+          (sd.episodes||[]).forEach(ep=>eps.push(ep)); } catch(e) {}
+      }
+      setEpisodes(eps);
+    } else setEpisodes([]);
   }
 
   if (detail) {
@@ -356,13 +382,18 @@ export default function App() {
             <Text style={s.h2}>Imagens ({detail.images.length})</Text>
             <Text style={s.sub}>Toque numa imagem para usar como fundo do perfil. Segure para abrir e salvar no telefone.</Text>
             <View style={s.imageGrid}>
-              {detail.images.map((im,i)=>(
+              {(showAllImages ? detail.images : detail.images.slice(0,2)).map((im,i)=>(
                 <Pressable key={i} style={s.imageCell}
                   onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${im.file_path}`}); }}
                   onLongPress={()=>Linking.openURL(`https://image.tmdb.org/t/p/original${im.file_path}`)}>
                   <Image source={{uri:`https://image.tmdb.org/t/p/w342${im.file_path}`}} style={s.imageThumb} />
                 </Pressable>))}
-            </View>
+</View>
+            {detail.images.length>2 && (
+              <Pressable style={s.bigGhost} onPress={()=>setShowAllImages(!showAllImages)}>
+                <Text style={s.bigGhostText}>{showAllImages?"Mostrar menos":`Ver todas as ${detail.images.length} imagens`}</Text>
+                <Text style={s.amber}>{showAllImages?"↑":"↓"}</Text>
+              </Pressable>)}
           </> : null}
           {detail.media_type==="tv" && detail.seasons?.length ? <>
             <Text style={s.h2}>{detail.number_of_seasons} temporada(s) · {detail.number_of_episodes} episódios</Text>
@@ -372,6 +403,31 @@ export default function App() {
                 <Text style={s.sub}>{season.episode_count} episódios · {season.air_date||""}</Text>
               </View>))}
             {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date}</Text> : null}
+          </> : null}
+          {episodes.length ? <>
+            <Text style={s.h2}>Episódios</Text>
+            {episodes.map(ep=>{
+              const eid = `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`;
+              const done = !!(myState[eid] && myState[eid].watched);
+              return (
+                <View key={eid} style={s.episodeRow}>
+                  {ep.still_path
+                    ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${ep.still_path}`}} style={s.episodeThumb} />
+                    : <View style={[s.episodeThumb,s.posterFallback]} />}
+                  <View style={{flex:1}}>
+                    <Text style={[s.body,{fontWeight:"700"}]}>T{ep.season_number}E{ep.episode_number} · {ep.name}</Text>
+                    <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""}</Text>
+                  </View>
+                  <Pressable style={[s.checkBtn, done && s.checkOn]}
+                    onPress={async()=>{
+                      const next={...myState,[eid]:{watched:!done}};
+                      setMyState(next);
+                      await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                    }}>
+                    <Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text>
+                  </Pressable>
+                </View>);
+            })}
           </> : null}
           {detail.belongs_to_collection ? <>
             <Text style={s.h2}>{detail.belongs_to_collection.name}</Text>
@@ -520,24 +576,40 @@ export default function App() {
               </Pressable>
             </>)}
             {tab === "Prêmios" && (<>
-              <Text style={s.sub}>Próxima edição de cada premiação. Sem indicações novas ainda? Fica a lista do ano anterior até sair a atualização. Marque o que já assistiu.</Text>
+              <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu e faça seu bolão de quem vai ganhar.</Text>
               {AWARDS.map((a) => (
-                <View key={a.name}>
-                  <Text style={s.h2}>{a.name}</Text>
-                  {a.items.map((title) => {
-                    const id = "award-" + a.name + "-" + title;
-                    const done = !!(myState[id] && myState[id].watched);
-                    return (
-                      <Pressable key={id} style={s.bigGhost}
-                        onPress={async () => {
-                          const next = { ...myState, [id]: { watched: !done } };
-                          setMyState(next);
-                          await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
-                        }}>
-                        <Text style={s.bigGhostText}>{title}</Text>
-                        <Text style={s.amber}>{done ? "✓ Assistido" : "Falta assistir"}</Text>
-                      </Pressable>);
-                  })}
+                <View key={a.name} style={s.card}>
+                  <Pressable onPress={()=>setOpenAward(openAward===a.name?null:a.name)}>
+                    <View style={s.sectionHead}>
+                      <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>🏆 {a.name}</Text>
+                      <Text style={s.amber}>{openAward===a.name?"↑":"↓"}</Text>
+                    </View>
+                  </Pressable>
+                  {openAward===a.name && a.categories.map((cat)=>(
+                    <View key={cat.name}>
+                      <Text style={s.h2}>{cat.name}</Text>
+                      {cat.items.map((title)=>{
+                        const id="award-"+a.name+"-"+cat.name+"-"+title;
+                        const done=!!(myState[id]&&myState[id].watched);
+                        const pick=!!(myState[id]&&myState[id].pick);
+                        return (
+                          <View key={id} style={s.libraryRow}>
+                            <Text style={[s.body,{flex:1}]}>{title}</Text>
+                            <Pressable style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
+                              const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
+                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                            }}><Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text></Pressable>
+                            <Pressable style={[s.checkBtn,pick&&s.checkOn]} onPress={async()=>{
+                              const next={...myState};
+                              cat.items.forEach(t=>{const k="award-"+a.name+"-"+cat.name+"-"+t;
+                                next[k]={...(next[k]||{}),pick:false};});
+                              next[id]={...(next[id]||{}),pick:!pick};
+                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                            }}><Text style={{fontSize:16}}>🏆</Text></Pressable>
+                          </View>);
+                      })}
+                      <Text style={s.sub}>✓ = já vi · 🏆 = meu bolão</Text>
+                    </View>))}
                 </View>))}
             </>)}
             {tab === "Social" && (<>
@@ -900,6 +972,11 @@ const s = StyleSheet.create({
   imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   imageCell: { width: "48%" },
   imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: "#2a2118" },
+  episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
+  episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: "#2a2118" },
+  checkBtn: { width: 40, height: 40, borderRadius: 20, borderColor: "#c9974f", borderWidth: 2,
+    alignItems: "center", justifyContent: "center" },
+  checkOn: { backgroundColor: "#c9974f" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
