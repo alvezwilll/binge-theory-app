@@ -1214,6 +1214,8 @@ export default function App() {
   const [revealed, setRevealed] = useState({});
   const [episodeDetail, setEpisodeDetail] = useState(null);
   const [releasedInfo, setReleasedInfo] = useState({});
+  const [shareCard, setShareCard] = useState(null);
+  const [shareFormat, setShareFormat] = useState(0);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -1760,8 +1762,8 @@ onPress={async()=>{
                     }}><Text style={s.actionText}>＋ {l.name}</Text></Pressable>))}
                 </View>
               </> : null}
-              <Pressable style={s.bigGhost} onPress={()=>Share.share({message:`🎬 ${detail.title||detail.name} — no Binge Theory`})}>
-                <Text style={s.bigGhostText}>Compartilhar este título</Text><Text style={s.amber}>↗</Text>
+              <Pressable style={s.bigGhost} onPress={()=>setShareCard(detail)}>
+                <Text style={s.bigGhostText}>↗ Compartilhar este título</Text><Text style={s.amber}>Instagram · X</Text>
               </Pressable>
             </>);
           })()}
@@ -1774,7 +1776,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:38</Text>
+        <Text style={s.brand}>● Binge Theory · v21:44</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2243,6 +2245,49 @@ onPress={async()=>{
             </View>
           </ScrollView>
         </View>)}
+
+      {shareCard && (
+        <View style={s.episodeOverlay}>
+          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
+            <View style={s.sectionHead}>
+              <Text style={s.h1}>Compartilhe este título</Text>
+              <Pressable onPress={()=>setShareCard(null)}><Text style={{color:"#e8e0d0",fontSize:24}}>✕</Text></Pressable>
+            </View>
+            {(()=>{ const formats=[["Story (9:16) · Pôster",9/16],["Story (9:16) · Fundo",9/16],
+              ["Publicação (4:5) · Pôster",4/5],["Publicação (4:5) · Fundo",4/5],
+              ["Quadrado (1:1) · Pôster",1],["Quadrado (1:1) · Fundo",1],
+              ["Horizontal (16:9) · Pôster",16/9],["Horizontal (16:9) · Fundo",16/9]];
+              const [label,ratio]=formats[shareFormat];
+              const fundo=label.includes("Fundo");
+              const img=fundo?(shareCard.backdrop_path||shareCard.poster_path):shareCard.poster_path;
+              return (<>
+                <View style={[s.sharePreview,{aspectRatio:ratio}]}>
+                  {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}} style={s.shareImg} /> : null}
+                  <View style={s.shareShade}>
+                    <Text style={[s.h1,{textAlign:"center"}]}>{shareCard.title||shareCard.name}</Text>
+                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
+                    <View style={s.sectionHead}>
+                      <Text style={s.sub}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
+                      <Text style={s.amber}>● Binge Theory</Text>
+                    </View>
+                  </View>
+                </View>
+                <Text style={[s.body,{textAlign:"center",fontWeight:"800"}]}>{label}</Text>
+                <View style={[s.row,{justifyContent:"center"}]}>
+                  {formats.map((_,i)=>(
+                    <Pressable key={i} onPress={()=>setShareFormat(i)}>
+                      <Text style={{color:i===shareFormat?"#c9974f":"#5a4a33",fontSize:20}}>●</Text>
+                    </Pressable>))}
+                </View>
+                <Pressable style={s.bigPrimary} onPress={()=>Share.share({
+                  message:`🎬 ${shareCard.title||shareCard.name} — assistindo no Binge Theory`,
+                  url: img?`https://image.tmdb.org/t/p/original${img}`:undefined })}>
+                  <Text style={s.bigPrimaryText}>Compartilhar agora</Text></Pressable>
+                <Pressable onPress={()=>Share.share({message:`🎬 ${shareCard.title||shareCard.name} — no Binge Theory`})}>
+                  <Text style={[s.sub,{textAlign:"center"}]}>Compartilhar sem imagem</Text></Pressable>
+              </>); })()}
+          </ScrollView>
+        </View>)}
       <View style={s.tabbar}>
         {TABS.map((t) => (
           <Pressable key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => setTab(t)}>
@@ -2368,6 +2413,10 @@ const s = StyleSheet.create({
   backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
   shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: "#ffffff2b",
     borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center" },
+  sharePreview: { width: "100%", borderRadius: 20, overflow: "hidden", backgroundColor: "#141210" },
+  shareImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  shareShade: { flex: 1, justifyContent: "flex-end", padding: 18, gap: 6,
+    backgroundColor: "rgba(5,5,8,0.45)" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
