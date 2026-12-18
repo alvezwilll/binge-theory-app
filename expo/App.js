@@ -1206,6 +1206,9 @@ export default function App() {
   const [openAward, setOpenAward] = useState(null);
   const [openCat, setOpenCat] = useState(null);
   const [awardMedia, setAwardMedia] = useState({});
+  const [people, setPeople] = useState([]);
+  const [following, setFollowing] = useState([]);
+  const [genreFilter, setGenreFilter] = useState(null);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
@@ -1446,6 +1449,15 @@ export default function App() {
       }
     } catch(e) {}
   }
+  async function loadPeople() {
+    if (!sbKey) return;
+    try {
+      const r = await fetch(`${SB_URL}/rest/v1/profiles?select=id,username,display_name&limit=50`,
+        { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
+      const data = await r.json();
+      if (Array.isArray(data)) setPeople(data);
+    } catch(e) {}
+  }
   async function createList() {
     if (!newList.trim()) return;
     const next = [...lists, { name: newList.trim(), items: [] }];
@@ -1580,6 +1592,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <View style={{flex:1}}>
                     <Text style={[s.body,{fontWeight:"700"}]}>T{ep.season_number}E{ep.episode_number} · {ep.name}</Text>
                     <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""}</Text>
+                  </View>
+<View style={s.row}>
+                    {["😍","😢","😱","🤯"].map(f=>(
+                      <Pressable key={f} onPress={async()=>{
+                        const next={...myState,[eid]:{...(myState[eid]||{}),feeling:f}};
+                        setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                      }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Pressable>))}
                   </View>
                   <Pressable style={[s.checkBtn, done && s.checkOn]}
 onPress={async()=>{
@@ -1861,6 +1880,21 @@ onPress={async()=>{
                     <Text style={s.body}><Text style={s.amber}>Você</Text> quer ver <Text style={{fontWeight:"800"}}>{x.title}</Text></Text>
                     <Text style={s.sub}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
                   </View>))}
+              <Text style={s.h2}>Pessoas no Binge Theory</Text>
+              <Pressable style={s.bigGhost} onPress={loadPeople}>
+                <Text style={s.bigGhostText}>Buscar pessoas</Text><Text style={s.amber}>↻</Text>
+              </Pressable>
+              {people.length===0
+                ? <Text style={s.body}>Toque em Buscar pessoas. Quem já criou conta aparece aqui para você seguir.</Text>
+                : people.map(u=>(
+                  <View key={u.id} style={s.libraryRow}>
+                    <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>
+                    <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{u.display_name||u.username} <Text style={s.sub}>@{u.username}</Text></Text>
+                    <Pressable style={s.actionPill} onPress={async()=>{
+                      const next=following.includes(u.id)?following.filter(x=>x!==u.id):[...following,u.id];
+                      setFollowing(next); await AsyncStorage.setItem("binge_following",JSON.stringify(next));
+                    }}><Text style={s.actionText}>{following.includes(u.id)?"Seguindo":"Seguir"}</Text></Pressable>
+                  </View>))}
               <Text style={s.h2}>Amigos</Text>
               <Text style={s.body}>Seguir amigos e comentar chega com o login ligado — é o próximo passo depois desta tela.</Text>
             </>)}
@@ -2073,7 +2107,18 @@ onPress={async()=>{
           </ScrollView>
         )}
       </View>
-      {tab === "Buscar" && !query && (
+      {tab === "Buscar" && !query && (<>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{paddingHorizontal:16}}>
+        {[["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]].map(([label,id])=>(
+          <Pressable key={label} style={[s.actionPill,genreFilter===id&&s.pillOn]}
+            onPress={async()=>{ setGenreFilter(id);
+              if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
+                setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
+              else if(key) loadTrending();
+            }}><Text style={s.actionText}>{label}</Text></Pressable>))}
+      </ScrollView>
+      </>)}
+      {tab === "Buscar" && !query && !genreFilter && (
         <ScrollView contentContainerStyle={s.pad}>
           {sections.map((sec) => (
             <View key={sec.title}>
@@ -2227,6 +2272,7 @@ const s = StyleSheet.create({
   catBox: { backgroundColor: "#0d0b09", borderColor: "#ffffff14", borderWidth: 1,
     borderRadius: 16, padding: 12, marginVertical: 5 },
   awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
+  pillOn: { backgroundColor: "#c9974f" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
