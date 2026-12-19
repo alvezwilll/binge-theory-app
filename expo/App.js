@@ -1220,6 +1220,7 @@ export default function App() {
   const [openCat, setOpenCat] = useState(null);
   const [awardMedia, setAwardMedia] = useState({});
   const [people, setPeople] = useState([]);
+  const [visitProfile, setVisitProfile] = useState(null);
   const [following, setFollowing] = useState([]);
   const [followCounts, setFollowCounts] = useState({ seguindo: 0, seguidores: 0 });
   const [genreFilter, setGenreFilter] = useState(null);
@@ -1680,11 +1681,50 @@ try { const d = await tmdb(`/tv/${x.id}`);
   async function loadPeople() {
     if (!sbKey) return;
     try {
-      const r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name&limit=50`,
+      const r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
       const data = await r.json();
       if (Array.isArray(data)) setPeople(data);
     } catch(e) {}
+  }
+  async function openUserProfile(u) {
+    setVisitProfile({ ...u, loading: true, titles: [], seguindo: 0, seguidores: 0 });
+    if (!sbKey) return;
+    try {
+      const h = { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` };
+      const [rT, r1, r2] = await Promise.all([
+        fetch(`${sbUrl}/rest/v1/activity?select=*&user_id=eq.${u.id}&order=created_at.desc&limit=30`, { headers: h }),
+        fetch(`${sbUrl}/rest/v1/follows?select=following_id&follower_id=eq.${u.id}`,
+          { headers: { ...h, Prefer: "count=exact", Range: "0-0" } }),
+        fetch(`${sbUrl}/rest/v1/follows?select=follower_id&following_id=eq.${u.id}`,
+          { headers: { ...h, Prefer: "count=exact", Range: "0-0" } }),
+      ]);
+      const acts = await rT.json();
+      const total = (r) => {
+        const n = parseInt((r.headers.get("content-range") || "").split("/")[1], 10);
+        return Number.isFinite(n) ? n : 0;
+      };
+      setVisitProfile({ ...u, loading: false,
+        titles: Array.isArray(acts) ? acts : [],
+        seguindo: total(r1), seguidores: total(r2) });
+    } catch (err) { setVisitProfile({ ...u, loading: false, titles: [] }); }
+  }
+  async function toggleFollow(u) {
+    const next = following.includes(u.id)
+      ? following.filter((x) => x !== u.id) : [...following, u.id];
+    setFollowing(next);
+    await AsyncStorage.setItem("binge_following", JSON.stringify(next));
+    if (session?.access_token && sbKey) {
+      try {
+        if (next.includes(u.id)) await fetch(`${sbUrl}/rest/v1/follows`, { method: "POST",
+          headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify({ follower_id: session.user.id, following_id: u.id }) });
+        else await fetch(`${sbUrl}/rest/v1/follows?follower_id=eq.${session.user.id}&following_id=eq.${u.id}`,
+          { method: "DELETE",
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` } });
+      } catch (err) {}
+    }
   }
   async function postActivity(kind, item, extra={}) {
     if (!session?.access_token || !sbKey) return;
@@ -2027,7 +2067,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:32</Text>
+        <Text style={s.brand}>● Binge Theory · v06:41</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2200,19 +2240,14 @@ onPress={async()=>{
                 ? <Text style={s.body}>Toque em Buscar pessoas. Quem já criou conta aparece aqui para você seguir.</Text>
                 : people.map(u=>(
                   <View key={u.id} style={s.libraryRow}>
-                    <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>
-                    <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{u.display_name||u.username} <Text style={s.sub}>@{u.username}</Text></Text>
-                    <Pressable style={s.actionPill} onPress={async()=>{
-                      const next=following.includes(u.id)?following.filter(x=>x!==u.id):[...following,u.id];
-                      setFollowing(next); await AsyncStorage.setItem("binge_following",JSON.stringify(next));
-                      if(session?.access_token&&sbKey){ try{
-                        if(next.includes(person.id)) await fetch(`${sbUrl}/rest/v1/follows`,{method:"POST",
-                          headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates"},
-                          body:JSON.stringify({follower_id:session.user.id,following_id:person.id})});
-                        else await fetch(`${sbUrl}/rest/v1/follows?follower_id=eq.${session.user.id}&following_id=eq.${person.id}`,{method:"DELETE",
-                          headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`}});
-                      }catch(e){} }
-                    }}><Text style={s.actionText}>{following.includes(u.id)?"Seguindo":"Seguir"}</Text></Pressable>
+                    <Pressable style={{flex:1,flexDirection:"row",alignItems:"center",gap:10}}
+                      onPress={()=>openUserProfile(u)}>
+                      <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{u.avatar_emoji||"🎬"}</Text></View>
+                      <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{u.display_name||u.username} <Text style={s.sub}>@{u.username}</Text></Text>
+                    </Pressable>
+                    <Pressable style={s.actionPill} onPress={()=>toggleFollow(u)}>
+                      <Text style={s.actionText}>{following.includes(u.id)?"Seguindo":"Seguir"}</Text>
+                    </Pressable>
                   </View>))}
               <Text style={s.h2}>Amigos</Text>
               <Text style={s.body}>Seguir amigos e comentar chega com o login ligado — é o próximo passo depois desta tela.</Text>
@@ -2511,6 +2546,57 @@ onPress={async()=>{
           </ScrollView>
         </View>)}
 
+      {visitProfile && (
+        <View style={s.episodeOverlay}>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={{padding:20,paddingTop:64,gap:10}}>
+              <Pressable style={s.genreChip} onPress={()=>setVisitProfile(null)}>
+                <Text style={s.actionText}>✕ Fechar</Text></Pressable>
+              {visitProfile.bg_url
+                ? <Image source={{uri:visitProfile.bg_url}} style={{width:"100%",height:150,borderRadius:18}} />
+                : null}
+              <Text style={{fontSize:44,textAlign:"center"}}>{visitProfile.avatar_emoji||"🎬"}</Text>
+              <Text style={[s.h1,{textAlign:"center"}]}>{visitProfile.display_name||visitProfile.username}</Text>
+              <Text style={[s.sub,{textAlign:"center"}]}>@{visitProfile.username}</Text>
+              {visitProfile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{visitProfile.bio}</Text> : null}
+              <View style={s.row}>
+                <Text style={s.pill}>{visitProfile.seguindo||0} Seguindo</Text>
+                <Text style={s.pill}>{visitProfile.seguidores||0} Seguidores</Text>
+                {visitProfile.instagram_handle
+                  ? <Pressable onPress={()=>Linking.openURL("https://instagram.com/"+visitProfile.instagram_handle.replace("@",""))}>
+                      <Text style={s.pill}>Instagram ↗</Text></Pressable> : null}
+                {visitProfile.x_handle
+                  ? <Pressable onPress={()=>Linking.openURL("https://x.com/"+visitProfile.x_handle.replace("@",""))}>
+                      <Text style={s.pill}>X ↗</Text></Pressable> : null}
+              </View>
+              {session?.user?.id !== visitProfile.id ? (
+                <Pressable style={s.bigPrimary} onPress={()=>toggleFollow(visitProfile)}>
+                  <Text style={s.bigPrimaryText}>{following.includes(visitProfile.id)?"Seguindo ✓":"Seguir"}</Text>
+                </Pressable>) : null}
+              <Text style={s.h2}>Atividade recente</Text>
+              {visitProfile.loading
+                ? <Text style={s.body}>Carregando…</Text>
+                : (visitProfile.titles||[]).length===0
+                  ? <Text style={s.body}>Nenhuma atividade ainda. Quando assistir ou avaliar, aparece aqui.</Text>
+                  : visitProfile.titles.map((a,i)=>(
+                    <Pressable key={i} style={s.libraryRow}
+                      onPress={()=>{ setVisitProfile(null);
+                        openDetail({id:a.tmdb_id,media_type:a.media_type,
+                          title:a.payload?.title,poster_path:a.payload?.poster_path}); }}>
+                      {a.payload?.poster_path
+                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${a.payload.poster_path}`}}
+                            style={{width:44,height:66,borderRadius:10}} />
+                        : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>}
+                      <Text style={[s.body,{flex:1}]}>
+                        {a.kind==="rated"?"Avaliou":a.kind==="liked"?"Curtiu":"Assistiu"}{" "}
+                        <Text style={{fontWeight:"800"}}>{a.payload?.title||"um título"}</Text>
+                        {a.payload?.rating ? ` · ${"★".repeat(a.payload.rating)}` : ""}
+                      </Text>
+                    </Pressable>))}
+            </View>
+          </ScrollView>
+        </View>
+      )}
       {shareCard && (
         <View style={s.episodeOverlay}>
           <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
