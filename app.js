@@ -270,7 +270,7 @@ document.addEventListener("click", async e=>{
 if(tmdbKey()) loadTrending();
 
 // Supabase: URL + chave pública ficam só no aparelho. Login email via Auth REST.
-function supa(){ return {url:localStorage.getItem("binge_supa_url")||"", key:localStorage.getItem("binge_supa_key")||""}; }
+function supa(){ return {url:"https://dogowonjwimyvlhriqts.supabase.co", key:"sb_publishable_DXsnLdSp3AmyLLsaaFfLMg_-lugTYsQ"}; }
 async function supaAuth(path, body){
   const {url,key}=supa();
   if(!url||!key) throw new Error("sem-config");

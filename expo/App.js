@@ -1201,7 +1201,7 @@ export default function App() {
   const [detail, setDetail] = useState(null);
   const [saved, setSaved] = useState([]);
   const [sbUrl, setSbUrl] = useState("https://dogowonjwimyvlhriqts.supabase.co");
-  const [sbKey, setSbKey] = useState("");
+  const [sbKey, setSbKey] = useState("sb_publishable_DXsnLdSp3AmyLLsaaFfLMg_-lugTYsQ"); // chave pública, pode ir no app
   const [sbKeyInput, setSbKeyInput] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -2067,7 +2067,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:41</Text>
+        <Text style={s.brand}>● Binge Theory · v06:53</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
