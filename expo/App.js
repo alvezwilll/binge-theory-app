@@ -1811,7 +1811,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v05:58</Text>
+        <Text style={s.brand}>● Binge Theory · v06:06</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2194,22 +2194,6 @@ onPress={async()=>{
                 </Pressable>
               </>)}
               {authMsg ? <Text style={s.sub}>{authMsg}</Text> : null}
-              <Text style={s.h2}>Chave pública do Supabase</Text>
-              <Text style={s.body}>A publishable key do seu projeto. Fica só neste aparelho.</Text>
-              <TextInput style={s.search} placeholder="sb_publishable_…" placeholderTextColor={C.muted}
-                value={sbKeyInput} onChangeText={setSbKeyInput} autoCapitalize="none" secureTextEntry />
-              <Pressable style={s.bigGhost} onPress={async () => {
-                await AsyncStorage.setItem("binge_sb_key", sbKeyInput.trim());
-                setSbKey(sbKeyInput.trim()); setAuthMsg("Chave do Supabase guardada neste aparelho.");
-              }}><Text style={s.bigGhostText}>Guardar chave do Supabase</Text><Text style={s.amber}>✓</Text></Pressable>
-              <Text style={s.h2}>Chave TMDB</Text>
-              <Text style={s.body}>Cole a sua chave gratuita da API do TMDB. Fica só neste aparelho.</Text>
-              <TextInput style={s.search} placeholder="A sua chave de API" placeholderTextColor={C.muted}
-                value={keyInput} onChangeText={setKeyInput} autoCapitalize="none" secureTextEntry />
-              <Pressable style={s.bigPrimary} onPress={async () => {
-                await AsyncStorage.setItem("binge_tmdb_key", keyInput.trim());
-                setKey(keyInput.trim()); setTab("Buscar");
-              }}><Text style={s.bigPrimaryText}>Guardar chave e carregar tendências</Text></Pressable>
             </>)}
           </ScrollView>
         )}
