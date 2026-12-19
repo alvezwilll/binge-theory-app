@@ -12,7 +12,7 @@ const C = {
   coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
-const TMDB = "https://api.themoviedb.org/3";
+const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
 const TABS = ["Hoje", "Buscar", "Prêmios", "Social", "Perfil"];
 const PROVIDERS = [
   { name: "Netflix", id: 8, url: "https://www.netflix.com/search?q=" },
@@ -1240,8 +1240,8 @@ export default function App() {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
     });
   }, []);
-  useEffect(() => { if (key) { loadTrending(); loadSections(discoverType); loadCalendar(); } }, [key, saved.length]);
-  useEffect(() => { if (key) loadSections(discoverType); }, [discoverType]);
+  useEffect(() => { loadTrending(); loadSections(discoverType); loadCalendar(); }, [saved.length]);
+  useEffect(() => { loadSections(discoverType); }, [discoverType]);
 
   async function tmdb(path, lang) {
     const sep = path.includes("?") ? "&" : "?";
@@ -1509,9 +1509,11 @@ try { const d = await tmdb(`/tv/${x.id}`);
   }
   async function openDetail(item) {
     if (item.media_type === "person") {
-      const d = await tmdb(`/person/${item.id}?append_to_response=combined_credits`);
-      const credits = [...(d.combined_credits?.cast || []),
-        ...(d.combined_credits?.crew || []).filter((c) => ["Director", "Writer", "Creator"].includes(c.job))];
+      const [d, cc] = await Promise.all([
+        tmdb(`/person/${item.id}`),
+        tmdb(`/person/${item.id}/combined_credits`)]);
+      const credits = [...(cc.cast || []),
+        ...(cc.crew || []).filter((c) => ["Director", "Writer", "Creator"].includes(c.job))];
       const seen = new Map();
       credits.forEach((c) => { const k = c.media_type + "-" + c.id; if (!seen.has(k)) seen.set(k, c); });
       const sorted = [...seen.values()].sort((a, b) =>
@@ -1809,14 +1811,13 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v23:14</Text>
+        <Text style={s.brand}>● Binge Theory · v05:58</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
             <TextInput style={s.search} placeholder="Pesquisar filmes, séries, pessoas…"
               placeholderTextColor={C.muted} value={query} onChangeText={search} />
-            <Text style={s.sub}>{key ? "TMDB ligado · filmes, séries e pessoas"
-              : "Sem chave TMDB neste aparelho · cole em Perfil"}</Text>
+            <Text style={s.sub}>{"Filmes, séries e pessoas reais · sem colar chave"}</Text>
             <View style={s.row}>
               {[["movie","Filmes"],["tv","Séries"]].map(([v,label]) => (
                 <Pressable key={v} style={[s.genreChip, discoverType===v && s.pillOn]}
@@ -1883,7 +1884,7 @@ onPress={async()=>{
               {saved.length === 0
                 ? <Text style={s.body}>Sua lista está vazia. Vá em Buscar, abra um título e toque em "Quero ver".</Text>
                 : saved.map((x) => (
-                  <Pressable key={x.media_type + x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
+                  <Pressable key={x.media_type + x.id} style={s.bigGhost} onPress={() => openDetail(x)}>
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
@@ -2003,7 +2004,7 @@ onPress={async()=>{
             {tab === "Perfil" && (<>
               <View style={s.row}>
                 <Text style={s.pill}>{saved.length} títulos salvos</Text>
-                <Text style={s.pill}>{key ? "TMDB ligado" : "Sem chave TMDB"}</Text>
+                <Text style={s.pill}>Catálogo ligado</Text>
               </View>
               {(() => {
                 const watched = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
@@ -2142,7 +2143,7 @@ onPress={async()=>{
               {saved.length === 0
                 ? <Text style={s.body}>Nada salvo ainda.</Text>
                 : saved.map((x) => (
-                  <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => key && openDetail(x)}>
+                  <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => openDetail(x)}>
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}

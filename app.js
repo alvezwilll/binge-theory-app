@@ -199,7 +199,6 @@ $("#shareProfile").addEventListener("click",()=>toast("Link do perfil pronto a p
 renderContinue();renderGenres();renderDiscover();renderFeed();{const el=document.querySelector("#countWant");if(el)el.textContent=state.want.size;}
 
 // TMDB real: a chave fica só no aparelho (localStorage), nunca no repositório.
-const TMDB = "https://api.themoviedb.org/3";
 function tmdbKey(){ return localStorage.getItem("binge_tmdb_key") || ""; }
 async function tmdb(path){
   const sep = path.includes("?") ? "&" : "?";
@@ -445,9 +444,11 @@ document.addEventListener("click",async e=>{
   const person=e.target.closest("[data-person]");
   if(person&&tmdbKey()){
     try{
-      const d=await tmdb(`/person/${person.dataset.person}?append_to_response=combined_credits`);
-      const allCredits=[...(d.combined_credits?.cast||[]),
-        ...(d.combined_credits?.crew||[]).filter(c=>["Director","Writer","Creator","Executive Producer"].includes(c.job))];
+      const [d,cc]=await Promise.all([
+        tmdb(`/person/${person.dataset.person}`),
+        tmdb(`/person/${person.dataset.person}/combined_credits`)]);
+      const allCredits=[...(cc.cast||[]),
+        ...(cc.crew||[]).filter(c=>["Director","Writer","Creator","Executive Producer"].includes(c.job))];
       const seenC=new Map(); allCredits.forEach(c=>{const k=c.media_type+"-"+c.id; if(!seenC.has(k)) seenC.set(k,c);});
       const credits=[...seenC.values()].sort((a,b)=>String(b.release_date||b.first_air_date||"").localeCompare(String(a.release_date||a.first_air_date||""))).slice(0,30);
       $("#detailBody").innerHTML=`
@@ -468,6 +469,6 @@ document.addEventListener("click",async e=>{
 (function(){
   const el=document.querySelector("#discoverStatus");
   if(el) el.textContent = tmdbKey()
-    ? "TMDB ligado · pesquisa filmes, séries e pessoas"
+    ? "Filmes, séries e pessoas reais · sem colar chave"
     : "Sem chave TMDB neste aparelho · a mostrar demonstração. Cola a chave em Perfil.";
 })();
