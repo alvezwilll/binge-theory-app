@@ -1225,6 +1225,10 @@ export default function App() {
   const [followCounts, setFollowCounts] = useState({ seguindo: 0, seguidores: 0 });
   const [genreFilter, setGenreFilter] = useState(null);
   const [community, setCommunity] = useState([]);
+  const [epComments, setEpComments] = useState([]);
+  const [epComment, setEpComment] = useState("");
+  const [epSpoilerOn, setEpSpoilerOn] = useState(false);
+  const [revealedEp, setRevealedEp] = useState({});
   const [spoilerOn, setSpoilerOn] = useState(false);
   const [revealed, setRevealed] = useState({});
   const [episodeDetail, setEpisodeDetail] = useState(null);
@@ -1643,6 +1647,14 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch (err) {}
   }
   useEffect(() => { loadFollowCounts(); }, [session?.user?.id, following.length]);
+  useEffect(() => {
+    setEpComments([]); setRevealedEp({});
+    if (!episodeDetail || !sbKey) return;
+    const { series, ep } = episodeDetail;
+    fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${series.id}&media_type=eq.tv&season=eq.${ep.season_number}&episode=eq.${ep.episode_number}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
+      { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
+      .then((r) => r.json()).then((d) => { if (Array.isArray(d)) setEpComments(d); }).catch(() => {});
+  }, [episodeDetail]);
   useEffect(() => {
     if (!ScreenCapture) return;
     const sub = ScreenCapture.addScreenshotListener(() => {
@@ -2066,7 +2078,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:08</Text>
+        <Text style={s.brand}>● Binge Theory · v10:11</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2537,9 +2549,37 @@ onPress={async()=>{
                       <Pressable key={label} style={[s.genreChip,st.feeling===f&&s.pillOn]} onPress={()=>save({feeling:f})}>
                         <Text style={s.actionText}>{f} {label}</Text></Pressable>))}
                   </View>
-                  <Pressable style={s.bigGhost} onPress={()=>{ setEpisodeDetail(null); openDetail(episodeDetail.series); }}>
-                    <Text style={s.bigGhostText}>Comentários do episódio</Text><Text style={s.amber}>›</Text>
-                  </Pressable>
+                  <Text style={s.h2}>Comentários do episódio ({epComments.length})</Text>
+                  {epComments.length===0
+                    ? <Text style={s.body}>Ninguém comentou este episódio ainda. Seja o primeiro — sem spoiler, ou marque o aviso.</Text>
+                    : epComments.map((c,i)=>(
+                      <View key={i} style={s.libraryRow}>
+                        <Text style={[s.body,{flex:1}]}>
+                          {c.spoiler && !revealedEp[i]
+                            ? <Text onPress={()=>setRevealedEp({...revealedEp,[i]:true})}>⚠️ Spoiler — toque para revelar</Text>
+                            : c.body}
+                        </Text>
+                      </View>))}
+                  <TextInput style={s.input} placeholder="Comentar este episódio… (cole link de imagem/GIF para postar)"
+                    placeholderTextColor="#8a7a5c" value={epComment} onChangeText={setEpComment} />
+                  <View style={s.row}>
+                    <Pressable style={[s.genreChip,!epSpoilerOn&&s.pillOn]} onPress={()=>setEpSpoilerOn(false)}>
+                      <Text style={s.actionText}>Sem spoiler</Text></Pressable>
+                    <Pressable style={[s.genreChip,epSpoilerOn&&s.pillOn]} onPress={()=>setEpSpoilerOn(true)}>
+                      <Text style={s.actionText}>⚠️ Com spoiler</Text></Pressable>
+                    <Pressable style={s.bigPrimary} onPress={async()=>{
+                      const body=epComment.trim(); if(!body) return;
+                      setEpComment("");
+                      setEpComments([{body,spoiler:epSpoilerOn},...epComments]);
+                      if(session?.access_token&&sbKey){ try{
+                        await fetch(`${sbUrl}/rest/v1/comments`,{method:"POST",
+                          headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json"},
+                          body:JSON.stringify({user_id:session.user.id,tmdb_id:episodeDetail.series.id,media_type:"tv",
+                            season:episodeDetail.ep.season_number,episode:episodeDetail.ep.episode_number,
+                            body,spoiler:epSpoilerOn})});
+                      }catch(err){} }
+                    }}><Text style={s.bigPrimaryText}>Publicar</Text></Pressable>
+                  </View>
                 </>); })()}
             </View>
           </ScrollView>
