@@ -1247,7 +1247,7 @@ export default function App() {
   useEffect(() => {
     AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
-      if (k) setSbKey(k);
+      // chave pública embutida: ignora chave antiga salva no aparelho
       if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
       const ms = pairs[2] && pairs[2][1];
       if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
@@ -2137,7 +2137,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:20</Text>
+        <Text style={s.brand}>● Binge Theory · v10:24</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
