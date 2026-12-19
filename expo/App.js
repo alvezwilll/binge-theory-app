@@ -1208,6 +1208,7 @@ export default function App() {
   const [awardMedia, setAwardMedia] = useState({});
   const [people, setPeople] = useState([]);
   const [following, setFollowing] = useState([]);
+  const [followCounts, setFollowCounts] = useState({ seguindo: 0, seguidores: 0 });
   const [genreFilter, setGenreFilter] = useState(null);
   const [community, setCommunity] = useState([]);
   const [spoilerOn, setSpoilerOn] = useState(false);
@@ -1235,6 +1236,9 @@ export default function App() {
       if (ls) { try { setLists(JSON.parse(ls)); } catch (e) {} }
       const pf = pairs[4] && pairs[4][1];
       if (pf) { try { setProfile(JSON.parse(pf)); } catch (e) {} }
+    });
+    AsyncStorage.getItem("binge_following").then((v) => {
+      if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
     });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
@@ -1463,6 +1467,27 @@ try { const d = await tmdb(`/tv/${x.id}`);
       }
     } catch(e) {}
   }
+  async function loadFollowCounts() {
+    if (!sbKey || !session?.user?.id) {
+      setFollowCounts({ seguindo: following.length, seguidores: 0 });
+      return;
+    }
+    try {
+      const h = { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+        Prefer: "count=exact", Range: "0-0" };
+      const [r1, r2] = await Promise.all([
+        fetch(`${sbUrl}/rest/v1/follows?select=following_id&follower_id=eq.${session.user.id}`, { headers: h }),
+        fetch(`${sbUrl}/rest/v1/follows?select=follower_id&following_id=eq.${session.user.id}`, { headers: h }),
+      ]);
+      const total = (r) => {
+        const cr = r.headers.get("content-range") || "";
+        const n = parseInt(cr.split("/")[1], 10);
+        return Number.isFinite(n) ? n : 0;
+      };
+      setFollowCounts({ seguindo: total(r1), seguidores: total(r2) });
+    } catch (err) {}
+  }
+  useEffect(() => { loadFollowCounts(); }, [session?.user?.id, following.length]);
   async function loadPeople() {
     if (!sbKey) return;
     try {
@@ -1811,7 +1836,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:06</Text>
+        <Text style={s.brand}>● Binge Theory · v06:08</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2043,7 +2068,7 @@ onPress={async()=>{
                   </View>
                   <View style={s.statsGrid}>
                     {[[watched.length,"Assistidos"],[films.length,"Filmes"],[hours+"h","Tempo total"],
-                      [0,"Seguindo"],[0,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
+                      [followCounts.seguindo,"Seguindo"],[followCounts.seguidores,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
                       <View key={label} style={s.statBox}>
                         <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
                       </View>))}
