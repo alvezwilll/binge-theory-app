@@ -1195,6 +1195,7 @@ const AWARDS = [
 
 export default function App() {
   const [tab, setTab] = useState("Buscar");
+  const [onboardStep, setOnboardStep] = useState(null);
   const [key, setKey] = useState("proxy");
   const [keyInput, setKeyInput] = useState("");
   const [query, setQuery] = useState("");
@@ -1258,6 +1259,7 @@ export default function App() {
       const pf = pairs[4] && pairs[4][1];
       if (pf) { try { setProfile(JSON.parse(pf)); } catch (e) {} }
     });
+    AsyncStorage.getItem("binge_onboarded").then((v) => { if (!v) setOnboardStep(0); });
     AsyncStorage.getItem("binge_following").then((v) => {
       if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
     });
@@ -2180,7 +2182,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v17:20</Text>
+        <Text style={s.brand}>● Binge Theory · v17:26</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2703,6 +2705,47 @@ onPress={async()=>{
           </ScrollView>
         </View>)}
 
+      {onboardStep !== null && (() => {
+        const slides = [
+          { icon: "🎬", title: "Bem-vindo ao Binge Theory",
+            body: "Sua maratona, suas regras. Acompanhe filmes e séries, episódio por episódio, sem perder onde parou." },
+          { icon: "🔍", title: "Descubra o que assistir",
+            body: "Em Buscar: em alta, estreias, top de cada streaming e prêmios com bolão. Toque num título para ver trailer, elenco e onde assistir." },
+          { icon: "🍿", title: "Marque, avalie, comente",
+            body: "Quero ver, assistido, curtir e sua nota. Comentários com proteção de spoiler — ninguém estraga sua série." },
+          { icon: "👥", title: "Cinema é social",
+            body: "Siga amigos, veja a atividade deles no feed e explore listas da comunidade. Crie sua conta no Perfil para sincronizar tudo." },
+        ];
+        const slide = slides[onboardStep];
+        const last = onboardStep === slides.length - 1;
+        const finish = async () => {
+          setOnboardStep(null);
+          await AsyncStorage.setItem("binge_onboarded", "1");
+        };
+        return (
+          <View style={s.episodeOverlay}>
+            <View style={{flex:1,justifyContent:"center",padding:28,gap:16}}>
+              <Text style={{fontSize:72,textAlign:"center"}}>{slide.icon}</Text>
+              <Text style={[s.h1,{textAlign:"center"}]}>{slide.title}</Text>
+              <Text style={[s.body,{textAlign:"center",fontSize:16,lineHeight:24}]}>{slide.body}</Text>
+              <View style={{flexDirection:"row",justifyContent:"center",gap:8,marginVertical:8}}>
+                {slides.map((_,i)=>(
+                  <View key={i} style={{width:i===onboardStep?22:8,height:8,borderRadius:4,
+                    backgroundColor:i===onboardStep?"#c9974f":"#3a2f22"}} />
+                ))}
+              </View>
+              <Pressable style={s.bigPrimary}
+                onPress={()=> last ? finish() : setOnboardStep(onboardStep+1)}>
+                <Text style={s.bigPrimaryText}>{last ? "Começar 🍿" : "Continuar"}</Text>
+              </Pressable>
+              {!last && (
+                <Pressable onPress={finish}>
+                  <Text style={[s.sub,{textAlign:"center"}]}>Pular</Text>
+                </Pressable>)}
+            </View>
+          </View>
+        );
+      })()}
       {openList && (
         <View style={s.episodeOverlay}>
           <ScrollView showsVerticalScrollIndicator={false}>
