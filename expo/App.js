@@ -1180,7 +1180,7 @@ const AWARDS = [
 
 export default function App() {
   const [tab, setTab] = useState("Buscar");
-  const [key, setKey] = useState("");
+  const [key, setKey] = useState("proxy");
   const [keyInput, setKeyInput] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState([]);
@@ -1980,7 +1980,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:17</Text>
+        <Text style={s.brand}>● Binge Theory · v06:23</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
