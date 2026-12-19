@@ -1342,8 +1342,8 @@ export default function App() {
       const sess = { access_token: d.access_token, user: d.user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
-      setAuthMsg("Login feito. Sincronizando sua lista…");
-      await syncSaved(sess);
+      setAuthMsg("Login feito. Sincronizando tudo…");
+      await syncAll(sess);
     } catch (e) { setAuthMsg(e.message); }
   }
   async function signOut() {
@@ -1390,11 +1390,153 @@ export default function App() {
       } else setAuthMsg("Login feito. Sua lista na nuvem está vazia por enquanto.");
     } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
+
+  // Sincronização total: estado pessoal, listas e perfil na conta.
+  function sbHeaders(sess) {
+    return { apikey: sbKey, Authorization: `Bearer ${(sess || session).access_token}`,
+      "Content-Type": "application/json" };
+  }
+  async function pushState(state) {
+    if (!session || !sbKey) return;
+    try {
+      await fetch(`${sbUrl}/rest/v1/user_state`, { method: "POST",
+        headers: { ...sbHeaders(), Prefer: "resolution=merge-duplicates" },
+        body: JSON.stringify({ user_id: session.user.id, state,
+          updated_at: new Date().toISOString() }) });
+    } catch (err) {}
+  }
+  async function pullState(sess) {
+    try {
+      const r = await fetch(`${sbUrl}/rest/v1/user_state?select=state`,
+        { headers: sbHeaders(sess) });
+      const rows = await r.json();
+      const cloud = Array.isArray(rows) && rows[0] ? rows[0].state : null;
+      if (cloud && Object.keys(cloud).length) {
+        const merged = { ...cloud, ...myState };
+        for (const k of Object.keys(cloud)) {
+          merged[k] = { ...(cloud[k] || {}), ...(myState[k] || {}) };
+        }
+        setMyState(merged);
+        await AsyncStorage.setItem("binge_my_state", JSON.stringify(merged));
+        return merged;
+      }
+      if (Object.keys(myState).length) {
+        await fetch(`${sbUrl}/rest/v1/user_state`, { method: "POST",
+          headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify({ user_id: sess.user.id, state: myState,
+            updated_at: new Date().toISOString() }) });
+      }
+    } catch (err) {}
+    return null;
+  }
+  async function pushLists(next) {
+    if (!session || !sbKey) return;
+    try {
+      const r = await fetch(`${sbUrl}/rest/v1/lists?select=id,name`,
+        { headers: sbHeaders() });
+      const cloud = await r.json();
+      const byName = {};
+      if (Array.isArray(cloud)) cloud.forEach((l) => { byName[l.name] = l.id; });
+      for (const l of next) {
+        let listId = byName[l.name];
+        if (!listId) {
+          const cr = await fetch(`${sbUrl}/rest/v1/lists`, { method: "POST",
+            headers: { ...sbHeaders(), Prefer: "return=representation" },
+            body: JSON.stringify({ user_id: session.user.id, name: l.name }) });
+          const created = await cr.json();
+          listId = Array.isArray(created) && created[0] ? created[0].id : null;
+        }
+        if (!listId) continue;
+        for (const it of (l.items || [])) {
+          await fetch(`${sbUrl}/rest/v1/list_items`, { method: "POST",
+            headers: { ...sbHeaders(), Prefer: "resolution=ignore-duplicates" },
+            body: JSON.stringify({ list_id: listId, tmdb_id: it.id,
+              media_type: it.media_type }) });
+        }
+      }
+    } catch (err) {}
+  }
+  async function pullLists(sess) {
+    try {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/lists?select=id,name,list_items(tmdb_id,media_type)`,
+        { headers: sbHeaders(sess) });
+      const rows = await r.json();
+      if (!Array.isArray(rows) || !rows.length) {
+        if (lists.length) pushLists(lists);
+        return;
+      }
+      const cloud = [];
+      for (const l of rows) {
+        const items = [];
+        for (const it of (l.list_items || [])) {
+          let title = "Título " + it.tmdb_id, poster = null;
+          try {
+            const d = await tmdb(`/${it.media_type}/${it.tmdb_id}`);
+            title = d.title || d.name || title; poster = d.poster_path;
+          } catch (err) {}
+          items.push({ id: it.tmdb_id, media_type: it.media_type, title,
+            poster_path: poster });
+        }
+        cloud.push({ name: l.name, items });
+      }
+      const names = new Set(cloud.map((l) => l.name));
+      const merged = [...cloud, ...lists.filter((l) => !names.has(l.name))];
+      setLists(merged);
+      await AsyncStorage.setItem("binge_lists", JSON.stringify(merged));
+    } catch (err) {}
+  }
+  async function pushProfile(p) {
+    if (!session || !sbKey) return;
+    try {
+      await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${session.user.id}`,
+        { method: "PATCH", headers: sbHeaders(),
+          body: JSON.stringify({ display_name: p.name || null,
+            bio: p.bio || null, instagram_handle: p.instagram || null,
+            x_handle: p.x || null, bg_url: p.bg || null,
+            avatar_emoji: p.avatar || null }) });
+    } catch (err) {}
+  }
+  async function pullProfile(sess) {
+    try {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/profiles?select=display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji&id=eq.${sess.user.id}`,
+        { headers: sbHeaders(sess) });
+      const rows = await r.json();
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (row && (row.display_name || row.bio || row.bg_url)) {
+        const next = { ...profile,
+          name: row.display_name || profile.name,
+          bio: row.bio || profile.bio || "",
+          instagram: row.instagram_handle || profile.instagram || "",
+          x: row.x_handle || profile.x || "",
+          bg: row.bg_url || profile.bg || null,
+          avatar: row.avatar_emoji || profile.avatar };
+        setProfile(next);
+        await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
+      } else {
+        await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${sess.user.id}`,
+          { method: "PATCH", headers: sbHeaders(sess),
+            body: JSON.stringify({ display_name: profile.name || null,
+              bio: profile.bio || null,
+              instagram_handle: profile.instagram || null,
+              x_handle: profile.x || null, bg_url: profile.bg || null,
+              avatar_emoji: profile.avatar || null }) });
+      }
+    } catch (err) {}
+  }
+  async function syncAll(sess) {
+    await syncSaved(sess);
+    await pullState(sess);
+    await pullLists(sess);
+    await pullProfile(sess);
+  }
   async function updateMy(item, patch) {
     const id = item.media_type + "-" + item.id;
     const next = { ...myState, [id]: { ...(myState[id] || {}), ...patch } };
     setMyState(next);
     await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
+    pushState(next);
     if (session && sbKey && (patch.watched !== undefined || patch.rating !== undefined)) {
       try {
         await fetch(`${sbUrl}/rest/v1/user_titles`, {
@@ -1526,11 +1668,13 @@ try { const d = await tmdb(`/tv/${x.id}`);
     const next = [...lists, { name: newList.trim(), items: [] }];
     setLists(next); setNewList("");
     await AsyncStorage.setItem("binge_lists", JSON.stringify(next));
+    pushLists(next);
   }
   async function saveProfile(patch) {
     const next = { ...profile, ...patch };
     setProfile(next);
     await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
+    pushProfile(next);
   }
   async function openDetail(item) {
     if (item.media_type === "person") {
@@ -1686,7 +1830,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     {["😍","😢","😱","🤯"].map(f=>(
                       <Pressable key={f} onPress={async()=>{
                         const next={...myState,[eid]:{...(myState[eid]||{}),feeling:f}};
-                        setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                        setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
                       }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Pressable>))}
                   </View>
                   <Pressable style={[s.checkBtn, done && s.checkOn]}
@@ -1818,7 +1962,7 @@ onPress={async()=>{
                     <Pressable key={i} style={s.actionPill} onPress={async()=>{
                       const next=lists.map((x,j)=>j===i?{...x,items:[...(x.items||[]),
                         {id:detail.id,media_type:detail.media_type,title:detail.title||detail.name,poster_path:detail.poster_path}]}:x);
-                      setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
+                      setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next)); pushLists(next);
                     }}><Text style={s.actionText}>＋ {l.name}</Text></Pressable>))}
                 </View>
               </> : null}
@@ -1836,7 +1980,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:08</Text>
+        <Text style={s.brand}>● Binge Theory · v06:17</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -1959,14 +2103,14 @@ onPress={async()=>{
                             }}><Text style={s.body}>{title} <Text style={s.amber}>›</Text></Text></Pressable>
                             <Pressable style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
                               const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
-                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
                             }}><Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text></Pressable>
                             <Pressable style={[s.checkBtn,pick&&s.checkOn]} onPress={async()=>{
                               const next={...myState};
                               cat.items.forEach(t=>{const k="award-"+a.name+"-"+cat.name+"-"+t;
                                 next[k]={...(next[k]||{}),pick:false};});
                               next[id]={...(next[id]||{}),pick:!pick};
-                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
                             }}><Text style={{fontSize:16}}>🏆</Text></Pressable>
                           </View>);
                       })}
@@ -2199,8 +2343,8 @@ onPress={async()=>{
               <Text style={s.h2}>Conta Binge Theory</Text>
               {session ? (<>
                 <Text style={s.body}>Logado como {session.user?.email}</Text>
-                <Pressable style={s.bigGhost} onPress={() => syncSaved()}>
-                  <Text style={s.bigGhostText}>Sincronizar minha lista</Text><Text style={s.amber}>↻</Text>
+                <Pressable style={s.bigGhost} onPress={() => syncAll(session)}>
+                  <Text style={s.bigGhostText}>Sincronizar tudo</Text><Text style={s.amber}>↻</Text>
                 </Pressable>
                 <Pressable style={s.bigGhost} onPress={signOut}>
                   <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
@@ -2288,7 +2432,7 @@ onPress={async()=>{
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
                 const save=async(patch)=>{ const next={...myState,[eid]:{...st,...patch}};
-                  setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); };
+                  setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next); };
                 return (<>
                   <View style={s.row}>
 <Pressable style={[s.bigPrimary,{flex:1,marginTop:0}]} onPress={()=>save({watched:!st.watched})}>
