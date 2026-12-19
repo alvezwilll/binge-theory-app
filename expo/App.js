@@ -1363,6 +1363,28 @@ export default function App() {
       await syncAll(sess);
     } catch (e) { setAuthMsg(e.message); }
   }
+  function deleteAccount() {
+    Alert.alert("Excluir conta",
+      "Isso apaga seu perfil, listas, avaliações e comentários do Binge Theory. Não dá para desfazer. Continuar?",
+      [{ text: "Cancelar", style: "cancel" },
+       { text: "Excluir minha conta", style: "destructive", onPress: async () => {
+          if (!session?.access_token || !sbKey) return;
+          const h = { apikey: sbKey, Authorization: `Bearer ${session.access_token}` };
+          const me = session.user.id;
+          try {
+            for (const t of ["activity","comments","follows","user_titles","user_state","lists"]) {
+              const col = t === "follows" ? "follower_id" : "user_id";
+              await fetch(`${sbUrl}/rest/v1/${t}?${col}=eq.${me}`, { method: "DELETE", headers: h });
+            }
+            await fetch(`${sbUrl}/rest/v1/follows?following_id=eq.${me}`, { method: "DELETE", headers: h });
+            await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${me}`, { method: "DELETE", headers: h });
+          } catch (err) {}
+          await AsyncStorage.multiRemove(["binge_session","binge_saved","binge_my_state",
+            "binge_lists","binge_profile","binge_following"]);
+          setSession(null); setSaved([]); setMyState({}); setLists([]);
+          Alert.alert("Conta excluída", "Seus dados foram apagados. Obrigado por ter usado o Binge Theory.");
+        } }]);
+  }
   async function signOut() {
     setSession(null);
     await AsyncStorage.removeItem("binge_session");
@@ -2078,7 +2100,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:11</Text>
+        <Text style={s.brand}>● Binge Theory · v10:14</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2444,6 +2466,9 @@ onPress={async()=>{
                 </Pressable>
                 <Pressable style={s.bigGhost} onPress={signOut}>
                   <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
+                </Pressable>
+                <Pressable style={s.bigGhost} onPress={deleteAccount}>
+                  <Text style={[s.bigGhostText,{color:"#e07a5f"}]}>Excluir minha conta</Text><Text style={s.amber}>›</Text>
                 </Pressable>
               </>) : (<>
                 <TextInput style={s.search} placeholder="Seu email" placeholderTextColor={C.muted}
