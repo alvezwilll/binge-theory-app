@@ -1221,6 +1221,8 @@ export default function App() {
   const [awardMedia, setAwardMedia] = useState({});
   const [people, setPeople] = useState([]);
   const [visitProfile, setVisitProfile] = useState(null);
+  const [publicLists, setPublicLists] = useState(null);
+  const [openList, setOpenList] = useState(null);
   const [following, setFollowing] = useState([]);
   const [followCounts, setFollowCounts] = useState({ seguindo: 0, seguidores: 0 });
   const [genreFilter, setGenreFilter] = useState(null);
@@ -1742,6 +1744,41 @@ try { const d = await tmdb(`/tv/${x.id}`);
         seguindo: total(r1), seguidores: total(r2) });
     } catch (err) { setVisitProfile({ ...u, loading: false, titles: [] }); }
   }
+  async function loadPublicLists() {
+    setPublicLists([]);
+    if (!sbKey) return;
+    try {
+      const h = { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` };
+      const r = await fetch(
+        `${sbUrl}/rest/v1/lists?select=id,name,user_id,created_at,list_items(tmdb_id,media_type)&is_public=eq.true&order=created_at.desc&limit=30`,
+        { headers: h });
+      const rows = await r.json();
+      if (!Array.isArray(rows)) return;
+      const ids = [...new Set(rows.map((x) => x.user_id))];
+      let owners = {};
+      if (ids.length) {
+        const rp = await fetch(
+          `${sbUrl}/rest/v1/profiles?select=id,username,display_name&id=in.(${ids.map((i) => `"${i}"`).join(",")})`,
+          { headers: h });
+        const ps = await rp.json();
+        if (Array.isArray(ps)) ps.forEach((p) => { owners[p.id] = p; });
+      }
+      setPublicLists(rows.map((x) => ({ ...x, owner: owners[x.user_id] })));
+    } catch (err) {}
+  }
+  async function openPublicList(l) {
+    setOpenList({ ...l, items: [], loading: true });
+    const items = [];
+    for (const it of (l.list_items || []).slice(0, 40)) {
+      try {
+        const d = await tmdb(`/${it.media_type}/${it.tmdb_id}`);
+        items.push({ id: it.tmdb_id, media_type: it.media_type,
+          title: d.title || d.name, poster_path: d.poster_path,
+          vote_average: d.vote_average });
+      } catch (err) {}
+    }
+    setOpenList({ ...l, items, loading: false });
+  }
   async function toggleFollow(u) {
     const next = following.includes(u.id)
       ? following.filter((x) => x !== u.id) : [...following, u.id];
@@ -2100,7 +2137,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:14</Text>
+        <Text style={s.brand}>● Binge Theory · v10:20</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2282,8 +2319,22 @@ onPress={async()=>{
                       <Text style={s.actionText}>{following.includes(u.id)?"Seguindo":"Seguir"}</Text>
                     </Pressable>
                   </View>))}
-              <Text style={s.h2}>Amigos</Text>
-              <Text style={s.body}>Seguir amigos e comentar chega com o login ligado — é o próximo passo depois desta tela.</Text>
+              <Text style={s.h2}>Listas públicas</Text>
+              <Pressable style={s.bigGhost} onPress={loadPublicLists}>
+                <Text style={s.bigGhostText}>Explorar listas da comunidade</Text><Text style={s.amber}>↻</Text>
+              </Pressable>
+              {publicLists===null
+                ? <Text style={s.body}>Listas criadas pelos usuários aparecem aqui para explorar.</Text>
+                : publicLists.length===0
+                  ? <Text style={s.body}>Nenhuma lista pública ainda — crie a sua no Perfil, ela aparece aqui para todo mundo.</Text>
+                  : publicLists.map(l=>(
+                    <Pressable key={l.id} style={s.libraryRow} onPress={()=>openPublicList(l)}>
+                      <View style={s.libraryIcon}><Text style={s.shortcutIcon}>☰</Text></View>
+                      <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{l.name}
+                        <Text style={s.sub}>  por {l.owner?.display_name||l.owner?.username||"cinéfilo"} · {(l.list_items||[]).length} títulos</Text>
+                      </Text>
+                      <Text style={s.amber}>›</Text>
+                    </Pressable>))}
             </>)}
             {tab === "Perfil" && (<>
               <View style={s.row}>
@@ -2610,6 +2661,32 @@ onPress={async()=>{
           </ScrollView>
         </View>)}
 
+      {openList && (
+        <View style={s.episodeOverlay}>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={{padding:20,paddingTop:64,gap:10}}>
+              <Pressable style={s.genreChip} onPress={()=>setOpenList(null)}>
+                <Text style={s.actionText}>✕ Fechar</Text></Pressable>
+              <Text style={s.h1}>{openList.name}</Text>
+              <Text style={s.sub}>por {openList.owner?.display_name||openList.owner?.username||"cinéfilo"}</Text>
+              {openList.loading
+                ? <Text style={s.body}>Carregando títulos…</Text>
+                : openList.items.length===0
+                  ? <Text style={s.body}>Esta lista ainda está vazia.</Text>
+                  : openList.items.map((x,i)=>(
+                    <Pressable key={i} style={s.libraryRow}
+                      onPress={()=>{ setOpenList(null); openDetail(x); }}>
+                      {x.poster_path
+                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}}
+                            style={{width:44,height:66,borderRadius:10}} />
+                        : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>}
+                      <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{x.title}</Text>
+                      <Text style={s.amber}>{x.media_type==="tv"?"Série":"Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
+                    </Pressable>))}
+            </View>
+          </ScrollView>
+        </View>
+      )}
       {visitProfile && (
         <View style={s.episodeOverlay}>
           <ScrollView showsVerticalScrollIndicator={false}>
