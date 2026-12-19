@@ -1239,7 +1239,6 @@ export default function App() {
   const searchTimer = useRef(null);
 
   useEffect(() => {
-    AsyncStorage.getItem("binge_tmdb_key").then((k) => { if (k) setKey(k); });
     AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       if (k) setSbKey(k);
@@ -1262,8 +1261,8 @@ export default function App() {
   useEffect(() => { loadSections(discoverType); }, [discoverType]);
 
   async function tmdb(path, lang) {
-    const sep = path.includes("?") ? "&" : "?";
-    const r = await fetch(`${TMDB}${path}${sep}api_key=${encodeURIComponent(key)}&language=${lang || "pt-PT"}`);
+    const params = new URLSearchParams({ path, language: lang || "pt-PT" });
+    const r = await fetch(`${TMDB_PROXY}?${params.toString()}`);
     if (!r.ok) throw new Error("TMDB " + r.status);
     return r.json();
   }
@@ -2067,7 +2066,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:53</Text>
+        <Text style={s.brand}>● Binge Theory · v10:08</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
