@@ -6,9 +6,29 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "splash": { "backgroundColor": "#050508" },
-    "ios": { "supportsTablet": true, "bundleIdentifier": "pt.bingetheory.app" },
-    "android": { "package": "pt.bingetheory.app", "adaptiveIcon": { "backgroundColor": "#050508" } },
-    "web": { "favicon": "./assets/favicon.png" }
+    "splash": {
+      "backgroundColor": "#050508"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "pt.bingetheory.app",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "Escolher foto de perfil no Binge Theory"
+      }
+    },
+    "android": {
+      "package": "pt.bingetheory.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#050508"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "bingetheory",
+    "plugins": [
+      "expo-notifications",
+      "expo-image-picker"
+    ]
   }
 }

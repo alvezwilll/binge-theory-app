@@ -5,6 +5,19 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
+// Recursos nativos do app instalável (não existem no Expo Go):
+// notificações push, detecção de print e foto da galeria.
+let Notifications = null, ScreenCapture = null, ImagePicker = null;
+try { Notifications = require("expo-notifications"); } catch (err) {}
+try { ScreenCapture = require("expo-screen-capture"); } catch (err) {}
+try { ImagePicker = require("expo-image-picker"); } catch (err) {}
+if (Notifications) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true, shouldShowList: true,
+      shouldPlaySound: false, shouldSetBadge: false }),
+  });
+}
 
 // Binge Theory — Android/iOS (Expo). Mesma identidade da versão web:
 // paleta Nolan, botões grandes arredondados, botões pequenos circulares.
@@ -1630,6 +1643,40 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch (err) {}
   }
   useEffect(() => { loadFollowCounts(); }, [session?.user?.id, following.length]);
+  useEffect(() => {
+    if (!ScreenCapture) return;
+    const sub = ScreenCapture.addScreenshotListener(() => {
+      if (detail && !detail.person) setShareCard(detail);
+    });
+    return () => sub && sub.remove && sub.remove();
+  }, [detail]);
+  async function ativarNotificacoes() {
+    if (!Notifications) {
+      Alert.alert("Notificações", "Push de verdade só no app instalável. No Expo Go os avisos ficam dentro do Perfil.");
+      return;
+    }
+    const { status } = await Notifications.requestPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert("Notificações", "Permissão negada. Ative nas definições do iPhone para receber avisos de episódios.");
+      return;
+    }
+    await Notifications.cancelAllScheduledNotificationsAsync();
+    let n = 0;
+    for (const c of calendar) {
+      const when = new Date(c.air_date + "T09:00:00");
+      if (when > new Date()) {
+        await Notifications.scheduleNotificationAsync({
+          content: { title: "Novo episódio hoje 🎬",
+            body: `${c.title} T${c.season_number}E${c.episode_number} já saiu.` },
+          trigger: { type: "date", date: when },
+        });
+        n++;
+      }
+    }
+    Alert.alert("Notificações ativadas", n
+      ? `${n} aviso(s) agendado(s) para os próximos episódios das suas séries.`
+      : "Permissão dada. Assim que houver episódio novo das suas séries, o aviso é agendado aqui.");
+  }
   async function loadPeople() {
     if (!sbKey) return;
     try {
@@ -1980,7 +2027,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v06:23</Text>
+        <Text style={s.brand}>● Binge Theory · v06:32</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2288,6 +2335,9 @@ onPress={async()=>{
                       <Text style={s.bigGhostText}>{x.title}</Text>
                       <Text style={s.amber}>{"★".repeat(myState[x.media_type+"-"+x.id].rating)}</Text></Pressable>))}
                   <Text style={s.h2}>Notificações</Text>
+                  <Pressable style={s.bigGhost} onPress={ativarNotificacoes}>
+                    <Text style={s.bigGhostText}>🔔 Ativar avisos de episódios no celular</Text><Text style={s.amber}>›</Text>
+                  </Pressable>
                   {calendar.length===0
                     ?<Text style={s.body}>Quando sair episódio novo das suas séries ou estrear um filme guardado, avisamos aqui.</Text>
                     :calendar.map((c,i)=>(<View key={"not"+i} style={s.card}>
