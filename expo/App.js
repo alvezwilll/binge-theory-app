@@ -1248,7 +1248,7 @@ export default function App() {
     AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       // chave pública embutida: ignora chave antiga salva no aparelho
-      if (sess) { try { setSession(JSON.parse(sess)); } catch (e) {} }
+      if (sess) { try { refreshSession(JSON.parse(sess)); } catch (e) {} }
       const ms = pairs[2] && pairs[2][1];
       if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
       const ls = pairs[3] && pairs[3][1];
@@ -1386,6 +1386,25 @@ export default function App() {
           setSession(null); setSaved([]); setMyState({}); setLists([]);
           Alert.alert("Conta excluída", "Seus dados foram apagados. Obrigado por ter usado o Binge Theory.");
         } }]);
+  }
+  async function refreshSession(sess) {
+    if (!sess?.refresh_token) { setSession(sess); return; }
+    try {
+      const r = await fetch(`${sbUrl}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { apikey: sbKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: sess.refresh_token }),
+      });
+      const d = await r.json();
+      if (d?.access_token) {
+        const next = { access_token: d.access_token, refresh_token: d.refresh_token,
+                       user: d.user || sess.user };
+        setSession(next);
+        await AsyncStorage.setItem("binge_session", JSON.stringify(next));
+        return;
+      }
+    } catch (err) {}
+    setSession(sess);
   }
   async function signOut() {
     setSession(null);
@@ -2137,7 +2156,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:24</Text>
+        <Text style={s.brand}>● Binge Theory · v10:27</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
