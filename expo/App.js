@@ -11,6 +11,8 @@ let Notifications = null, ScreenCapture = null, ImagePicker = null;
 try { Notifications = require("expo-notifications"); } catch (err) {}
 try { ScreenCapture = require("expo-screen-capture"); } catch (err) {}
 try { ImagePicker = require("expo-image-picker"); } catch (err) {}
+let WebBrowser = null;
+try { WebBrowser = require("expo-web-browser"); } catch (err) {}
 if (Notifications) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -1406,6 +1408,28 @@ export default function App() {
     } catch (err) {}
     setSession(sess);
   }
+  async function signInGoogle() {
+    const redirect = "bingetheory://auth/callback";
+    const url = `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
+    if (!WebBrowser) { Linking.openURL(url); return; }
+    try {
+      const res = await WebBrowser.openAuthSessionAsync(url, redirect);
+      if (res.type !== "success" || !res.url) return;
+      const hash = res.url.split("#")[1] || "";
+      const params = new URLSearchParams(hash);
+      const access = params.get("access_token");
+      const refresh = params.get("refresh_token");
+      if (!access) { setAuthMsg("Login com Google não voltou com sessão. Tente de novo."); return; }
+      const r = await fetch(`${sbUrl}/auth/v1/user`, {
+        headers: { apikey: sbKey, Authorization: `Bearer ${access}` } });
+      const user = await r.json();
+      const sess = { access_token: access, refresh_token: refresh, user };
+      setSession(sess);
+      await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      setAuthMsg("Sessão iniciada com Google. Bem-vindo ao Binge Theory!");
+      syncAll(sess);
+    } catch (err) { setAuthMsg("Não consegui concluir o login com Google."); }
+  }
   async function signOut() {
     setSession(null);
     await AsyncStorage.removeItem("binge_session");
@@ -2156,7 +2180,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v10:27</Text>
+        <Text style={s.brand}>● Binge Theory · v17:20</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2548,8 +2572,7 @@ onPress={async()=>{
                 <Pressable style={s.bigPrimary} onPress={signIn}>
                   <Text style={s.bigPrimaryText}>Entrar com email</Text>
                 </Pressable>
-                <Pressable style={s.bigGhost} onPress={()=>Linking.openURL(
-                  `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent("https://alvezwilll.github.io/binge-theory-app/")}`)}>
+                <Pressable style={s.bigGhost} onPress={signInGoogle}>
                   <Text style={s.bigGhostText}>G  Entrar com Google</Text><Text style={s.amber}>›</Text>
                 </Pressable>
               </>)}
