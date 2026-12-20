@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, FlatList, Image, Linking, Pressable, SafeAreaView, Share,
+  ActivityIndicator, Alert, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -13,6 +13,21 @@ try { ScreenCapture = require("expo-screen-capture"); } catch (err) {}
 try { ImagePicker = require("expo-image-picker"); } catch (err) {}
 let WebBrowser = null;
 try { WebBrowser = require("expo-web-browser"); } catch (err) {}
+let AppleAuth = null;
+try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
+const TERMS_URL = "https://alvezwilll.github.io/binge-theory-app/termos.html";
+const PRIVACY_URL = "https://alvezwilll.github.io/binge-theory-app/privacidade.html";
+const SUPPORT_EMAIL = "willalvezfotografias@gmail.com";
+// Filtro básico de conteúdo ofensivo (diretriz 1.2 da App Store):
+// comentários com estas palavras não são publicados.
+const BAD_WORDS = ["porra","caralho","puta","merda","foda","foder","fodase","buceta",
+  "piroca","viado","bicha","cuzao","arrombado","vagabunda","piranha","cu",
+  "fuck","shit","bitch","asshole","nigger","faggot","cunt","whore","bastard","dick","pussy"];
+function hasOffensiveWord(text) {
+  const norm = String(text || "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return BAD_WORDS.some((w) => new RegExp("\\b" + w + "\\b").test(norm));
+}
 if (Notifications) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
@@ -1245,20 +1260,31 @@ export default function App() {
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
   const [profile, setProfile] = useState({ name: "Will", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
+  const [authReady, setAuthReady] = useState(false);
+  const [guestOk, setGuestOk] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [authMode, setAuthMode] = useState("entrar");
+  const [termsOk, setTermsOk] = useState(false);
+  const [blocked, setBlocked] = useState([]);
+  const [reported, setReported] = useState([]);
   const searchTimer = useRef(null);
 
   useEffect(() => {
-    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile"]).then((pairs) => {
+    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile","binge_guest","binge_blocked","binge_reported"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       // chave pública embutida: ignora chave antiga salva no aparelho
-      if (sess) { try { refreshSession(JSON.parse(sess)); } catch (e) {} }
+      if (sess) { try { const parsed = JSON.parse(sess); setSession(parsed); refreshSession(parsed); } catch (e) {} }
       const ms = pairs[2] && pairs[2][1];
       if (ms) { try { setMyState(JSON.parse(ms)); } catch (e) {} }
       const ls = pairs[3] && pairs[3][1];
       if (ls) { try { setLists(JSON.parse(ls)); } catch (e) {} }
       const pf = pairs[4] && pairs[4][1];
       if (pf) { try { setProfile(JSON.parse(pf)); } catch (e) {} }
-    });
+      if (pairs[5] && pairs[5][1]) setGuestOk(true);
+      try { if (pairs[6] && pairs[6][1]) setBlocked(JSON.parse(pairs[6][1])); } catch (e) {}
+      try { if (pairs[7] && pairs[7][1]) setReported(JSON.parse(pairs[7][1])); } catch (e) {}
+      setAuthReady(true);
+    }).catch(() => setAuthReady(true));
     AsyncStorage.getItem("binge_onboarded").then((v) => { if (!v) setOnboardStep(0); });
     AsyncStorage.getItem("binge_following").then((v) => {
       if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
@@ -1359,15 +1385,54 @@ export default function App() {
     return d;
   }
   async function signIn() {
-    if (!sbKey) { setAuthMsg("Cole primeiro a chave pública do Supabase abaixo."); return; }
     try {
       const d = await sbAuth("token?grant_type=password", { email: email.trim(), password });
-      const sess = { access_token: d.access_token, user: d.user };
+      const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      setShowLogin(false);
       setAuthMsg("Login feito. Sincronizando tudo…");
       await syncAll(sess);
     } catch (e) { setAuthMsg(e.message); }
+  }
+  async function signUp() {
+    if (!termsOk) { setAuthMsg("Para criar conta, aceite os Termos de Uso."); return; }
+    try {
+      const d = await sbAuth("signup", { email: email.trim(), password });
+      if (d.access_token) {
+        const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
+        setSession(sess);
+        await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+        setShowLogin(false);
+        setAuthMsg("Conta criada. Bem-vindo ao Binge Theory!");
+        await syncAll(sess);
+      } else {
+        setAuthMsg("Conta criada! Confirme pelo link que enviamos para seu email e depois entre aqui.");
+        setAuthMode("entrar");
+      }
+    } catch (e) { setAuthMsg(e.message); }
+  }
+  async function signInApple() {
+    if (!AppleAuth) { setAuthMsg("Entrar com Apple só funciona no app instalável atualizado."); return; }
+    try {
+      const available = await AppleAuth.isAvailableAsync();
+      if (!available) { setAuthMsg("Entrar com Apple não está disponível neste aparelho."); return; }
+      const cred = await AppleAuth.signInAsync({
+        requestedScopes: [AppleAuth.AppleAuthenticationScope.FULL_NAME,
+                          AppleAuth.AppleAuthenticationScope.EMAIL] });
+      if (!cred.identityToken) { setAuthMsg("A Apple não devolveu o token. Tente de novo."); return; }
+      const d = await sbAuth("token?grant_type=id_token",
+        { provider: "apple", id_token: cred.identityToken });
+      const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
+      setSession(sess);
+      await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      setShowLogin(false);
+      setAuthMsg("Sessão iniciada com Apple. Bem-vindo ao Binge Theory!");
+      syncAll(sess);
+    } catch (e) {
+      if (e?.code === "ERR_REQUEST_CANCELED") return;
+      setAuthMsg("Não consegui concluir o login com Apple. " + (e?.message || ""));
+    }
   }
   function deleteAccount() {
     Alert.alert("Excluir conta",
@@ -1386,8 +1451,8 @@ export default function App() {
             await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${me}`, { method: "DELETE", headers: h });
           } catch (err) {}
           await AsyncStorage.multiRemove(["binge_session","binge_saved","binge_my_state",
-            "binge_lists","binge_profile","binge_following"]);
-          setSession(null); setSaved([]); setMyState({}); setLists([]);
+            "binge_lists","binge_profile","binge_following","binge_guest"]);
+          setSession(null); setGuestOk(false); setSaved([]); setMyState({}); setLists([]);
           Alert.alert("Conta excluída", "Seus dados foram apagados. Obrigado por ter usado o Binge Theory.");
         } }]);
   }
@@ -1428,6 +1493,7 @@ export default function App() {
       const sess = { access_token: access, refresh_token: refresh, user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      setShowLogin(false);
       setAuthMsg("Sessão iniciada com Google. Bem-vindo ao Binge Theory!");
       syncAll(sess);
     } catch (err) { setAuthMsg("Não consegui concluir o login com Google."); }
@@ -1436,6 +1502,85 @@ export default function App() {
     setSession(null);
     await AsyncStorage.removeItem("binge_session");
     setAuthMsg("Sessão encerrada neste aparelho.");
+  }
+  async function exploreGuest() {
+    setGuestOk(true);
+    setShowLogin(false);
+    await AsyncStorage.setItem("binge_guest", "1");
+  }
+  // Moderação (diretriz 1.2): denunciar e bloquear. Se as tabelas ainda não
+  // existirem no Supabase, o bloqueio/ocultação vale neste aparelho e nada quebra.
+  async function loadModeration(sess) {
+    const s2 = sess || session;
+    if (!s2?.access_token) return;
+    try {
+      const r = await fetch(`${sbUrl}/rest/v1/blocks?select=blocked_id`,
+        { headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` } });
+      const rows = await r.json();
+      if (Array.isArray(rows)) {
+        const ids = rows.map((x) => x.blocked_id);
+        setBlocked(ids);
+        AsyncStorage.setItem("binge_blocked", JSON.stringify(ids));
+      }
+    } catch (e) {}
+  }
+  function reportContent(kind, target) {
+    if (!session?.access_token) {
+      Alert.alert("Entre na sua conta", "Para denunciar conteúdo, entre na sua conta primeiro.");
+      return;
+    }
+    Alert.alert("Denunciar",
+      "Denunciar este conteúdo por ser ofensivo ou abusivo? Ele some para você agora e nossa equipe analisa em até 24 horas.",
+      [{ text: "Cancelar", style: "cancel" },
+       { text: "Denunciar", style: "destructive", onPress: async () => {
+          const key = kind + ":" + (target.id || target.userId || "");
+          const next = [...new Set([...reported, key])];
+          setReported(next);
+          AsyncStorage.setItem("binge_reported", JSON.stringify(next));
+          try {
+            await fetch(`${sbUrl}/rest/v1/reports`, { method: "POST",
+              headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+                "Content-Type": "application/json", Prefer: "return=minimal" },
+              body: JSON.stringify({ reporter_id: session.user.id, kind,
+                target_id: String(target.id || ""), target_user_id: target.userId || null,
+                reason: "conteudo_ofensivo" }) });
+          } catch (e) {}
+          Alert.alert("Denúncia enviada", "Obrigado. O conteúdo foi ocultado para você e será analisado em até 24 horas.");
+        } }]);
+  }
+  function blockUser(userId, name) {
+    if (!userId) return;
+    if (!session?.access_token) {
+      Alert.alert("Entre na sua conta", "Para bloquear um usuário, entre na sua conta primeiro.");
+      return;
+    }
+    Alert.alert("Bloquear usuário",
+      `Bloquear ${name || "este usuário"}? Você não verá mais comentários, listas e atividade dele.`,
+      [{ text: "Cancelar", style: "cancel" },
+       { text: "Bloquear", style: "destructive", onPress: async () => {
+          const next = [...new Set([...blocked, userId])];
+          setBlocked(next);
+          AsyncStorage.setItem("binge_blocked", JSON.stringify(next));
+          setVisitProfile(null);
+          try {
+            await fetch(`${sbUrl}/rest/v1/blocks`, { method: "POST",
+              headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+                "Content-Type": "application/json", Prefer: "resolution=ignore-duplicates" },
+              body: JSON.stringify({ blocker_id: session.user.id, blocked_id: userId }) });
+          } catch (e) {}
+          Alert.alert("Usuário bloqueado", "O conteúdo dele não aparece mais para você.");
+        } }]);
+  }
+  async function unblockAll() {
+    setBlocked([]);
+    await AsyncStorage.removeItem("binge_blocked");
+    if (session?.access_token) {
+      try {
+        await fetch(`${sbUrl}/rest/v1/blocks?blocker_id=eq.${session.user.id}`,
+          { method: "DELETE",
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` } });
+      } catch (e) {}
+    }
   }
   async function syncSaved(sess) {
     const s2 = sess || session;
@@ -1612,6 +1757,7 @@ export default function App() {
     } catch (err) {}
   }
   async function syncAll(sess) {
+    loadModeration(sess);
     await syncSaved(sess);
     await pullState(sess);
     await pullLists(sess);
@@ -1716,11 +1862,12 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch (err) {}
   }
   useEffect(() => { loadFollowCounts(); }, [session?.user?.id, following.length]);
+  useEffect(() => { if (session?.user?.id) loadModeration(); }, [session?.user?.id]);
   useEffect(() => {
     setEpComments([]); setRevealedEp({});
     if (!episodeDetail || !sbKey) return;
     const { series, ep } = episodeDetail;
-    fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${series.id}&media_type=eq.tv&season=eq.${ep.season_number}&episode=eq.${ep.episode_number}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
+    fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${series.id}&media_type=eq.tv&season=eq.${ep.season_number}&episode=eq.${ep.episode_number}&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
       { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
       .then((r) => r.json()).then((d) => { if (Array.isArray(d)) setEpComments(d); }).catch(() => {});
   }, [episodeDetail]);
@@ -1911,7 +2058,7 @@ images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
     setShowAllImages(false); setCommunity([]);
     if (sbKey && type !== "person") {
-      fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=body,spoiler,created_at&order=created_at.desc&limit=50`,
+      fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
         .then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setCommunity(d); }).catch(()=>{});
     }
@@ -1923,6 +2070,72 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       }
       setEpisodes(eps);
     } else setEpisodes([]);
+  }
+
+  // Página de login: quem abre sem conta vê a entrada primeiro
+  // (Apple, Google, email) ou explora sem conta.
+  if (onboardStep === null && authReady && !session && (showLogin || !guestOk)) {
+    return (
+      <SafeAreaView style={s.root}>
+        <StatusBar style="light" />
+        <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:"center",padding:28,gap:12}}>
+          <Text style={{fontSize:64,textAlign:"center"}}>🎬</Text>
+          <Text style={[s.h1,{textAlign:"center",fontSize:30}]}>Binge Theory</Text>
+          <Text style={[s.body,{textAlign:"center"}]}>
+            Sua maratona, suas regras. Entre para sincronizar sua lista,
+            avaliações e comentários em qualquer aparelho.
+          </Text>
+          {Platform.OS === "ios" && AppleAuth?.AppleAuthenticationButton ? (
+            <AppleAuth.AppleAuthenticationButton
+              buttonType={AppleAuth.AppleAuthenticationButtonType.SIGN_IN}
+              buttonStyle={AppleAuth.AppleAuthenticationButtonStyle.WHITE}
+              cornerRadius={999}
+              style={{height:52,marginTop:12}}
+              onPress={signInApple} />
+          ) : (
+            <Pressable style={[s.bigGhost,{justifyContent:"center",marginTop:12}]} onPress={signInApple}>
+              <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}> Entrar com Apple</Text>
+            </Pressable>)}
+          <Pressable style={[s.bigGhost,{justifyContent:"center"}]} onPress={signInGoogle}>
+            <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>G  Entrar com Google</Text>
+          </Pressable>
+          <Text style={[s.sub,{textAlign:"center",marginTop:8}]}>ou com email</Text>
+          <TextInput style={s.search} placeholder="Seu email" placeholderTextColor={C.muted}
+            value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+          <TextInput style={s.search} placeholder="Sua senha" placeholderTextColor={C.muted}
+            value={password} onChangeText={setPassword} secureTextEntry />
+          {authMode === "criar" ? (
+            <Pressable style={[s.row,{alignItems:"center"}]} onPress={() => setTermsOk(!termsOk)}>
+              <Text style={{fontSize:22,color:termsOk ? "#c9974f" : "#a9b4ba"}}>{termsOk ? "☑" : "☐"}</Text>
+              <Text style={[s.body,{flex:1}]}>
+                Li e aceito os Termos de Uso (tolerância zero para conteúdo ofensivo)
+                e a Política de Privacidade.
+              </Text>
+            </Pressable>) : null}
+          <Pressable style={[s.bigPrimary,{marginTop:6}]}
+            onPress={authMode === "criar" ? signUp : signIn}>
+            <Text style={s.bigPrimaryText}>{authMode === "criar" ? "Criar conta" : "Entrar"}</Text>
+          </Pressable>
+          <Pressable onPress={() => { setAuthMode(authMode === "criar" ? "entrar" : "criar"); setAuthMsg(""); }}>
+            <Text style={[s.amber,{textAlign:"center"}]}>
+              {authMode === "criar" ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar conta"}
+            </Text>
+          </Pressable>
+          {authMsg ? <Text style={[s.sub,{textAlign:"center"}]}>{authMsg}</Text> : null}
+          <Pressable style={[s.bigGhost,{justifyContent:"center"}]} onPress={exploreGuest}>
+            <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
+              {guestOk ? "Voltar" : "Explorar sem conta"}
+            </Text>
+          </Pressable>
+          <Text style={[s.sub,{textAlign:"center"}]}>
+            Ao entrar, você concorda com os{" "}
+            <Text style={s.amber} onPress={() => Linking.openURL(TERMS_URL)}>Termos de Uso</Text>
+            {" "}e a{" "}
+            <Text style={s.amber} onPress={() => Linking.openURL(PRIVACY_URL)}>Política de Privacidade</Text>.
+          </Text>
+        </ScrollView>
+      </SafeAreaView>
+    );
   }
 
   if (detail) {
@@ -2129,6 +2342,11 @@ onPress={async()=>{
 <Pressable style={s.bigGhost} onPress={async () => {
                 if (!comment.trim()) return;
                 const body = comment.trim();
+                if (hasOffensiveWord(body)) {
+                  Alert.alert("Comentário bloqueado",
+                    "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
+                  return;
+                }
                 updateMy(detail, { comments: [...(mine.comments || []), body] });
                 setComment("");
                 if (session && sbKey) {
@@ -2138,7 +2356,7 @@ onPress={async()=>{
                         "Content-Type": "application/json", Prefer: "return=minimal" },
                       body: JSON.stringify({ user_id: session.user.id, tmdb_id: detail.id,
                         media_type: detail.media_type, body, spoiler: spoilerOn }) });
-                    setCommunity([{body, spoiler: spoilerOn}, ...community]);
+                    setCommunity([{body, spoiler: spoilerOn, user_id: session.user.id}, ...community]);
                   } catch(e) {}
                 }
               }}><Text style={s.bigGhostText}>Publicar comentário</Text><Text style={s.amber}>→</Text></Pressable>
@@ -2148,7 +2366,7 @@ onPress={async()=>{
               <Text style={s.h2}>Comunidade ({community.length})</Text>
               {community.length===0
                 ? <Text style={s.body}>Ninguém comentou ainda. Seja o primeiro — com conta logada, seu comentário aparece para todos.</Text>
-                : community.map((c,i)=>(
+                : community.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                   <View key={i} style={s.card}>
                     {c.spoiler && !revealed[i]
                       ? <Pressable onPress={()=>setRevealed({...revealed,[i]:true})}>
@@ -2156,6 +2374,13 @@ onPress={async()=>{
                       : (/^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c.body)
                           ? <Image source={{uri:c.body}} style={s.commentImage} />
                           : <Text style={s.body}>{c.body}</Text>)}
+                    {c.user_id && c.user_id !== session?.user?.id ? (
+                      <View style={[s.row,{marginTop:8}]}>
+                        <Pressable onPress={()=>reportContent("comment",{id:c.id,userId:c.user_id})}>
+                          <Text style={s.sub}>⚑ Denunciar</Text></Pressable>
+                        <Pressable onPress={()=>blockUser(c.user_id)}>
+                          <Text style={s.sub}>⊘ Bloquear autor</Text></Pressable>
+                      </View>) : null}
                   </View>))}
               {lists.length ? <>
                 <Text style={s.h2}>Adicionar a uma lista</Text>
@@ -2182,7 +2407,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v17:26</Text>
+        <Text style={s.brand}>● Binge Theory · v17:24</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2336,7 +2561,7 @@ onPress={async()=>{
               </Pressable>
               {feed.length===0
                 ? <Text style={s.body}>Siga pessoas e marque títulos como assistidos — a atividade aparece aqui, sem spoiler.</Text>
-                : feed.map(a=>(
+                : feed.filter(a=>!blocked.includes(a.user_id)).map(a=>(
                   <View key={a.id} style={s.watchCard}>
                     {a.payload?.poster_path
                       ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${a.payload.poster_path}`}} style={s.watchPoster} />
@@ -2353,7 +2578,7 @@ onPress={async()=>{
               </Pressable>
               {people.length===0
                 ? <Text style={s.body}>Toque em Buscar pessoas. Quem já criou conta aparece aqui para você seguir.</Text>
-                : people.map(u=>(
+                : people.filter(u=>!blocked.includes(u.id)).map(u=>(
                   <View key={u.id} style={s.libraryRow}>
                     <Pressable style={{flex:1,flexDirection:"row",alignItems:"center",gap:10}}
                       onPress={()=>openUserProfile(u)}>
@@ -2372,7 +2597,7 @@ onPress={async()=>{
                 ? <Text style={s.body}>Listas criadas pelos usuários aparecem aqui para explorar.</Text>
                 : publicLists.length===0
                   ? <Text style={s.body}>Nenhuma lista pública ainda — crie a sua no Perfil, ela aparece aqui para todo mundo.</Text>
-                  : publicLists.map(l=>(
+                  : publicLists.filter(l=>!blocked.includes(l.user_id) && !reported.includes("list:"+l.id)).map(l=>(
                     <Pressable key={l.id} style={s.libraryRow} onPress={()=>openPublicList(l)}>
                       <View style={s.libraryIcon}><Text style={s.shortcutIcon}>☰</Text></View>
                       <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{l.name}
@@ -2567,18 +2792,28 @@ onPress={async()=>{
                   <Text style={[s.bigGhostText,{color:"#e07a5f"}]}>Excluir minha conta</Text><Text style={s.amber}>›</Text>
                 </Pressable>
               </>) : (<>
-                <TextInput style={s.search} placeholder="Seu email" placeholderTextColor={C.muted}
-                  value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
-                <TextInput style={s.search} placeholder="Sua senha" placeholderTextColor={C.muted}
-                  value={password} onChangeText={setPassword} secureTextEntry />
-                <Pressable style={s.bigPrimary} onPress={signIn}>
-                  <Text style={s.bigPrimaryText}>Entrar com email</Text>
-                </Pressable>
-                <Pressable style={s.bigGhost} onPress={signInGoogle}>
-                  <Text style={s.bigGhostText}>G  Entrar com Google</Text><Text style={s.amber}>›</Text>
+                <Text style={s.body}>Você está explorando sem conta. Entre para sincronizar sua lista, avaliações e comentários.</Text>
+                <Pressable style={s.bigPrimary} onPress={() => setShowLogin(true)}>
+                  <Text style={s.bigPrimaryText}>Entrar / Criar conta</Text>
                 </Pressable>
               </>)}
               {authMsg ? <Text style={s.sub}>{authMsg}</Text> : null}
+              <Text style={s.h2}>Ajuda e regras</Text>
+              <Pressable style={s.bigGhost} onPress={() => Linking.openURL(TERMS_URL)}>
+                <Text style={s.bigGhostText}>Termos de Uso</Text><Text style={s.amber}>›</Text>
+              </Pressable>
+              <Pressable style={s.bigGhost} onPress={() => Linking.openURL(PRIVACY_URL)}>
+                <Text style={s.bigGhostText}>Política de Privacidade</Text><Text style={s.amber}>›</Text>
+              </Pressable>
+              <Pressable style={s.bigGhost}
+                onPress={() => Linking.openURL("mailto:" + SUPPORT_EMAIL + "?subject=Suporte%20Binge%20Theory")}>
+                <Text style={s.bigGhostText}>Falar com o suporte</Text><Text style={s.amber}>›</Text>
+              </Pressable>
+              {blocked.length ? (
+                <Pressable style={s.bigGhost} onPress={unblockAll}>
+                  <Text style={s.bigGhostText}>Usuários bloqueados ({blocked.length}) — desbloquear todos</Text>
+                  <Text style={s.amber}>›</Text>
+                </Pressable>) : null}
             </>)}
           </ScrollView>
         )}
@@ -2672,13 +2907,20 @@ onPress={async()=>{
                   <Text style={s.h2}>Comentários do episódio ({epComments.length})</Text>
                   {epComments.length===0
                     ? <Text style={s.body}>Ninguém comentou este episódio ainda. Seja o primeiro — sem spoiler, ou marque o aviso.</Text>
-                    : epComments.map((c,i)=>(
+                    : epComments.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                       <View key={i} style={s.libraryRow}>
                         <Text style={[s.body,{flex:1}]}>
                           {c.spoiler && !revealedEp[i]
                             ? <Text onPress={()=>setRevealedEp({...revealedEp,[i]:true})}>⚠️ Spoiler — toque para revelar</Text>
                             : c.body}
                         </Text>
+                        {c.user_id && c.user_id !== session?.user?.id ? (
+                          <View>
+                            <Pressable onPress={()=>reportContent("comment",{id:c.id,userId:c.user_id})}>
+                              <Text style={s.sub}>⚑ Denunciar</Text></Pressable>
+                            <Pressable onPress={()=>blockUser(c.user_id)}>
+                              <Text style={s.sub}>⊘ Bloquear</Text></Pressable>
+                          </View>) : null}
                       </View>))}
                   <TextInput style={s.input} placeholder="Comentar este episódio… (cole link de imagem/GIF para postar)"
                     placeholderTextColor="#8a7a5c" value={epComment} onChangeText={setEpComment} />
@@ -2689,8 +2931,13 @@ onPress={async()=>{
                       <Text style={s.actionText}>⚠️ Com spoiler</Text></Pressable>
                     <Pressable style={s.bigPrimary} onPress={async()=>{
                       const body=epComment.trim(); if(!body) return;
+                      if (hasOffensiveWord(body)) {
+                        Alert.alert("Comentário bloqueado",
+                          "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
+                        return;
+                      }
                       setEpComment("");
-                      setEpComments([{body,spoiler:epSpoilerOn},...epComments]);
+                      setEpComments([{body,spoiler:epSpoilerOn,user_id:session?.user?.id},...epComments]);
                       if(session?.access_token&&sbKey){ try{
                         await fetch(`${sbUrl}/rest/v1/comments`,{method:"POST",
                           headers:{apikey:sbKey,Authorization:`Bearer ${session.access_token}`,"Content-Type":"application/json"},
@@ -2714,7 +2961,7 @@ onPress={async()=>{
           { icon: "🍿", title: "Marque, avalie, comente",
             body: "Quero ver, assistido, curtir e sua nota. Comentários com proteção de spoiler — ninguém estraga sua série." },
           { icon: "👥", title: "Cinema é social",
-            body: "Siga amigos, veja a atividade deles no feed e explore listas da comunidade. Crie sua conta no Perfil para sincronizar tudo." },
+            body: "Siga amigos, veja a atividade deles no feed e explore listas da comunidade. Crie sua conta para sincronizar tudo em qualquer aparelho." },
         ];
         const slide = slides[onboardStep];
         const last = onboardStep === slides.length - 1;
@@ -2754,6 +3001,15 @@ onPress={async()=>{
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               <Text style={s.h1}>{openList.name}</Text>
               <Text style={s.sub}>por {openList.owner?.display_name||openList.owner?.username||"cinéfilo"}</Text>
+              {openList.user_id && openList.user_id !== session?.user?.id ? (
+                <View style={s.row}>
+                  <Pressable style={s.genreChip}
+                    onPress={()=>{ reportContent("list",{id:openList.id,userId:openList.user_id}); setOpenList(null); }}>
+                    <Text style={s.actionText}>⚑ Denunciar lista</Text></Pressable>
+                  <Pressable style={s.genreChip}
+                    onPress={()=>{ setOpenList(null); blockUser(openList.user_id, openList.owner?.display_name||openList.owner?.username); }}>
+                    <Text style={s.actionText}>⊘ Bloquear autor</Text></Pressable>
+                </View>) : null}
               {openList.loading
                 ? <Text style={s.body}>Carregando títulos…</Text>
                 : openList.items.length===0
@@ -2799,6 +3055,15 @@ onPress={async()=>{
                 <Pressable style={s.bigPrimary} onPress={()=>toggleFollow(visitProfile)}>
                   <Text style={s.bigPrimaryText}>{following.includes(visitProfile.id)?"Seguindo ✓":"Seguir"}</Text>
                 </Pressable>) : null}
+              {session?.user?.id !== visitProfile.id ? (
+                <View style={[s.row,{justifyContent:"center"}]}>
+                  <Pressable style={s.genreChip}
+                    onPress={()=>reportContent("profile",{id:visitProfile.id,userId:visitProfile.id})}>
+                    <Text style={s.actionText}>⚑ Denunciar perfil</Text></Pressable>
+                  <Pressable style={s.genreChip}
+                    onPress={()=>blockUser(visitProfile.id, visitProfile.display_name||visitProfile.username)}>
+                    <Text style={s.actionText}>⊘ Bloquear</Text></Pressable>
+                </View>) : null}
               <Text style={s.h2}>Atividade recente</Text>
               {visitProfile.loading
                 ? <Text style={s.body}>Carregando…</Text>

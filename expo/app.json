@@ -14,6 +14,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "pt.bingetheory.app",
+      "usesAppleSignIn": true,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Escolher foto de perfil no Binge Theory"
       }
@@ -30,7 +31,8 @@
     "scheme": "bingetheory",
     "plugins": [
       "expo-notifications",
-      "expo-image-picker"
+      "expo-image-picker",
+      "expo-apple-authentication"
     ]
   }
 }
