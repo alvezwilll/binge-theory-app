@@ -15,6 +15,10 @@ let WebBrowser = null;
 try { WebBrowser = require("expo-web-browser"); } catch (err) {}
 let AppleAuth = null;
 try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
+let Sharing = null, FileSystem = null;
+try { Sharing = require("expo-sharing"); } catch (err) {}
+try { FileSystem = require("expo-file-system/legacy"); } catch (err) {
+  try { FileSystem = require("expo-file-system"); } catch (e2) {} }
 const TERMS_URL = "https://alvezwilll.github.io/binge-theory-app/termos.html";
 const PRIVACY_URL = "https://alvezwilll.github.io/binge-theory-app/privacidade.html";
 const SUPPORT_EMAIL = "willalvezfotografias@gmail.com";
@@ -1265,6 +1269,9 @@ export default function App() {
   const [showLogin, setShowLogin] = useState(false);
   const [authMode, setAuthMode] = useState("entrar");
   const [termsOk, setTermsOk] = useState(false);
+  const [collectionDetail, setCollectionDetail] = useState(null);
+  const [searchPage, setSearchPage] = useState(1);
+  const [searchHasMore, setSearchHasMore] = useState(false);
   const [blocked, setBlocked] = useState([]);
   const [reported, setReported] = useState([]);
   const searchTimer = useRef(null);
@@ -1289,6 +1296,9 @@ export default function App() {
     AsyncStorage.getItem("binge_following").then((v) => {
       if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
     });
+    AsyncStorage.getItem("binge_award_media").then((v) => {
+      if (v) { try { setAwardMedia(JSON.parse(v)); } catch (e) {} }
+    });
     AsyncStorage.getItem("binge_saved").then((v) => {
       if (v) { try { setSaved(JSON.parse(v)); } catch (e) {} }
     });
@@ -1297,7 +1307,14 @@ export default function App() {
   useEffect(() => { loadSections(discoverType); }, [discoverType]);
 
   async function tmdb(path, lang) {
-    const params = new URLSearchParams({ path, language: lang || "pt-PT" });
+    // O proxy só aceita o path limpo; query/linguagem vão como parâmetros
+    // separados. Embutir "?query=" no path fazia o proxy responder 400 e
+    // quebrava busca, pessoas, pôsteres de Prêmios e imagens do detalhe.
+    const [cleanPath, queryString] = String(path).split("?");
+    const params = new URLSearchParams({ path: cleanPath, language: lang || "pt-PT" });
+    if (queryString) {
+      for (const [k, v] of new URLSearchParams(queryString)) params.set(k, v);
+    }
     const r = await fetch(`${TMDB_PROXY}?${params.toString()}`);
     if (!r.ok) throw new Error("TMDB " + r.status);
     return r.json();
@@ -1340,39 +1357,74 @@ export default function App() {
     } catch (e) { setItems([]); }
     setLoading(false);
   }
+  async function runSearch(q, page) {
+    const enc = encodeURIComponent(q.trim());
+    const calls = [
+      tmdb(`/search/multi?query=${enc}&page=${page}`),
+      tmdb(`/search/movie?query=${enc}&page=${page}`),
+      tmdb(`/search/tv?query=${enc}&page=${page}`),
+      tmdb(`/search/person?query=${enc}&page=${page}`),
+      tmdb(`/search/movie?query=${enc}&page=${page}`, "en-US"),
+      tmdb(`/search/tv?query=${enc}&page=${page}`, "en-US"),
+      tmdb(`/search/person?query=${enc}&page=${page}`, "en-US"),
+    ];
+    const settled = await Promise.allSettled(calls);
+    const val = (i) => settled[i].status === "fulfilled" ? settled[i].value : { results: [] };
+    const norm = (t) => String(t || "").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const nq = norm(q);
+    const score = (x) => {
+      const titles = [x.title, x.name, x.original_title, x.original_name].map(norm);
+      let sc = Math.min(x.popularity || 0, 200);
+      if (titles.some((t) => t === nq)) sc += 1000;
+      else if (titles.some((t) => t.startsWith(nq))) sc += 500;
+      else if (titles.some((t) => t.includes(nq))) sc += 200;
+      if (x.poster_path || x.profile_path) sc += 20;
+      return sc;
+    };
+    const seen = new Map();
+    const add = (list, forcedType) => (list || []).forEach((x) => {
+      const type = forcedType || x.media_type;
+      if (!["movie", "tv", "person"].includes(type)) return;
+      const k = type + "-" + x.id;
+      if (!seen.has(k)) seen.set(k, { ...x, media_type: type });
+    });
+    add(val(0).results); add(val(1).results, "movie"); add(val(2).results, "tv");
+    add(val(3).results, "person"); add(val(4).results, "movie");
+    add(val(5).results, "tv"); add(val(6).results, "person");
+    const all = [...seen.values()].sort((a, b) => score(b) - score(a));
+    const peopleHits = all.filter((x) => x.media_type === "person" && x.profile_path).slice(0, 6);
+    const titleHits = all.filter((x) => x.media_type !== "person");
+    const totalPages = Math.max(...settled.map((s2) =>
+      s2.status === "fulfilled" ? (s2.value.total_pages || 1) : 1));
+    return { results: [...peopleHits, ...titleHits], hasMore: page < Math.min(totalPages, 10) };
+  }
   function search(q) {
     setQuery(q);
-    if (!key) return;
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (q.trim().length < 2) { loadTrending(); return; }
-    // Mesma pesquisa da versão web: filmes e séries em PT e EN, mais pessoas,
-    // sem duplicados e ordenados por popularidade — para "Duna" e séries
-    // não ficarem enterrados, como aconteceu na web.
+    if (q.trim().length < 2) { setSearchHasMore(false); loadTrending(); return; }
     searchTimer.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const enc = encodeURIComponent(q.trim());
-        const [moviesPt, tvPt, moviesEn, tvEn, people] = await Promise.all([
-          tmdb(`/search/movie?query=${enc}`), tmdb(`/search/tv?query=${enc}`),
-          tmdb(`/search/movie?query=${enc}`, "en-US"), tmdb(`/search/tv?query=${enc}`, "en-US"),
-          tmdb(`/search/person?query=${enc}`),
-        ]);
-        const seen = new Map();
-        const add = (list, type) => (list || []).forEach((x) => {
-          const k = type + "-" + x.id;
-          if (!seen.has(k)) seen.set(k, { ...x, media_type: type });
-        });
-        add(moviesPt.results, "movie"); add(tvPt.results, "tv");
-        add(moviesEn.results, "movie"); add(tvEn.results, "tv");
-        const titles = [...seen.values()]
-          .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 27);
-        setItems([
-          ...(people.results || []).slice(0, 3).map((x) => ({ ...x, media_type: "person" })),
-          ...titles,
-        ]);
-      } catch (e) { setItems([]); }
+        const { results, hasMore } = await runSearch(q, 1);
+        setItems(results); setSearchPage(1); setSearchHasMore(hasMore);
+      } catch (e) { setItems([]); setSearchHasMore(false); }
       setLoading(false);
     }, 350);
+  }
+  async function loadMoreSearch() {
+    if (!query.trim() || loading) return;
+    setLoading(true);
+    try {
+      const nextPage = searchPage + 1;
+      const { results, hasMore } = await runSearch(query, nextPage);
+      setItems((prev) => {
+        const keys = new Set(prev.map((x) => x.media_type + "-" + x.id));
+        return [...prev, ...results.filter((x) => !keys.has(x.media_type + "-" + x.id))];
+      });
+      setSearchPage(nextPage); setSearchHasMore(hasMore);
+    } catch (e) {}
+    setLoading(false);
   }
   async function sbAuth(path, body) {
     const r = await fetch(`${sbUrl}/auth/v1/${path}`, {
@@ -1743,6 +1795,13 @@ export default function App() {
           x: row.x_handle || profile.x || "",
           bg: row.bg_url || profile.bg || null,
           avatar: row.avatar_emoji || profile.avatar };
+        try {
+          const rp = await fetch(
+            `${sbUrl}/rest/v1/profiles?select=avatar_url&id=eq.${sess.user.id}`,
+            { headers: sbHeaders(sess) });
+          const prow = await rp.json();
+          if (Array.isArray(prow) && prow[0]?.avatar_url) next.photo = prow[0].avatar_url;
+        } catch (e) {}
         setProfile(next);
         await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
       } else {
@@ -1765,7 +1824,9 @@ export default function App() {
   }
   async function updateMy(item, patch) {
     const id = item.media_type + "-" + item.id;
-    const next = { ...myState, [id]: { ...(myState[id] || {}), ...patch } };
+    const runtime = item.runtime || item.episode_run_time?.[0] || myState[id]?.runtime;
+    const next = { ...myState, [id]: { ...(myState[id] || {}), ...patch,
+      ...(runtime ? { runtime } : {}) } };
     setMyState(next);
     await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
     pushState(next);
@@ -1814,7 +1875,7 @@ export default function App() {
 try { const d = await tmdb(`/tv/${x.id}`);
         setReleasedInfo(m=>({...m,[x.id]:{released:!!d.last_episode_to_air,
           total:d.number_of_episodes||0,last:d.last_episode_to_air,next:d.next_episode_to_air}}));
-        if (d.next_episode_to_air) out.push({ title: d.name, poster_path: d.poster_path,
+        if (d.next_episode_to_air) out.push({ id: x.id, media_type: "tv", title: d.name, poster_path: d.poster_path,
           season_number: d.next_episode_to_air.season_number,
           episode_number: d.next_episode_to_air.episode_number,
           air_date: d.next_episode_to_air.air_date, ep: d.next_episode_to_air });
@@ -1824,22 +1885,184 @@ try { const d = await tmdb(`/tv/${x.id}`);
   }
   async function resolveAwardItem(title) {
     const clean = title.replace(/🏆/g,"").trim();
-    if (awardMedia[clean] || !key) return;
-    const person = clean.includes(" — ") ? clean.split(" — ")[0] : null;
+    if (awardMedia[clean]) return awardMedia[clean];
+    const norm = (t) => String(t || "").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    const pickBest = (list, wanted) => {
+      const nw = norm(wanted);
+      const scored = (list || []).map((x) => {
+        const titles = [x.title, x.name, x.original_title, x.original_name].map(norm);
+        let sc = Math.min(x.popularity || 0, 100);
+        if (titles.some((t) => t === nw)) sc += 1000;
+        else if (titles.some((t) => t.startsWith(nw))) sc += 400;
+        else if (titles.some((t) => t.includes(nw))) sc += 150;
+        if (x.poster_path || x.profile_path) sc += 30;
+        return { x, sc };
+      }).sort((a, b) => b.sc - a.sc);
+      return scored[0]?.x || null;
+    };
+    const saveHit = (hit) => {
+      setAwardMedia((m) => {
+        const next = { ...m, [clean]: hit };
+        AsyncStorage.setItem("binge_award_media", JSON.stringify(next)).catch(() => {});
+        return next;
+      });
+      return hit;
+    };
     try {
-      if (person) {
-        const r = await tmdb(`/search/person?query=${encodeURIComponent(person)}`);
-        const hit = (r.results||[])[0];
-        if (hit) setAwardMedia(m=>({...m,[clean]:{...hit,media_type:"person",img:hit.profile_path}}));
+      if (clean.includes(" — ")) {
+        const [person, work] = clean.split(" — ").map((t) => t.trim());
+        const [rp, rm] = await Promise.all([
+          tmdb(`/search/person?query=${encodeURIComponent(person)}`).catch(() => ({ results: [] })),
+          tmdb(`/search/movie?query=${encodeURIComponent(work)}`).catch(() => ({ results: [] })),
+        ]);
+        const hitP = pickBest(rp.results, person);
+        const hitM = pickBest(rm.results, work);
+        // Foto da pessoa; tocar abre a filmografia dela.
+        const hit = hitP
+          ? { ...hitP, media_type: "person", img: hitP.profile_path || hitM?.poster_path }
+          : hitM ? { ...hitM, media_type: "movie", img: hitM.poster_path } : null;
+        if (hit) return saveHit(hit);
       } else {
-        const [mv,tv] = await Promise.all([
-          tmdb(`/search/movie?query=${encodeURIComponent(clean)}`).catch(()=>({results:[]})),
-          tmdb(`/search/tv?query=${encodeURIComponent(clean)}`).catch(()=>({results:[]}))]);
-        const hit = (mv.results||[])[0] ? {...mv.results[0],media_type:"movie"}
-          : (tv.results||[])[0] ? {...tv.results[0],media_type:"tv"} : null;
-        if (hit) setAwardMedia(m=>({...m,[clean]:{...hit,img:hit.poster_path}}));
+        const enc = encodeURIComponent(clean);
+        const [mv, tv, mvEn, tvEn] = await Promise.all([
+          tmdb(`/search/movie?query=${enc}`).catch(() => ({ results: [] })),
+          tmdb(`/search/tv?query=${enc}`).catch(() => ({ results: [] })),
+          tmdb(`/search/movie?query=${enc}`, "en-US").catch(() => ({ results: [] })),
+          tmdb(`/search/tv?query=${enc}`, "en-US").catch(() => ({ results: [] })),
+        ]);
+        const candidates = [
+          ...(mv.results || []).map((x) => ({ ...x, media_type: "movie" })),
+          ...(tv.results || []).map((x) => ({ ...x, media_type: "tv" })),
+          ...(mvEn.results || []).map((x) => ({ ...x, media_type: "movie" })),
+          ...(tvEn.results || []).map((x) => ({ ...x, media_type: "tv" })),
+        ];
+        const seen = new Map();
+        candidates.forEach((x) => { const k = x.media_type + "-" + x.id; if (!seen.has(k)) seen.set(k, x); });
+        const hit = pickBest([...seen.values()], clean);
+        if (hit) return saveHit({ ...hit, img: hit.poster_path });
       }
-    } catch(e) {}
+    } catch (e) {}
+    return null;
+  }
+  // Marca de fato o próximo episódio lançado ainda não assistido da série.
+  async function markNextEpisode(series) {
+    try {
+      const d = await tmdb(`/tv/${series.id}`);
+      const seasons = (d.seasons || []).filter((x) => x.season_number > 0);
+      const today = new Date().toISOString().slice(0, 10);
+      for (const season of seasons) {
+        const sd = await tmdb(`/tv/${series.id}/season/${season.season_number}`);
+        for (const ep of sd.episodes || []) {
+          if (ep.air_date && ep.air_date > today) continue;
+          const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
+          if (!myState[eid]?.watched) {
+            const next = { ...myState,
+              [eid]: { ...(myState[eid] || {}), watched: true,
+                runtime: ep.runtime || d.episode_run_time?.[0] || 45 } };
+            setMyState(next);
+            await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
+            pushState(next);
+            postActivity("watched", { ...series, media_type: "tv" });
+            Alert.alert("Episódio marcado ✓",
+              `${series.title || d.name} T${ep.season_number}E${ep.episode_number} marcado como assistido.`);
+            return;
+          }
+        }
+      }
+      Alert.alert("Tudo assistido 🎬",
+        `Você já assistiu todos os episódios lançados de ${series.title || d.name}.`);
+    } catch (e) {
+      Alert.alert("Não consegui marcar", "Confira sua conexão e tente de novo.");
+    }
+  }
+  // Página da coleção: o proxy não libera /collection, então buscamos os
+  // filmes pelo nome e confirmamos pelo belongs_to_collection de cada um.
+  async function openCollection(col) {
+    setCollectionDetail({ ...col, loading: true, parts: [] });
+    try {
+      const base = String(col.name || "").replace(/\s*[-–]\s*(Coleção|Collection).*$/i, "").trim();
+      const enc = encodeURIComponent(base);
+      const [pt, en] = await Promise.all([
+        tmdb(`/search/movie?query=${enc}`).catch(() => ({ results: [] })),
+        tmdb(`/search/movie?query=${enc}`, "en-US").catch(() => ({ results: [] })),
+      ]);
+      const seen = new Map();
+      [...(pt.results || []), ...(en.results || [])].forEach((x) => {
+        if (!seen.has(x.id)) seen.set(x.id, x);
+      });
+      const parts = [];
+      for (const cand of [...seen.values()].slice(0, 14)) {
+        try {
+          const d = await tmdb(`/movie/${cand.id}`);
+          if (d.belongs_to_collection?.id === col.id) {
+            parts.push({ ...d, media_type: "movie" });
+          }
+        } catch (e) {}
+      }
+      parts.sort((a, b) => String(a.release_date || "").localeCompare(String(b.release_date || "")));
+      setCollectionDetail({ ...col, loading: false, parts });
+    } catch (e) {
+      setCollectionDetail({ ...col, loading: false, parts: [] });
+    }
+  }
+  // Compartilha a imagem de verdade (arquivo), para o Instagram oferecer
+  // story/feed; sem o módulo nativo, cai para a folha padrão com o link.
+  async function shareImageFile(imgPath, message) {
+    const url = `https://image.tmdb.org/t/p/w780${imgPath}`;
+    try {
+      if (Sharing && FileSystem?.downloadAsync && await Sharing.isAvailableAsync()) {
+        const target = (FileSystem.cacheDirectory || "") + "binge-theory-cartao.jpg";
+        const dl = await FileSystem.downloadAsync(url, target);
+        await Sharing.shareAsync(dl.uri, { mimeType: "image/jpeg",
+          dialogTitle: "Compartilhar no Binge Theory" });
+        return;
+      }
+    } catch (e) {}
+    Share.share({ message, url });
+  }
+  function shareOnX(text) {
+    Linking.openURL("https://x.com/intent/post?text=" + encodeURIComponent(text))
+      .catch(() => Alert.alert("X", "Não consegui abrir o X neste aparelho."));
+  }
+  // Foto de perfil da galeria; tenta subir para a conta (bucket avatars) e,
+  // se o storage ainda não existir, mantém no aparelho sem quebrar nada.
+  async function pickProfilePhoto() {
+    if (!ImagePicker) {
+      Alert.alert("Foto de perfil", "Escolher foto da galeria só funciona no app instalável atualizado.");
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert("Permissão negada",
+        "Ative o acesso às fotos nas definições do iPhone para escolher sua foto de perfil.");
+      return;
+    }
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7,
+    });
+    if (res.canceled || !res.assets?.[0]?.uri) return;
+    const uri = res.assets[0].uri;
+    await saveProfile({ photo: uri });
+    if (session?.access_token && sbKey) {
+      try {
+        const blob = await (await fetch(uri)).blob();
+        const path = `${session.user.id}.jpg`;
+        const up = await fetch(`${sbUrl}/storage/v1/object/avatars/${path}`, {
+          method: "POST",
+          headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+            "Content-Type": "image/jpeg", "x-upsert": "true" },
+          body: blob,
+        });
+        if (up.ok) {
+          const publicUrl = `${sbUrl}/storage/v1/object/public/avatars/${path}?v=${Date.now()}`;
+          await saveProfile({ photo: publicUrl });
+          await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${session.user.id}`, {
+            method: "PATCH", headers: sbHeaders(),
+            body: JSON.stringify({ avatar_url: publicUrl }) }).catch(() => {});
+        }
+      } catch (e) {}
+    }
   }
   async function loadFollowCounts() {
     if (!sbKey || !session?.user?.id) {
@@ -2205,7 +2428,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <View style={s.imageGrid}>
               {(showAllImages ? detail.images : detail.images.slice(0,2)).map((im,i)=>(
                 <Pressable key={i} style={s.imageCell}
-                  onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${im.file_path}`}); }}
+                  onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${im.file_path}`});
+                    Alert.alert("Capa atualizada 🎬","Esta imagem agora é a capa do seu perfil."); }}
                   onLongPress={()=>Linking.openURL(`https://image.tmdb.org/t/p/original${im.file_path}`)}>
                   <Image source={{uri:`https://image.tmdb.org/t/p/w342${im.file_path}`}} style={s.imageThumb} />
                 </Pressable>))}
@@ -2220,7 +2444,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={s.h2}>{detail.number_of_seasons} temporada(s) · {detail.number_of_episodes} episódios</Text>
 {detail.seasons.filter(x=>x.season_number>0).map(season=>(
               <Pressable key={season.id} style={s.libraryRow}
-                onPress={()=>setOpenSeason(openSeason===season.season_number?null:season.season_number)}>
+                onPress={async()=>{
+                  const opening = openSeason!==season.season_number;
+                  setOpenSeason(opening?season.season_number:null);
+                  if(opening && !episodes.some(ep=>ep.season_number===season.season_number)){
+                    try { const sd = await tmdb(`/tv/${detail.id}/season/${season.season_number}`);
+                      setEpisodes((prev)=>[...prev, ...(sd.episodes||[])]);
+                    } catch(e) {}
+                  }
+                }}>
                 <Text style={[s.body,{flex:1,fontWeight:"700"}]}>Temp. {season.season_number}</Text>
                 <Text style={s.sub}>{season.episode_count} episódios · {season.air_date||""}</Text>
                 <Text style={s.amber}>{openSeason===season.season_number?"↑":"↓"}</Text>
@@ -2234,13 +2466,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               const done = !!(myState[eid] && myState[eid].watched);
               return (
                 <View key={eid} style={s.episodeRow}>
-                  {ep.still_path
-                    ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${ep.still_path}`}} style={s.episodeThumb} />
-                    : <View style={[s.episodeThumb,s.posterFallback]} />}
-                  <View style={{flex:1}}>
+                  <Pressable onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
+                    {ep.still_path
+                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${ep.still_path}`}} style={s.episodeThumb} />
+                      : <View style={[s.episodeThumb,s.posterFallback]} />}
+                  </Pressable>
+                  <Pressable style={{flex:1}} onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
                     <Text style={[s.body,{fontWeight:"700"}]}>T{ep.season_number}E{ep.episode_number} · {ep.name}</Text>
-                    <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""}</Text>
-                  </View>
+                    <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""} · toque para abrir</Text>
+                  </Pressable>
 <View style={s.row}>
                     {["😍","😢","😱","🤯"].map(f=>(
                       <Pressable key={f} onPress={async()=>{
@@ -2253,11 +2487,15 @@ onPress={async()=>{
                       const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
                         && !(myState[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
                       const apply = async(markPrevious)=>{
-                        const next={...myState,[eid]:{watched:!done}};
+                        const next={...myState,[eid]:{...(myState[eid]||{}),watched:!done,
+                          runtime:ep.runtime||detail.episode_run_time?.[0]||45}};
                         if(markPrevious) previous.forEach(x=>{
-                          next[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]={watched:true};});
+                          const k=`ep-${detail.id}-${x.season_number}-${x.episode_number}`;
+                          next[k]={...(next[k]||{}),watched:true,
+                            runtime:x.runtime||detail.episode_run_time?.[0]||45};});
                         setMyState(next);
                         await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                        pushState(next);
                       };
                       if(!done && previous.length){
                         Alert.alert("Marcar episódios anteriores como assistido?",
@@ -2272,9 +2510,17 @@ onPress={async()=>{
             })}
           </> : null}
           {detail.belongs_to_collection ? <>
-            <Text style={s.h2}>{detail.belongs_to_collection.name}</Text>
-            {detail.belongs_to_collection.poster_path
-              ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${detail.belongs_to_collection.poster_path}`}} style={s.castPhoto} /> : null}
+            <Text style={s.h2}>Coleção</Text>
+            <Pressable style={s.watchCard} onPress={()=>openCollection(detail.belongs_to_collection)}>
+              {detail.belongs_to_collection.poster_path
+                ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${detail.belongs_to_collection.poster_path}`}} style={s.watchPoster} />
+                : <View style={[s.watchPoster,s.posterFallback]} />}
+              <View style={{flex:1}}>
+                <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{detail.belongs_to_collection.name}</Text>
+                <Text style={s.sub}>Toque para ver todos os filmes da coleção</Text>
+              </View>
+              <Text style={[s.amber,{fontSize:20}]}>›</Text>
+            </Pressable>
           </> : null}
           {detail.crew?.length ? <>
             <Text style={s.h2}>Equipe</Text>
@@ -2407,7 +2653,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v17:24</Text>
+        <Text style={s.brand}>● Binge Theory · v21:40</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2451,26 +2697,25 @@ onPress={async()=>{
                         <Text style={s.amber}>{done}/{total} episódios</Text>
 <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </Pressable>
-                      <Pressable style={s.checkBtn} onPress={(e)=>{ e.stopPropagation?.();
-                        const last=releasedInfo[x.id]?.last;
-                        if(last) setEpisodeDetail({series:x,ep:last});
-}}><Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
+                      <Pressable style={s.checkBtn} onPress={()=>markNextEpisode(x)}
+                        accessibilityLabel="Marcar próximo episódio como assistido">
+                        <Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
                     </View>);})}
-              <Text style={s.sub}>Toque no ✓ para abrir a página do episódio.</Text>
+              <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
                 : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     {calendar.map((c,i)=>{
                       const days=Math.ceil((new Date(c.air_date)-new Date(new Date().toDateString()))/86400000);
-                      return (<View key={i} style={s.soonCard}>
+                      return (<Pressable key={i} style={s.soonCard}
+                        onPress={()=>openDetail({id:c.id,media_type:"tv",title:c.title,poster_path:c.poster_path})}>
                         {c.poster_path
                           ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.soonPoster} />
                           : <View style={[s.soonPoster,s.posterFallback]} />}
-                        <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]}>{c.title}</Text>
-                        <Text style={[s.sub,{textAlign:"center"}]}>T{c.season_number}E{c.episode_number}</Text>
-                        <Text style={[s.amber,{textAlign:"center"}]}>{days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}</Text>
-                      </View>);})}
+                        <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{c.title}</Text>
+                        <Text style={[s.sub,{textAlign:"center"}]}>T{c.season_number} E{c.episode_number} · {days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}</Text>
+                      </Pressable>);})}
                   </ScrollView>}
               <Pressable style={s.bigPrimary} onPress={()=>{
                 const pool=saved.length?saved:items;
@@ -2487,11 +2732,19 @@ onPress={async()=>{
               <Text style={s.h2}>Calendário de episódios</Text>
               {calendar.length === 0
                 ? <Text style={s.body}>Salve séries na sua lista para ver aqui as datas dos próximos episódios.</Text>
-                : calendar.map((c,i) => (
-                  <View key={i} style={s.card}>
-                    <Text style={s.body}><Text style={{fontWeight:"800"}}>{c.title}</Text></Text>
-                    <Text style={s.sub}>T{c.ep.season_number} E{c.ep.episode_number} · {c.ep.air_date} · </Text>
-                  </View>))}
+                : <View style={s.calendarGrid}>
+                    {calendar.map((c,i) => {
+                      const days=Math.ceil((new Date(c.air_date)-new Date(new Date().toDateString()))/86400000);
+                      return (<Pressable key={i} style={s.calendarCell}
+                        onPress={()=>openDetail({id:c.id,media_type:"tv",title:c.title,poster_path:c.poster_path})}>
+                        {c.poster_path
+                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.calendarPoster} />
+                          : <View style={[s.calendarPoster,s.posterFallback]}><Text style={s.posterText}>{c.title}</Text></View>}
+                        <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{c.title}</Text>
+                        <Text style={[s.amber,{textAlign:"center"}]}>T{c.season_number} E{c.episode_number} · {days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}</Text>
+                        <Text style={[s.sub,{textAlign:"center"}]}>{c.air_date}</Text>
+                      </Pressable>);})}
+                  </View>}
               <Pressable style={s.bigPrimary} onPress={() => setTab("Buscar")}>
                 <Text style={s.bigPrimaryText}>Buscar o que assistir</Text>
               </Pressable>
@@ -2521,12 +2774,20 @@ onPress={async()=>{
                         const pick=!!(myState[id]&&myState[id].pick);
                         return (
 <View key={id} style={s.libraryRow}>
-                            {awardMedia[title.replace(/🏆/g,"").trim()]?.img
-                              ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[title.replace(/🏆/g,"").trim()].img}`}} style={s.awardThumb} />
-                              : <View style={[s.awardThumb,s.posterFallback]} />}
-                            <Pressable style={{flex:1}} onPress={()=>{
-                              const hit=awardMedia[title.replace(/🏆/g,"").trim()];
-                              if(hit) openDetail(hit); else resolveAwardItem(title);
+                            <Pressable onPress={async()=>{
+                              const hit=awardMedia[title.replace(/🏆/g,"").trim()] || await resolveAwardItem(title);
+                              if(hit) openDetail(hit);
+                              else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
+                            }}>
+                              {awardMedia[title.replace(/🏆/g,"").trim()]?.img
+                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[title.replace(/🏆/g,"").trim()].img}`}} style={s.awardThumb} />
+                                : <View style={[s.awardThumb,s.posterFallback,{justifyContent:"center",alignItems:"center"}]}>
+                                    <Text style={{fontSize:20}}>🎬</Text></View>}
+                            </Pressable>
+                            <Pressable style={{flex:1}} onPress={async()=>{
+                              const hit=awardMedia[title.replace(/🏆/g,"").trim()] || await resolveAwardItem(title);
+                              if(hit) openDetail(hit);
+                              else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
                             }}><Text style={s.body}>{title} <Text style={s.amber}>›</Text></Text></Pressable>
                             <Pressable style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
                               const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
@@ -2612,16 +2873,22 @@ onPress={async()=>{
                 <Text style={s.pill}>Catálogo ligado</Text>
               </View>
               {(() => {
-                const watched = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
+                const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
+                const epWatched = watchedEntries.filter(([k]) => k.startsWith("ep-"));
+                const movieWatched = watchedEntries.filter(([k]) => k.startsWith("movie-"));
+                const watchedCount = epWatched.length + movieWatched.length;
                 const comments = Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0);
                 const ratings = Object.values(myState).filter(v=>v.rating).length;
-                const points = watched.length*10 + comments*5 + ratings*3 + saved.length*2;
+                const points = watchedCount*10 + comments*5 + ratings*3 + saved.length*2;
                 const level = points>=1000?"Cineasta Master":points>=500?"Diretor":points>=250?"Crítico":points>=100?"Cinéfilo":points>=30?"Espectador":"Iniciante";
                 const nextAt = points>=1000?1000:points>=500?1000:points>=250?500:points>=100?250:points>=30?100:30;
                 const films = saved.filter(x=>x.media_type==="movie");
                 const series = saved.filter(x=>x.media_type==="tv");
-                const hours = Math.round(watched.length*1.8);
-                const pending = saved.filter(x=>myState[x.media_type+"-"+x.id]?.watched && !myState[x.media_type+"-"+x.id]?.rating);
+                // Tempo real: duração guardada ao marcar; registros antigos
+                // sem duração usam média de filme/episódio só como estimativa.
+                const minutes = movieWatched.reduce((n,[,v])=>n+(v.runtime||110),0)
+                  + epWatched.reduce((n,[,v])=>n+(v.runtime||45),0);
+                const hours = Math.round(minutes/60);
                 const topRated = saved.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
@@ -2647,7 +2914,7 @@ onPress={async()=>{
                     <Text style={s.amber}>{points} / {nextAt} pontos · {Math.min(100,Math.round(points/nextAt*100))}%</Text>
                   </View>
                   <View style={s.statsGrid}>
-                    {[[watched.length,"Assistidos"],[films.length,"Filmes"],[hours+"h","Tempo total"],
+                    {[[watchedCount,"Assistidos"],[movieWatched.length,"Filmes"],[hours+"h","Tempo total"],
                       [followCounts.seguindo,"Seguindo"],[followCounts.seguidores,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
                       <View key={label} style={s.statBox}>
                         <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
@@ -2668,11 +2935,35 @@ onPress={async()=>{
                   <TextInput style={s.search} placeholder="Seu @ do X"
                     placeholderTextColor={C.muted} value={profile.x} autoCapitalize="none"
                     onChangeText={(t)=>saveProfile({x:t})} />
+                  <Text style={s.h2}>Foto de perfil</Text>
+                  <View style={[s.row,{justifyContent:"center"}]}>
+                    <Pressable style={s.actionPill} onPress={pickProfilePhoto}>
+                      <Text style={s.actionText}>📷 Escolher foto da galeria</Text></Pressable>
+                    {profile.photo ? (
+                      <Pressable style={s.actionPill} onPress={()=>saveProfile({photo:""})}>
+                        <Text style={s.actionText}>Remover foto</Text></Pressable>) : null}
+                  </View>
+                  <Text style={s.h2}>Capa do perfil</Text>
+                  <Text style={s.body}>Toque num pôster dos seus títulos para usar como capa. Na página de um filme/série, tocar numa imagem também define a capa.</Text>
+                  {saved.filter(x=>x.poster_path).length===0
+                    ? <Text style={s.body}>Salve títulos em Buscar para escolher a capa aqui.</Text>
+                    : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        {saved.filter(x=>x.poster_path).map(x=>(
+                          <Pressable key={"capa"+x.media_type+x.id} style={s.castCard}
+                            onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`});
+                              Alert.alert("Capa atualizada 🎬", `A capa do seu perfil agora é ${x.title}.`); }}>
+                            <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.castPhoto} />
+                            <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                          </Pressable>))}
+                      </ScrollView>}
+                  {profile.bg ? (
+                    <Pressable style={[s.actionPill,{alignSelf:"center"}]} onPress={()=>saveProfile({bg:null})}>
+                      <Text style={s.actionText}>Remover capa</Text></Pressable>) : null}
                   <Text style={s.h2}>Avatar</Text>
                   <Text style={s.body}>Personagens e clima de cinema: heróis, vilões, cientistas malucos e clássicos.</Text>
                   <View style={s.row}>
                     {["🎬","🍿","🕶️","🤠","🦸","🦹","👽","🧙","🕵️","🚀","🎭","🧪","🛸","⚡","🛡️","👑","🤖","🧛","🐺","🦇"].map(a=>(
-                      <Pressable key={a} style={s.starBtn} onPress={()=>saveProfile({avatar:a})}>
+                      <Pressable key={a} style={s.starBtn} onPress={()=>saveProfile({avatar:a,photo:""})}>
                         <Text style={{fontSize:24}}>{a}</Text></Pressable>))}
                   </View>
 
@@ -2705,8 +2996,7 @@ onPress={async()=>{
                     </>);
                   })()}
                   <Text style={s.h2}>Sua biblioteca</Text>
-{[["◷","Histórico",watched.length],["☰","Listas pessoais",lists.length],
-                      ["?","Avaliação pendente",pending.length],
+{[["◷","Histórico",watchedCount],["☰","Listas pessoais",lists.length],
                       ["♥","Avaliações",ratings],["★","Mais bem avaliados",topRated.length]].map(([icon,label,count])=>(
                       <View key={label} style={s.libraryRow}>
                         <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{icon}</Text></View>
@@ -2714,10 +3004,6 @@ onPress={async()=>{
                         <Text style={s.libraryCount}>{count}</Text>
                         <Text style={s.amber}>›</Text>
                       </View>))}
-                  <Text style={s.h2}>Avaliações pendentes</Text>
-                  {pending.length===0?<Text style={s.body}>Nada pendente. Assistiu, avaliou!</Text>
-                    :pending.map(x=>(<Pressable key={"pend"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
-                      <Text style={s.bigGhostText}>{x.title}</Text><Text style={s.amber}>Avaliar ★</Text></Pressable>))}
                   <Text style={s.h2}>Mais bem avaliados por você</Text>
                   {topRated.length===0?<Text style={s.body}>Avalie títulos para montar seu ranking.</Text>
                     :topRated.map(x=>(<Pressable key={"top"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
@@ -2736,13 +3022,13 @@ onPress={async()=>{
                     placeholderTextColor={C.muted} value={profile.instagram}
                     onChangeText={(t)=>saveProfile({instagram:t})} autoCapitalize="none" />
                   <Pressable style={s.bigPrimary} onPress={()=>Share.share({
-                    message:`🎬 No Binge Theory sou nível ${level}, com ${points} pontos, ${watched.length} títulos assistidos e ${hours}h de cinema! ${profile.instagram?"@"+profile.instagram.replace("@",""):""}`})}>
+                    message:`🎬 No Binge Theory sou nível ${level}, com ${points} pontos, ${watchedCount} títulos/episódios assistidos e ${hours}h de cinema! ${profile.instagram?"@"+profile.instagram.replace("@",""):""}`})}>
                     <Text style={s.bigPrimaryText}>Compartilhar minha classificação</Text>
                   </Pressable>
                   <Text style={s.sub}>Abre a folha de compartilhamento — escolha Instagram para postar ou mandar para os stories.</Text>
                   <Text style={s.h2}>Review do ano</Text>
                   <View style={s.card}>
-                    <Text style={s.body}>Seu {new Date().getFullYear()} até agora: {watched.length} títulos assistidos, {hours}h de tela, {ratings} avaliações, {comments} comentários, nível {level}.</Text>
+                    <Text style={s.body}>Seu {new Date().getFullYear()} até agora: {watchedCount} títulos/episódios assistidos, {hours}h de tela, {ratings} avaliações, {comments} comentários, nível {level}.</Text>
                     <Text style={s.sub}>Em dezembro, o review completo do ano aparece aqui.</Text>
                   </View>
                 </>);
@@ -2847,10 +3133,16 @@ onPress={async()=>{
             </View>))}
         </ScrollView>
       )}
-      {tab === "Buscar" && !!query && (loading
-        ? <ActivityIndicator color={C.amber} size="large" />
-        : <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
+      {tab === "Buscar" && !!query && (
+        <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
             contentContainerStyle={s.grid}
+            ListEmptyComponent={loading
+              ? <ActivityIndicator color={C.amber} size="large" />
+              : <Text style={[s.body,{textAlign:"center"}]}>Nada encontrado para "{query}". Confira a grafia ou tente o título original em inglês.</Text>}
+            ListFooterComponent={searchHasMore ? (
+              <Pressable style={s.bigGhost} onPress={loadMoreSearch}>
+                <Text style={[s.bigGhostText,{textAlign:"center"}]}>{loading ? "Carregando…" : "Carregar mais resultados"}</Text>
+              </Pressable>) : null}
             renderItem={({ item }) => {
               const title = item.title || item.name;
               const img = item.poster_path || item.profile_path;
@@ -2861,8 +3153,9 @@ onPress={async()=>{
                     : <View style={[s.poster, s.posterFallback]}><Text style={s.posterText}>{title}</Text></View>}
                   <Text style={s.tileTitle} numberOfLines={2}>{title}</Text>
                   <Text style={s.amber}>
-                    {item.media_type === "person" ? (item.known_for_department || "Pessoa")
-                      : `${item.media_type === "tv" ? "Série" : "Filme"} · ★ ${(item.vote_average || 0).toFixed(1)}`}
+                    {item.media_type === "person"
+                      ? `${item.known_for_department === "Directing" ? "Direção" : item.known_for_department === "Acting" ? "Atuação" : (item.known_for_department || "Pessoa")}${item.known_for?.[0] ? " · " + (item.known_for[0].title || item.known_for[0].name || "") : ""}`
+                      : `${item.media_type === "tv" ? "Série" : "Filme"}${(item.release_date || item.first_air_date) ? " · " + (item.release_date || item.first_air_date).slice(0,4) : ""} · ★ ${(item.vote_average || 0).toFixed(1)}`}
                   </Text>
                 </Pressable>
               );
@@ -2876,20 +3169,34 @@ onPress={async()=>{
             <View style={{padding:20,paddingTop:120,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setEpisodeDetail(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
-              <Text style={s.amber}>{(episodeDetail.series.title||"").toUpperCase()} ›</Text>
+              <Pressable onPress={()=>{ const sr=episodeDetail.series; setEpisodeDetail(null);
+                  openDetail({id:sr.id,media_type:"tv",title:sr.title,poster_path:sr.poster_path}); }}>
+                <Text style={s.amber}>{(episodeDetail.series.title||"").toUpperCase()} ›</Text>
+              </Pressable>
               <Text style={s.h1}>T{episodeDetail.ep.season_number}E{episodeDetail.ep.episode_number}: {episodeDetail.ep.name}</Text>
               <Text style={s.body}>{episodeDetail.ep.air_date||""}{episodeDetail.ep.runtime?` · ${episodeDetail.ep.runtime}min`:""} · ★ {(episodeDetail.ep.vote_average||0).toFixed(1)}</Text>
               {episodeDetail.ep.overview ? <Text style={s.body}>{episodeDetail.ep.overview}</Text> : null}
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
-                const save=async(patch)=>{ const next={...myState,[eid]:{...st,...patch}};
+                const save=async(patch)=>{ const next={...myState,[eid]:{...st,...patch,
+                    runtime:episodeDetail.ep.runtime||st.runtime||45}};
                   setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next); };
                 return (<>
-                  <View style={s.row}>
-<Pressable style={[s.bigPrimary,{flex:1,marginTop:0}]} onPress={()=>save({watched:!st.watched})}>
-                      <Text style={s.bigPrimaryText}>{st.watched?"✓ Assistido":"Marcar assistido"}</Text></Pressable>
-                    <Pressable style={s.shareBtn} onPress={()=>Share.share({message:`${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — Binge Theory`})}>
-                      <Text style={[s.actionText,{textAlign:"center"}]}>Compartilhar</Text></Pressable>
+                  <Pressable style={[s.bigPrimary,{marginTop:4}]} onPress={()=>save({watched:!st.watched})}>
+                    <Text style={s.bigPrimaryText}>{st.watched?"✓ Assistido — toque para desmarcar":"Marcar assistido"}</Text>
+                  </Pressable>
+                  <View style={[s.row,{flexWrap:"nowrap"}]}>
+                    <Pressable style={s.smallBtn} onPress={()=>{
+                      const img=episodeDetail.ep.still_path||episodeDetail.series.poster_path;
+                      const msg=`🎬 ${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — ${episodeDetail.ep.name} · Binge Theory`;
+                      if(img) shareImageFile(img,msg); else Share.share({message:msg});
+                    }}><Text style={s.smallBtnText}>Instagram / Story</Text></Pressable>
+                    <Pressable style={s.smallBtn} onPress={()=>shareOnX(
+                      `🎬 ${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — ${episodeDetail.ep.name} · via Binge Theory`)}>
+                      <Text style={s.smallBtnText}>Postar no X</Text></Pressable>
+                    <Pressable style={s.smallBtn} onPress={()=>Share.share({
+                      message:`🎬 ${episodeDetail.series.title} T${episodeDetail.ep.season_number}E${episodeDetail.ep.episode_number} — ${episodeDetail.ep.name} · Binge Theory`})}>
+                      <Text style={s.smallBtnText}>Compartilhar</Text></Pressable>
                   </View>
                   <Text style={s.h2}>Avalie este episódio</Text>
                   <View style={s.row}>
@@ -2924,12 +3231,13 @@ onPress={async()=>{
                       </View>))}
                   <TextInput style={s.input} placeholder="Comentar este episódio… (cole link de imagem/GIF para postar)"
                     placeholderTextColor="#8a7a5c" value={epComment} onChangeText={setEpComment} />
-                  <View style={s.row}>
-                    <Pressable style={[s.genreChip,!epSpoilerOn&&s.pillOn]} onPress={()=>setEpSpoilerOn(false)}>
-                      <Text style={s.actionText}>Sem spoiler</Text></Pressable>
-                    <Pressable style={[s.genreChip,epSpoilerOn&&s.pillOn]} onPress={()=>setEpSpoilerOn(true)}>
-                      <Text style={s.actionText}>⚠️ Com spoiler</Text></Pressable>
-                    <Pressable style={s.bigPrimary} onPress={async()=>{
+                  <View style={[s.row,{flexWrap:"nowrap"}]}>
+                    <Pressable style={[s.smallBtn,!epSpoilerOn&&s.actionOn]} onPress={()=>setEpSpoilerOn(false)}>
+                      <Text style={s.smallBtnText}>Sem spoiler</Text></Pressable>
+                    <Pressable style={[s.smallBtn,epSpoilerOn&&s.actionOn]} onPress={()=>setEpSpoilerOn(true)}>
+                      <Text style={s.smallBtnText}>⚠️ Com spoiler</Text></Pressable>
+                  </View>
+                  <Pressable style={[s.bigPrimary,{marginTop:10,marginBottom:24}]} onPress={async()=>{
                       const body=epComment.trim(); if(!body) return;
                       if (hasOffensiveWord(body)) {
                         Alert.alert("Comentário bloqueado",
@@ -2945,13 +3253,44 @@ onPress={async()=>{
                             season:episodeDetail.ep.season_number,episode:episodeDetail.ep.episode_number,
                             body,spoiler:epSpoilerOn})});
                       }catch(err){} }
-                    }}><Text style={s.bigPrimaryText}>Publicar</Text></Pressable>
-                  </View>
+                    }}><Text style={s.bigPrimaryText}>Publicar comentário</Text></Pressable>
                 </>); })()}
             </View>
           </ScrollView>
         </View>)}
 
+      {collectionDetail && (
+        <View style={s.episodeOverlay}>
+          <ScrollView showsVerticalScrollIndicator={false}>
+            <View style={{padding:20,paddingTop:64,gap:10}}>
+              <Pressable style={s.genreChip} onPress={()=>setCollectionDetail(null)}>
+                <Text style={s.actionText}>✕ Fechar</Text></Pressable>
+              {collectionDetail.backdrop_path
+                ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${collectionDetail.backdrop_path}`}} style={s.hero} />
+                : collectionDetail.poster_path
+                  ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${collectionDetail.poster_path}`}} style={[s.castPhoto,{alignSelf:"center"}]} /> : null}
+              <Text style={[s.h1,{textAlign:"center"}]}>{collectionDetail.name}</Text>
+              {collectionDetail.loading
+                ? <><ActivityIndicator color={C.amber} size="large" />
+                    <Text style={[s.body,{textAlign:"center"}]}>Carregando os filmes da coleção…</Text></>
+                : collectionDetail.parts.length===0
+                  ? <Text style={[s.body,{textAlign:"center"}]}>Não consegui listar os filmes desta coleção agora. Confira a conexão e tente de novo.</Text>
+                  : <View style={s.calendarGrid}>
+                      {collectionDetail.parts.map((x)=>(
+                        <Pressable key={x.id} style={s.calendarCell}
+                          onPress={()=>{ setCollectionDetail(null); openDetail(x); }}>
+                          {x.poster_path
+                            ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.calendarPoster} />
+                            : <View style={[s.calendarPoster,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                          <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{x.title}</Text>
+                          <Text style={[s.amber,{textAlign:"center"}]}>{(x.release_date||"").slice(0,4)} · ★ {(x.vote_average||0).toFixed(1)}</Text>
+                          <Text style={[s.sub,{textAlign:"center"}]}>{myState["movie-"+x.id]?.watched?"✓ Assistido":"Toque para abrir"}</Text>
+                        </Pressable>))}
+                    </View>}
+            </View>
+          </ScrollView>
+        </View>
+      )}
       {onboardStep !== null && (() => {
         const slides = [
           { icon: "🎬", title: "Bem-vindo ao Binge Theory",
@@ -3103,30 +3442,42 @@ onPress={async()=>{
               const fundo=label.includes("Fundo");
               const img=fundo?(shareCard.backdrop_path||shareCard.poster_path):shareCard.poster_path;
               return (<>
+                {(()=>{ const mine=myState[(shareCard.media_type||"movie")+"-"+shareCard.id]||{};
+                  const myStars=mine.rating?("★".repeat(mine.rating)+"☆".repeat(5-mine.rating)):"";
+                  const msg=`🎬 ${shareCard.title||shareCard.name}${mine.rating?` — minha nota: ${myStars} (${mine.rating}/5)`:""} · Binge Theory`;
+                  return (<>
                 <View style={[s.sharePreview,{aspectRatio:ratio}]}>
                   {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}} style={s.shareImg} /> : null}
                   <View style={s.shareShade}>
                     <Text style={[s.h1,{textAlign:"center"}]}>{shareCard.title||shareCard.name}</Text>
-                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
+                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
+                    {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:20}]}>{myStars} <Text style={{fontSize:14}}>minha nota {mine.rating}/5</Text></Text>
+                      : <Text style={[s.sub,{textAlign:"center"}]}>Avalie o título para sua nota entrar no cartão</Text>}
                     <View style={s.sectionHead}>
                       <Text style={s.sub}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
                       <Text style={s.amber}>● Binge Theory</Text>
                     </View>
                   </View>
                 </View>
-                <Text style={[s.body,{textAlign:"center",fontWeight:"800"}]}>{label}</Text>
+                <Text style={[s.body,{textAlign:"center",fontWeight:"800"}]}>Formato: {label}</Text>
                 <View style={[s.row,{justifyContent:"center"}]}>
-                  {formats.map((_,i)=>(
-                    <Pressable key={i} onPress={()=>setShareFormat(i)}>
-                      <Text style={{color:i===shareFormat?"#c9974f":"#5a4a33",fontSize:20}}>●</Text>
+                  {formats.map(([fl],i)=>(
+                    <Pressable key={fl} style={[s.genreChip,shareFormat===i&&s.pillOn]}
+                      onPress={()=>setShareFormat(i)}>
+                      <Text style={[s.actionText,{fontSize:12}]}>{fl}</Text>
                     </Pressable>))}
                 </View>
-                <Pressable style={s.bigPrimary} onPress={()=>Share.share({
-                  message:`🎬 ${shareCard.title||shareCard.name} — assistindo no Binge Theory`,
-                  url: img?`https://image.tmdb.org/t/p/original${img}`:undefined })}>
-                  <Text style={s.bigPrimaryText}>Compartilhar agora</Text></Pressable>
-                <Pressable onPress={()=>Share.share({message:`🎬 ${shareCard.title||shareCard.name} — no Binge Theory`})}>
-                  <Text style={[s.sub,{textAlign:"center"}]}>Compartilhar sem imagem</Text></Pressable>
+                <Pressable style={s.bigPrimary} onPress={()=>{
+                    if(img) shareImageFile(img,msg); else Share.share({message:msg}); }}>
+                  <Text style={s.bigPrimaryText}>Enviar imagem — Instagram / Story</Text></Pressable>
+                <Text style={[s.sub,{textAlign:"center"}]}>Abre a folha do iPhone com a imagem: escolha Instagram e depois Story ou publicação.</Text>
+                <View style={[s.row,{flexWrap:"nowrap"}]}>
+                  <Pressable style={s.smallBtn} onPress={()=>shareOnX(msg)}>
+                    <Text style={s.smallBtnText}>Postar no X</Text></Pressable>
+                  <Pressable style={s.smallBtn} onPress={()=>Share.share({message:msg})}>
+                    <Text style={s.smallBtnText}>Só o texto</Text></Pressable>
+                </View>
+                  </>); })()}
               </>); })()}
           </ScrollView>
         </View>)}
@@ -3144,9 +3495,9 @@ onPress={async()=>{
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   pad: { padding: 20, paddingBottom: 110 },
-  brand: { color: C.bone, fontSize: 22, fontWeight: "800" },
-  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10 },
-  h2: { color: C.bone, fontSize: 16, fontWeight: "700", marginTop: 24, marginBottom: 10 },
+  brand: { color: C.bone, fontSize: 22, fontWeight: "800", textAlign: "center" },
+  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10, textAlign: "center" },
+  h2: { color: C.bone, fontSize: 16, fontWeight: "700", marginTop: 24, marginBottom: 10, textAlign: "center" },
   sub: { color: C.muted, marginBottom: 12 },
   body: { color: C.bone, fontSize: 14, lineHeight: 20, marginVertical: 6 },
   amber: { color: C.amber, fontSize: 13, fontWeight: "700" },
@@ -3263,6 +3614,9 @@ const s = StyleSheet.create({
     borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center",
     paddingHorizontal: 6 },
   smallBtnText: { color: "#e8e0d0", fontWeight: "800", fontSize: 13, textAlign: "center" },
+  calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+  calendarCell: { width: "30%", flexGrow: 1, maxWidth: "32%" },
+  calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: "#2a2118" },
   card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 6 },
 });
