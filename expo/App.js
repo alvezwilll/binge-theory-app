@@ -1275,6 +1275,38 @@ export default function App() {
   const [blocked, setBlocked] = useState([]);
   const [reported, setReported] = useState([]);
   const searchTimer = useRef(null);
+  const myStateRef = useRef({});
+  const savedRef = useRef([]);
+  const profileRef = useRef(null);
+  const [expandRow, setExpandRow] = useState(null);
+  const [librarySection, setLibrarySection] = useState(null);
+  useEffect(() => { myStateRef.current = myState; }, [myState]);
+  useEffect(() => { savedRef.current = saved; }, [saved]);
+  useEffect(() => { profileRef.current = profile; }, [profile]);
+  // Biblioteca do perfil = Quero ver (saved) + tudo que já foi assistido,
+  // curtido, favoritado ou avaliado (myState com metadados). Antes o Perfil
+  // lia só de "saved", então marcar Assistido/Curtido num filme que não
+  // estava em Quero ver não fazia o filme aparecer no perfil.
+  function isFavorite(st) {
+    if (!st) return false;
+    return st.favorite === true || (st.favorite === undefined && !!st.liked);
+  }
+  function libraryTitles() {
+    const map = new Map();
+    for (const x of savedRef.current) {
+      if (typeof x === "string") continue;
+      map.set(x.media_type + "-" + x.id, x);
+    }
+    for (const [k, v] of Object.entries(myStateRef.current)) {
+      const m = k.match(/^(movie|tv)-(\d+)$/);
+      if (!m || !(v.watched || v.liked || v.favorite || v.rating)) continue;
+      if (!map.has(k)) {
+        map.set(k, v.meta || { id: Number(m[2]), media_type: m[1],
+          title: "Carregando…", poster_path: null, vote_average: 0 });
+      }
+    }
+    return [...map.values()];
+  }
 
   useEffect(() => {
     AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile","binge_guest","binge_blocked","binge_reported"]).then((pairs) => {
@@ -1322,17 +1354,19 @@ export default function App() {
   const savedIds = saved.map((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id));
   async function toggleSaved(item) {
     const id = item.media_type + "-" + item.id;
-    const exists = savedIds.includes(id);
+    const cur = savedRef.current;
+    const exists = cur.some((x) => typeof x !== "string" && x.media_type + "-" + x.id === id);
     const next = exists
-      ? saved.filter((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id) !== id)
-      : [...saved, { id: item.id, media_type: item.media_type,
+      ? cur.filter((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id) !== id)
+      : [...cur, { id: item.id, media_type: item.media_type,
           title: item.title || item.name, poster_path: item.poster_path,
           vote_average: item.vote_average }];
     setSaved(next);
     await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
     if (session && sbKey) {
       try {
-        if (exists) {
+        const st = myStateRef.current[id] || {};
+        if (exists && !(st.watched || st.liked || st.favorite || st.rating)) {
           await fetch(`${sbUrl}/rest/v1/user_titles?tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`, {
             method: "DELETE",
             headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` },
@@ -1343,7 +1377,8 @@ export default function App() {
             headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
               "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
             body: JSON.stringify({ user_id: session.user.id, tmdb_id: item.id,
-              media_type: item.media_type, status: "want" }),
+              media_type: item.media_type,
+              status: (myStateRef.current[id] || {}).watched ? "watched" : "want" }),
           });
         }
       } catch (e) {}
@@ -1402,7 +1437,7 @@ export default function App() {
   function search(q) {
     setQuery(q);
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    if (q.trim().length < 2) { setSearchHasMore(false); loadTrending(); return; }
+    if (q.trim().length < 2) { setSearchHasMore(false); setGenreFilter(null); loadTrending(); return; }
     searchTimer.current = setTimeout(async () => {
       setLoading(true);
       try {
@@ -1495,9 +1530,10 @@ export default function App() {
           const h = { apikey: sbKey, Authorization: `Bearer ${session.access_token}` };
           const me = session.user.id;
           try {
-            for (const t of ["activity","comments","follows","user_titles","user_state","lists"]) {
-              const col = t === "follows" ? "follower_id" : "user_id";
-              await fetch(`${sbUrl}/rest/v1/${t}?${col}=eq.${me}`, { method: "DELETE", headers: h });
+            for (const t of ["activity","comments","follows","user_titles","user_state","lists","reports","blocks"]) {
+              const col = t === "follows" || t === "blocks" ? "follower_id" : t === "reports" ? "reporter_id" : "user_id";
+              const realCol = t === "blocks" ? "blocker_id" : col;
+              await fetch(`${sbUrl}/rest/v1/${t}?${realCol}=eq.${me}`, { method: "DELETE", headers: h });
             }
             await fetch(`${sbUrl}/rest/v1/follows?following_id=eq.${me}`, { method: "DELETE", headers: h });
             await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${me}`, { method: "DELETE", headers: h });
@@ -1638,39 +1674,60 @@ export default function App() {
     const s2 = sess || session;
     if (!s2 || !sbKey) return;
     try {
-      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,status`, {
+      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,status,rating`, {
         headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` },
       });
       const rows = await r.json();
-      if (Array.isArray(rows) && rows.length) {
-        const cloud = [];
-        for (const x of rows) {
-          let title = "Título " + x.tmdb_id, poster = null, vote = 0;
-          if (key) {
-            try {
-              const d = await tmdb(`/${x.media_type}/${x.tmdb_id}`);
-              title = d.title || d.name || title; poster = d.poster_path; vote = d.vote_average || 0;
-            } catch (e) {}
-          }
-          cloud.push({ id: x.tmdb_id, media_type: x.media_type, title,
-            poster_path: poster, vote_average: vote });
+      if (!Array.isArray(rows)) throw new Error("resposta inesperada");
+      // Mescla nuvem + aparelho: nada some. "want" vai para Quero ver;
+      // "watched" entra no estado pessoal (e assim no Perfil/biblioteca).
+      const wantMap = new Map();
+      for (const x of savedRef.current) {
+        if (typeof x !== "string") wantMap.set(x.media_type + "-" + x.id, x);
+      }
+      const stateNext = { ...myStateRef.current };
+      let stateChanged = false;
+      for (const x of rows) {
+        const k = x.media_type + "-" + x.tmdb_id;
+        let title = wantMap.get(k)?.title || stateNext[k]?.meta?.title || "Título " + x.tmdb_id;
+        let poster = wantMap.get(k)?.poster_path || stateNext[k]?.meta?.poster_path || null;
+        let vote = wantMap.get(k)?.vote_average || 0;
+        if (!poster || title.startsWith("Título ")) {
+          try {
+            const d = await tmdb(`/${x.media_type}/${x.tmdb_id}`);
+            title = d.title || d.name || title; poster = d.poster_path; vote = d.vote_average || 0;
+          } catch (e) {}
         }
-        setSaved(cloud);
-        await AsyncStorage.setItem("binge_saved", JSON.stringify(cloud));
-        setAuthMsg(`Lista sincronizada: ${cloud.length} títulos da sua conta.`);
-      } else if (saved.length) {
-        for (const x of saved) {
-          if (typeof x === "string") continue;
+        const meta = { id: x.tmdb_id, media_type: x.media_type, title,
+          poster_path: poster, vote_average: vote };
+        if (x.status === "watched") {
+          stateNext[k] = { ...(stateNext[k] || {}), watched: true, meta,
+            ...(x.rating ? { rating: x.rating } : {}) };
+          stateChanged = true;
+        } else if (!wantMap.has(k)) {
+          wantMap.set(k, meta);
+        }
+      }
+      // Sobe o que só existe neste aparelho.
+      for (const x of wantMap.values()) {
+        if (!rows.some((row) => row.tmdb_id === x.id && row.media_type === x.media_type)) {
           await fetch(`${sbUrl}/rest/v1/user_titles`, {
             method: "POST",
             headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}`,
               "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
             body: JSON.stringify({ user_id: s2.user.id, tmdb_id: x.id,
               media_type: x.media_type, status: "want" }),
-          });
+          }).catch(() => {});
         }
-        setAuthMsg(`Login feito. ${saved.length} título(s) deste aparelho enviados para a sua conta.`);
-      } else setAuthMsg("Login feito. Sua lista na nuvem está vazia por enquanto.");
+      }
+      const merged = [...wantMap.values()];
+      setSaved(merged);
+      await AsyncStorage.setItem("binge_saved", JSON.stringify(merged));
+      if (stateChanged) {
+        setMyState(stateNext);
+        await AsyncStorage.setItem("binge_my_state", JSON.stringify(stateNext));
+      }
+      setAuthMsg(`Sincronizado: ${merged.length} em Quero ver e sua biblioteca atualizada.`);
     } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
 
@@ -1777,7 +1834,9 @@ export default function App() {
           body: JSON.stringify({ display_name: p.name || null,
             bio: p.bio || null, instagram_handle: p.instagram || null,
             x_handle: p.x || null, bg_url: p.bg || null,
-            avatar_emoji: p.avatar || null }) });
+            avatar_emoji: p.avatar || null,
+            ...(p.photo && /^https?:/.test(p.photo) ? { avatar_url: p.photo } : {}),
+            ...(p.photo === "" ? { avatar_url: null } : {}) }) });
     } catch (err) {}
   }
   async function pullProfile(sess) {
@@ -1787,21 +1846,23 @@ export default function App() {
         { headers: sbHeaders(sess) });
       const rows = await r.json();
       const row = Array.isArray(rows) ? rows[0] : null;
-      if (row && (row.display_name || row.bio || row.bg_url)) {
+      let cloudPhoto = "";
+      try {
+        const rp = await fetch(
+          `${sbUrl}/rest/v1/profiles?select=avatar_url&id=eq.${sess.user.id}`,
+          { headers: sbHeaders(sess) });
+        const prow = await rp.json();
+        if (Array.isArray(prow) && prow[0]?.avatar_url) cloudPhoto = prow[0].avatar_url;
+      } catch (e) {}
+      if (row && (row.display_name || row.bio || row.bg_url || cloudPhoto)) {
         const next = { ...profile,
           name: row.display_name || profile.name,
           bio: row.bio || profile.bio || "",
           instagram: row.instagram_handle || profile.instagram || "",
           x: row.x_handle || profile.x || "",
           bg: row.bg_url || profile.bg || null,
-          avatar: row.avatar_emoji || profile.avatar };
-        try {
-          const rp = await fetch(
-            `${sbUrl}/rest/v1/profiles?select=avatar_url&id=eq.${sess.user.id}`,
-            { headers: sbHeaders(sess) });
-          const prow = await rp.json();
-          if (Array.isArray(prow) && prow[0]?.avatar_url) next.photo = prow[0].avatar_url;
-        } catch (e) {}
+          avatar: row.avatar_emoji || profile.avatar,
+          photo: cloudPhoto || profile.photo || "" };
         setProfile(next);
         await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
       } else {
@@ -1824,13 +1885,21 @@ export default function App() {
   }
   async function updateMy(item, patch) {
     const id = item.media_type + "-" + item.id;
-    const runtime = item.runtime || item.episode_run_time?.[0] || myState[id]?.runtime;
-    const next = { ...myState, [id]: { ...(myState[id] || {}), ...patch,
+    const base = myStateRef.current;
+    const runtime = item.runtime || item.episode_run_time?.[0] || base[id]?.runtime;
+    const meta = { id: item.id, media_type: item.media_type,
+      title: item.title || item.name || base[id]?.meta?.title,
+      poster_path: item.poster_path || base[id]?.meta?.poster_path || null,
+      vote_average: item.vote_average || base[id]?.meta?.vote_average || 0 };
+    const next = { ...base, [id]: { ...(base[id] || {}), ...patch, meta,
       ...(runtime ? { runtime } : {}) } };
+    myStateRef.current = next;
     setMyState(next);
     await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
     pushState(next);
-    if (session && sbKey && (patch.watched !== undefined || patch.rating !== undefined)) {
+    if (session && sbKey &&
+        (patch.watched !== undefined || patch.rating !== undefined ||
+         patch.liked !== undefined || patch.favorite !== undefined)) {
       try {
         await fetch(`${sbUrl}/rest/v1/user_titles`, {
           method: "POST",
@@ -1845,6 +1914,7 @@ export default function App() {
     }
     if (patch.rating) postActivity("rated", item, { rating: patch.rating });
     else if (patch.watched) postActivity("watched", item);
+    else if (patch.favorite) postActivity("liked", item);
     else if (patch.liked) postActivity("liked", item);
   }
   async function loadSections(type) {
@@ -1869,7 +1939,7 @@ export default function App() {
     } catch(e) {}
   }
   async function loadCalendar() {
-    const tvs = saved.filter(x=>x.media_type==="tv");
+    const tvs = libraryTitles().filter(x=>x.media_type==="tv");
     const out = [];
     for (const x of tvs) {
 try { const d = await tmdb(`/tv/${x.id}`);
@@ -2028,40 +2098,52 @@ try { const d = await tmdb(`/tv/${x.id}`);
   // Foto de perfil da galeria; tenta subir para a conta (bucket avatars) e,
   // se o storage ainda não existir, mantém no aparelho sem quebrar nada.
   async function pickProfilePhoto() {
-    if (!ImagePicker) {
-      Alert.alert("Foto de perfil", "Escolher foto da galeria só funciona no app instalável atualizado.");
-      return;
-    }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permissão negada",
-        "Ative o acesso às fotos nas definições do iPhone para escolher sua foto de perfil.");
-      return;
-    }
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7,
-    });
-    if (res.canceled || !res.assets?.[0]?.uri) return;
-    const uri = res.assets[0].uri;
-    await saveProfile({ photo: uri });
-    if (session?.access_token && sbKey) {
-      try {
-        const blob = await (await fetch(uri)).blob();
-        const path = `${session.user.id}.jpg`;
-        const up = await fetch(`${sbUrl}/storage/v1/object/avatars/${path}`, {
-          method: "POST",
-          headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "image/jpeg", "x-upsert": "true" },
-          body: blob,
-        });
-        if (up.ok) {
-          const publicUrl = `${sbUrl}/storage/v1/object/public/avatars/${path}?v=${Date.now()}`;
-          await saveProfile({ photo: publicUrl });
-          await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${session.user.id}`, {
-            method: "PATCH", headers: sbHeaders(),
-            body: JSON.stringify({ avatar_url: publicUrl }) }).catch(() => {});
-        }
-      } catch (e) {}
+    try {
+      if (!ImagePicker) {
+        Alert.alert("Foto de perfil",
+          "O seletor de fotos não carregou nesta versão. Atualize o app pelo TestFlight e tente de novo.");
+        return;
+      }
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        Alert.alert("Permissão negada",
+          "Ative o acesso às fotos em Ajustes → Binge Theory → Fotos para escolher sua foto de perfil.");
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7,
+      });
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+      const uri = res.assets[0].uri;
+      await saveProfile({ photo: uri });
+      let synced = false;
+      if (session?.access_token && sbKey) {
+        try {
+          const blob = await (await fetch(uri)).blob();
+          const path = `${session.user.id}.jpg`;
+          const up = await fetch(`${sbUrl}/storage/v1/object/avatars/${path}`, {
+            method: "POST",
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+              "Content-Type": "image/jpeg", "x-upsert": "true" },
+            body: blob,
+          });
+          if (up.ok) {
+            const publicUrl = `${sbUrl}/storage/v1/object/public/avatars/${path}?v=${Date.now()}`;
+            await saveProfile({ photo: publicUrl });
+            await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${session.user.id}`, {
+              method: "PATCH", headers: sbHeaders(),
+              body: JSON.stringify({ avatar_url: publicUrl }) }).catch(() => {});
+            synced = true;
+          }
+        } catch (e) {}
+      }
+      Alert.alert("Foto de perfil atualizada 📷",
+        synced ? "Sua foto já aparece no perfil e está salva na sua conta."
+          : "Sua foto já aparece no perfil neste aparelho. Para sincronizar na conta, o passo do SQL da foto precisa estar rodado no Supabase.");
+    } catch (e) {
+      Alert.alert("Não consegui trocar a foto",
+        "Algo falhou ao abrir a galeria. Tente de novo; se repetir, me mande print desta mensagem: " +
+        (e?.message || "erro desconhecido"));
     }
   }
   async function loadFollowCounts() {
@@ -2086,6 +2168,38 @@ try { const d = await tmdb(`/tv/${x.id}`);
   }
   useEffect(() => { loadFollowCounts(); }, [session?.user?.id, following.length]);
   useEffect(() => { if (session?.user?.id) loadModeration(); }, [session?.user?.id]);
+  const metaTried = useRef(new Set());
+  useEffect(() => {
+    if (tab !== "Perfil" && tab !== "Hoje") return;
+    const missing = Object.entries(myStateRef.current).filter(([k, v]) =>
+      /^(movie|tv)-\d+$/.test(k) && !v.meta?.poster_path &&
+      (v.watched || v.liked || v.favorite || v.rating) && !metaTried.current.has(k));
+    if (!missing.length) return;
+    missing.forEach(([k]) => metaTried.current.add(k));
+    (async () => {
+      const next = { ...myStateRef.current };
+      let changed = false;
+      for (const [k, v] of missing) {
+        const [type, id] = k.split("-");
+        try {
+          const d = await tmdb(`/${type}/${id}`);
+          next[k] = { ...v, meta: { id: Number(id), media_type: type,
+            title: d.title || d.name, poster_path: d.poster_path,
+            vote_average: d.vote_average || 0 } };
+          changed = true;
+        } catch (e) {}
+      }
+      if (changed) {
+        myStateRef.current = next;
+        setMyState(next);
+        AsyncStorage.setItem("binge_my_state", JSON.stringify(next)).catch(() => {});
+        pushState(next);
+      }
+    })();
+  }, [tab]);
+  useEffect(() => {
+    if (tab === "Social") { loadFeed(); loadPeople(); loadPublicLists(); }
+  }, [tab]);
   useEffect(() => {
     setEpComments([]); setRevealedEp({});
     if (!episodeDetail || !sbKey) return;
@@ -2131,10 +2245,16 @@ try { const d = await tmdb(`/tv/${x.id}`);
   async function loadPeople() {
     if (!sbKey) return;
     try {
-      const r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji&limit=50`,
-        { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } });
-      const data = await r.json();
-      if (Array.isArray(data)) setPeople(data);
+      const h = { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` };
+      let r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji,avatar_url&limit=50`,
+        { headers: h });
+      let data = await r.json();
+      if (!Array.isArray(data)) {
+        r = await fetch(`${sbUrl}/rest/v1/profiles?select=id,username,display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji&limit=50`,
+          { headers: h });
+        data = await r.json();
+      }
+      if (Array.isArray(data)) setPeople(data.filter((u) => u.id !== session?.user?.id));
     } catch(e) {}
   }
   async function openUserProfile(u) {
@@ -2236,19 +2356,24 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch(e) {}
   }
   async function createList() {
-    if (!newList.trim()) return;
+    if (!newList.trim()) { Alert.alert("Nome da lista", "Escreva um nome para a lista primeiro."); return; }
+    if (lists.some((l) => l.name.toLowerCase() === newList.trim().toLowerCase())) {
+      Alert.alert("Lista já existe", "Você já tem uma lista com esse nome."); return;
+    }
     const next = [...lists, { name: newList.trim(), items: [] }];
     setLists(next); setNewList("");
     await AsyncStorage.setItem("binge_lists", JSON.stringify(next));
     pushLists(next);
   }
   async function saveProfile(patch) {
-    const next = { ...profile, ...patch };
+    const next = { ...(profileRef.current || profile), ...patch };
+    profileRef.current = next;
     setProfile(next);
     await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
     pushProfile(next);
   }
   async function openDetail(item) {
+    try {
     if (item.media_type === "person") {
       const [d, cc] = await Promise.all([
         tmdb(`/person/${item.id}`),
@@ -2274,8 +2399,10 @@ try { const d = await tmdb(`/tv/${x.id}`);
     const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
       || (videos.results || []).find((v) => v.site === "YouTube");
     const pt = (providers.results || {}).PT || {};
-    const watch = [...new Set([...(pt.flatrate || []), ...(pt.rent || []), ...(pt.buy || [])]
-      .map((p) => p.provider_name))];
+    const watch = [...new Set([
+      ...(pt.flatrate || []).map((p) => p.provider_name + " · assinatura"),
+      ...(pt.rent || []).map((p) => p.provider_name + " · alugar"),
+      ...(pt.buy || []).map((p) => p.provider_name + " · comprar")])];
     setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})),
 images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
@@ -2293,6 +2420,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       }
       setEpisodes(eps);
     } else setEpisodes([]);
+    } catch (e) {
+      Alert.alert("Não consegui abrir",
+        "O catálogo não respondeu agora. Confira sua conexão e toque de novo.");
+    }
   }
 
   // Página de login: quem abre sem conta vê a entrada primeiro
@@ -2383,9 +2514,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {detail.runtime ? <Text style={s.pill}>{detail.runtime} min</Text> : null}
               {detail.episode_run_time?.[0] ? <Text style={s.pill}>{detail.episode_run_time[0]} min/ep</Text> : null}
               {(detail.release_date || detail.first_air_date)
-                ? <Text style={s.pill}>{detail.release_date || detail.first_air_date}</Text> : null}
-              <Text style={s.pill}>{detail.watch?.length ? "Em streaming" : "Sem streaming em PT"}</Text>
-              {detail.status ? <Text style={s.pill}>{detail.status}</Text> : null}
+                ? <Text style={s.pill}>{(detail.release_date || detail.first_air_date).split("-").reverse().join("/")}</Text> : null}
+              <Text style={s.pill}>{detail.watch?.length ? "Onde assistir em PT" : "Sem streaming em PT"}</Text>
+              {detail.status ? <Text style={s.pill}>{({Released:"Lançado","Returning Series":"Em exibição",Ended:"Encerrada",Canceled:"Cancelada","In Production":"Em produção",Planned:"Planejado","Post Production":"Pós-produção"})[detail.status] || detail.status}</Text> : null}
             </View>
           )}
           <Text style={s.body}>{detail.overview || detail.biography || "Sem sinopse em português."}</Text>
@@ -2395,7 +2526,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 <View style={[s.row,{flexWrap:"nowrap"}]}>
                 <Pressable style={[s.smallBtn, savedIds.includes(detail.media_type + "-" + detail.id) && s.actionOn]}
                   onPress={() => toggleSaved(detail)}>
-                  <Text style={s.smallBtnText}>{savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Na lista" : "＋ Quero ver"}</Text>
+                  <Text style={s.smallBtnText}>{savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Quero ver" : "＋ Quero ver"}</Text>
                 </Pressable>
                 <Pressable style={[s.smallBtn, mine.watched && s.actionOn]}
                   onPress={() => updateMy(detail, { watched: !mine.watched })}>
@@ -2406,6 +2537,18 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.smallBtnText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
                 </Pressable>
               </View>
+              <Pressable style={[s.bigGhost,{justifyContent:"center",marginTop:8},
+                  isFavorite(mine) && s.actionOn]}
+                onPress={() => updateMy(detail, { favorite: !isFavorite(mine) })}>
+                <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
+                  {isFavorite(mine)
+                    ? `★ Favorito — fixado em ${detail.media_type === "tv" ? "Séries favoritas" : "Filmes favoritos"} no perfil`
+                    : `☆ Favoritar — fixar em ${detail.media_type === "tv" ? "Séries favoritas" : "Filmes favoritos"} no perfil`}
+                </Text>
+              </Pressable>
+              <Text style={[s.sub,{textAlign:"center",marginTop:4}]}>
+                Curtir é gostar ♥ · Favoritar ★ fixa o título no seu perfil.
+              </Text>
             </>); })()}
 
           {!detail.person && detail.trailer && (
@@ -2569,7 +2712,7 @@ onPress={async()=>{
               <Text style={s.h2}>Sua classificação</Text>
               <View style={s.row}>
                 {[1,2,3,4,5].map((n) => (
-                  <Pressable key={n} style={s.starBtn} onPress={() => updateMy(detail, { rating: n, watched: true })}>
+                  <Pressable key={n} style={s.starBtn} onPress={() => updateMy(detail, { rating: mine.rating === n ? 0 : n, watched: true })}>
                     <Text style={[s.star, (mine.rating || 0) >= n && s.starOn]}>★</Text>
                   </Pressable>
                 ))}
@@ -2595,6 +2738,8 @@ onPress={async()=>{
                 }
                 updateMy(detail, { comments: [...(mine.comments || []), body] });
                 setComment("");
+                if (!session) Alert.alert("Comentário salvo neste aparelho",
+                  "Entre na sua conta para o comentário aparecer para a comunidade.");
                 if (session && sbKey) {
                   try {
                     await fetch(`${sbUrl}/rest/v1/comments`, { method: "POST",
@@ -2627,16 +2772,28 @@ onPress={async()=>{
                         <Pressable onPress={()=>blockUser(c.user_id)}>
                           <Text style={s.sub}>⊘ Bloquear autor</Text></Pressable>
                       </View>) : null}
+                    {c.id && c.user_id === session?.user?.id ? (
+                      <Pressable style={{marginTop:8}} onPress={async()=>{
+                        setCommunity(community.filter((x)=>x.id!==c.id));
+                        await fetch(`${sbUrl}/rest/v1/comments?id=eq.${c.id}`,
+                          { method:"DELETE",
+                            headers:{ apikey:sbKey, Authorization:`Bearer ${session.access_token}` } })
+                          .catch(()=>{});
+                      }}><Text style={s.sub}>🗑 Apagar meu comentário</Text></Pressable>) : null}
                   </View>))}
               {lists.length ? <>
                 <Text style={s.h2}>Adicionar a uma lista</Text>
                 <View style={s.row}>
-                  {lists.map((l,i)=>(
-                    <Pressable key={i} style={s.actionPill} onPress={async()=>{
+                  {lists.map((l,i)=>{
+                    const already=(l.items||[]).some(x=>x.id===detail.id&&x.media_type===detail.media_type);
+                    return (
+                    <Pressable key={i} style={[s.actionPill,already&&s.actionOn]} onPress={async()=>{
+                      if(already){ Alert.alert("Já está na lista",`"${detail.title||detail.name}" já está em ${l.name}.`); return; }
                       const next=lists.map((x,j)=>j===i?{...x,items:[...(x.items||[]),
                         {id:detail.id,media_type:detail.media_type,title:detail.title||detail.name,poster_path:detail.poster_path}]}:x);
                       setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next)); pushLists(next);
-                    }}><Text style={s.actionText}>＋ {l.name}</Text></Pressable>))}
+                      Alert.alert("Adicionado ✓",`"${detail.title||detail.name}" entrou em ${l.name}.`);
+                    }}><Text style={s.actionText}>{already?"✓ ":"＋ "}{l.name}</Text></Pressable>);})}
                 </View>
               </> : null}
               <Pressable style={s.bigGhost} onPress={()=>setShareCard(detail)}>
@@ -2653,7 +2810,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v21:40</Text>
+        <Text style={s.brand}>● Binge Theory · v22:19</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2674,14 +2831,14 @@ onPress={async()=>{
             {tab === "Hoje" && (<>
               <Text style={s.sub}>Sua maratona, suas regras.</Text>
               <View style={s.row}>
-                <Text style={s.pill}>{saved.length} na sua lista</Text>
-                <Text style={s.pill}>{saved.filter(x=>x.media_type==="tv").length} séries</Text>
-                <Text style={s.pill}>{saved.filter(x=>x.media_type==="movie").length} filmes</Text>
+                <Text style={s.pill}>{saved.length} em Quero ver</Text>
+                <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="tv").length} séries</Text>
+                <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
               <Text style={s.h2}>Assistindo · Próximo</Text>
-              {saved.filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).length===0
+              {libraryTitles().filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).length===0
                 ? <Text style={s.body}>Salve uma série e marque episódios para continuar de onde parou aqui.</Text>
-                : saved.filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).map(x=>{
+                : libraryTitles().filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).map(x=>{
                     const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
                     const total=releasedInfo[x.id]?.total||done+1;
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
@@ -2823,15 +2980,17 @@ onPress={async()=>{
               {feed.length===0
                 ? <Text style={s.body}>Siga pessoas e marque títulos como assistidos — a atividade aparece aqui, sem spoiler.</Text>
                 : feed.filter(a=>!blocked.includes(a.user_id)).map(a=>(
-                  <View key={a.id} style={s.watchCard}>
+                  <Pressable key={a.id} style={s.watchCard}
+                    onPress={()=>openDetail({id:a.tmdb_id,media_type:a.media_type,
+                      title:a.payload?.title,poster_path:a.payload?.poster_path})}>
                     {a.payload?.poster_path
                       ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${a.payload.poster_path}`}} style={s.watchPoster} />
                       : null}
                     <View style={{flex:1}}>
                       <Text style={s.body}><Text style={{fontWeight:"800"}}>{a.payload?.title||"Título"}</Text></Text>
-                      <Text style={s.sub}>{a.kind==="rated"?"Avaliou":a.kind==="liked"?"Curtiu":"Assistiu"}{a.payload?.rating?` · ${"★".repeat(a.payload.rating)}`:""} · {new Date(a.created_at).toLocaleDateString("pt-BR")}</Text>
+                      <Text style={s.sub}>{a.kind==="rated"?"Avaliou":a.kind==="liked"?"Curtiu":"Assistiu"}{a.payload?.rating?` · ${"★".repeat(a.payload.rating)}`:""} · {new Date(a.created_at).toLocaleDateString("pt-BR")} · toque para abrir</Text>
                     </View>
-                  </View>))}
+                  </Pressable>))}
               {feedMsg ? <Text style={s.sub}>{feedMsg}</Text> : null}
               <Text style={s.h2}>Pessoas no Binge Theory</Text>
               <Pressable style={s.bigGhost} onPress={loadPeople}>
@@ -2843,7 +3002,9 @@ onPress={async()=>{
                   <View key={u.id} style={s.libraryRow}>
                     <Pressable style={{flex:1,flexDirection:"row",alignItems:"center",gap:10}}
                       onPress={()=>openUserProfile(u)}>
-                      <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{u.avatar_emoji||"🎬"}</Text></View>
+                      {u.avatar_url
+                        ? <Image source={{uri:u.avatar_url}} style={{width:44,height:44,borderRadius:22}} />
+                        : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{u.avatar_emoji||"🎬"}</Text></View>}
                       <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{u.display_name||u.username} <Text style={s.sub}>@{u.username}</Text></Text>
                     </Pressable>
                     <Pressable style={s.actionPill} onPress={()=>toggleFollow(u)}>
@@ -2869,35 +3030,47 @@ onPress={async()=>{
             </>)}
             {tab === "Perfil" && (<>
               <View style={s.row}>
-                <Text style={s.pill}>{saved.length} títulos salvos</Text>
+                <Text style={s.pill}>{libraryTitles().length} títulos na biblioteca</Text>
                 <Text style={s.pill}>Catálogo ligado</Text>
               </View>
               {(() => {
                 const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
                 const epWatched = watchedEntries.filter(([k]) => k.startsWith("ep-"));
                 const movieWatched = watchedEntries.filter(([k]) => k.startsWith("movie-"));
-                const watchedCount = epWatched.length + movieWatched.length;
+                const seriesWatched = watchedEntries.filter(([k]) => k.startsWith("tv-") &&
+                  !epWatched.some(([ek]) => ek.startsWith("ep-" + k.slice(3) + "-")));
+                const watchedCount = epWatched.length + movieWatched.length + seriesWatched.length;
                 const comments = Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0);
                 const ratings = Object.values(myState).filter(v=>v.rating).length;
                 const points = watchedCount*10 + comments*5 + ratings*3 + saved.length*2;
                 const level = points>=1000?"Cineasta Master":points>=500?"Diretor":points>=250?"Crítico":points>=100?"Cinéfilo":points>=30?"Espectador":"Iniciante";
                 const nextAt = points>=1000?1000:points>=500?1000:points>=250?500:points>=100?250:points>=30?100:30;
-                const films = saved.filter(x=>x.media_type==="movie");
-                const series = saved.filter(x=>x.media_type==="tv");
+                const library = libraryTitles();
+                const films = library.filter(x=>x.media_type==="movie");
+                const series = library.filter(x=>x.media_type==="tv");
                 // Tempo real: duração guardada ao marcar; registros antigos
                 // sem duração usam média de filme/episódio só como estimativa.
                 const minutes = movieWatched.reduce((n,[,v])=>n+(v.runtime||110),0)
                   + epWatched.reduce((n,[,v])=>n+(v.runtime||45),0);
                 const hours = Math.round(minutes/60);
-                const topRated = saved.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
+                const topRated = library.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
 {profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:"#141210"}]} />}
-                  <View style={s.avatarRing}>
+                  <Pressable style={s.avatarRing} onPress={pickProfilePhoto}
+                    accessibilityLabel="Trocar foto de perfil">
                     {profile.photo
                       ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
                       : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
-                  </View>
+                    <View style={{position:"absolute",right:-2,bottom:-2,width:34,height:34,
+                      borderRadius:17,backgroundColor:"#c9974f",alignItems:"center",
+                      justifyContent:"center",borderWidth:2,borderColor:"#050508"}}>
+                      <Text style={{fontSize:16}}>📷</Text>
+                    </View>
+                  </Pressable>
+                  <Text style={[s.sub,{textAlign:"center",marginTop:6}]}>
+                    Toque na foto para trocar pela foto da galeria
+                  </Text>
 <Text style={[s.h1,{textAlign:"center"}]}>{profile.name}</Text>
 <Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace("@","") : "@bingetheory"}</Text>
 <Pressable style={[s.editBtn,{alignSelf:"center",marginVertical:8}]} onPress={()=>setEditingProfile(!editingProfile)}>
@@ -2921,6 +3094,17 @@ onPress={async()=>{
                       </View>))}
                   </View>
                   {editingProfile && (<>
+                  <Text style={s.h2}>Foto de perfil</Text>
+                  <View style={[s.row,{justifyContent:"center"}]}>
+                    <Pressable style={[s.actionPill,s.actionOn]} onPress={pickProfilePhoto}>
+                      <Text style={s.actionText}>📷 Escolher foto da galeria</Text></Pressable>
+                    {profile.photo ? (
+                      <Pressable style={s.actionPill} onPress={()=>saveProfile({photo:""})}>
+                        <Text style={s.actionText}>Remover foto</Text></Pressable>) : null}
+                  </View>
+                  <Text style={[s.sub,{textAlign:"center"}]}>
+                    Ou toque direto na sua foto, lá em cima. Sem foto, vale o avatar de cinema abaixo.
+                  </Text>
 <Text style={s.h2}>Seu nome</Text>
                   <TextInput style={s.search} placeholder="Como quer ser chamado"
                     placeholderTextColor={C.muted} value={profile.name}
@@ -2935,20 +3119,12 @@ onPress={async()=>{
                   <TextInput style={s.search} placeholder="Seu @ do X"
                     placeholderTextColor={C.muted} value={profile.x} autoCapitalize="none"
                     onChangeText={(t)=>saveProfile({x:t})} />
-                  <Text style={s.h2}>Foto de perfil</Text>
-                  <View style={[s.row,{justifyContent:"center"}]}>
-                    <Pressable style={s.actionPill} onPress={pickProfilePhoto}>
-                      <Text style={s.actionText}>📷 Escolher foto da galeria</Text></Pressable>
-                    {profile.photo ? (
-                      <Pressable style={s.actionPill} onPress={()=>saveProfile({photo:""})}>
-                        <Text style={s.actionText}>Remover foto</Text></Pressable>) : null}
-                  </View>
                   <Text style={s.h2}>Capa do perfil</Text>
                   <Text style={s.body}>Toque num pôster dos seus títulos para usar como capa. Na página de um filme/série, tocar numa imagem também define a capa.</Text>
-                  {saved.filter(x=>x.poster_path).length===0
-                    ? <Text style={s.body}>Salve títulos em Buscar para escolher a capa aqui.</Text>
+                  {library.filter(x=>x.poster_path).length===0
+                    ? <Text style={s.body}>Salve ou assista títulos para escolher a capa aqui.</Text>
                     : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                        {saved.filter(x=>x.poster_path).map(x=>(
+                        {library.filter(x=>x.poster_path).map(x=>(
                           <Pressable key={"capa"+x.media_type+x.id} style={s.castCard}
                             onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`});
                               Alert.alert("Capa atualizada 🎬", `A capa do seu perfil agora é ${x.title}.`); }}>
@@ -2969,16 +3145,28 @@ onPress={async()=>{
 
 </>)}
 {(() => {
-                    const favSeries = series.filter(x=>myState["tv-"+x.id]?.liked);
-                    const favFilms = films.filter(x=>myState["movie-"+x.id]?.liked);
+                    const favSeries = series.filter(x=>isFavorite(myState["tv-"+x.id]));
+                    const favFilms = films.filter(x=>isFavorite(myState["movie-"+x.id]));
                     const Row = ({title, data, empty}) => (<>
                       <View style={s.sectionHead}>
                         <Text style={s.h2}>{title}</Text>
-                        <Text style={s.amber}>Ver tudo ({data.length})</Text>
+                        <Pressable onPress={()=>setExpandRow(expandRow===title?null:title)}>
+                          <Text style={s.amber}>{expandRow===title?"Mostrar menos":`Ver tudo (${data.length})`}</Text>
+                        </Pressable>
                       </View>
-                      {data.length===0 ? <Text style={s.body}>{empty}</Text> : (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                      {data.length===0 ? <Text style={s.body}>{empty}</Text> : expandRow===title ? (
+                        <View style={[s.row,{justifyContent:"flex-start"}]}>
                           {data.map(x=>(
+                            <Pressable key={title+"all"+x.id} style={s.posterCard} onPress={()=>key&&openDetail(x)}>
+                              {x.poster_path
+                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
+                                : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                              <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                            </Pressable>))}
+                        </View>
+                      ) : (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                          {data.map(x=>( 
                             <Pressable key={title+x.id} style={s.posterCard} onPress={()=>key&&openDetail(x)}>
                               {x.poster_path
                                 ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
@@ -2989,21 +3177,50 @@ onPress={async()=>{
                         </ScrollView>)}
                     </>);
                     return (<>
-                      <Row title="Minhas séries" data={series} empty="Nenhuma série salva ainda." />
-                      <Row title="Séries favoritas" data={favSeries} empty="Curta uma série para ela ficar fixada aqui." />
-                      <Row title="Meus filmes" data={films} empty="Nenhum filme salvo ainda." />
-                      <Row title="Filmes favoritos" data={favFilms} empty="Curta um filme para ele ficar fixado aqui." />
+                      <Row title="Minhas séries" data={series} empty="Nenhuma série ainda. Salve, assista ou favorite uma série e ela aparece aqui." />
+                      <Row title="Séries favoritas" data={favSeries} empty="Toque em ☆ Favoritar numa série para ela ficar fixada aqui." />
+                      <Row title="Meus filmes" data={films} empty="Nenhum filme ainda. Salve, assista ou favorite um filme e ele aparece aqui." />
+                      <Row title="Filmes favoritos" data={favFilms} empty="Toque em ☆ Favoritar num filme para ele ficar fixado aqui." />
                     </>);
                   })()}
                   <Text style={s.h2}>Sua biblioteca</Text>
 {[["◷","Histórico",watchedCount],["☰","Listas pessoais",lists.length],
                       ["♥","Avaliações",ratings],["★","Mais bem avaliados",topRated.length]].map(([icon,label,count])=>(
-                      <View key={label} style={s.libraryRow}>
+                      <Pressable key={label} style={s.libraryRow}
+                        onPress={()=>setLibrarySection(librarySection===label?null:label)}>
                         <View style={s.libraryIcon}><Text style={s.shortcutIcon}>{icon}</Text></View>
                         <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{label}</Text>
                         <Text style={s.libraryCount}>{count}</Text>
-                        <Text style={s.amber}>›</Text>
-                      </View>))}
+                        <Text style={s.amber}>{librarySection===label?"↑":"›"}</Text>
+                      </Pressable>))}
+                  {librarySection==="Histórico" && (
+                    library.filter(x=>myState[x.media_type+"-"+x.id]?.watched).length===0
+                      ? <Text style={s.body}>Nada assistido ainda.</Text>
+                      : library.filter(x=>myState[x.media_type+"-"+x.id]?.watched).map(x=>(
+                        <Pressable key={"hist"+x.media_type+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
+                          <Text style={s.bigGhostText}>✓ {x.title}</Text>
+                          <Text style={s.amber}>{x.media_type==="tv"?"Série":"Filme"}</Text>
+                        </Pressable>)))}
+                  {librarySection==="Listas pessoais" && (
+                    lists.length===0
+                      ? <Text style={s.body}>Nenhuma lista ainda — crie em Minhas listas, abaixo.</Text>
+                      : lists.map((l,i)=>(<Text key={"lp"+i} style={s.body}>☰ {l.name} · {(l.items||[]).length} títulos</Text>)))}
+                  {librarySection==="Avaliações" && (
+                    topRated.length===0
+                      ? <Text style={s.body}>Nenhuma avaliação ainda.</Text>
+                      : topRated.map(x=>(
+                        <Pressable key={"av"+x.media_type+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
+                          <Text style={s.bigGhostText}>{x.title}</Text>
+                          <Text style={s.amber}>{"★".repeat(myState[x.media_type+"-"+x.id].rating)}</Text>
+                        </Pressable>)))}
+                  {librarySection==="Mais bem avaliados" && (
+                    topRated.length===0
+                      ? <Text style={s.body}>Avalie títulos para montar seu ranking.</Text>
+                      : topRated.slice(0,10).map(x=>(
+                        <Pressable key={"mb"+x.media_type+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
+                          <Text style={s.bigGhostText}>{x.title}</Text>
+                          <Text style={s.amber}>{"★".repeat(myState[x.media_type+"-"+x.id].rating)}</Text>
+                        </Pressable>)))}
                   <Text style={s.h2}>Mais bem avaliados por você</Text>
                   {topRated.length===0?<Text style={s.body}>Avalie títulos para montar seu ranking.</Text>
                     :topRated.map(x=>(<Pressable key={"top"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
@@ -3033,33 +3250,62 @@ onPress={async()=>{
                   </View>
                 </>);
               })()}
-              <Text style={s.h2}>Minha lista</Text>
-              {saved.length === 0
-                ? <Text style={s.body}>Nada salvo ainda.</Text>
-                : saved.map((x) => (
+              <Text style={s.h2}>Minha biblioteca</Text>
+              {libraryTitles().length === 0
+                ? <Text style={s.body}>Nada ainda. Salve, assista, curta ou favorite um título e ele aparece aqui.</Text>
+                : libraryTitles().map((x) => (
                   <Pressable key={"pf"+x.media_type+x.id} style={s.bigGhost} onPress={() => openDetail(x)}>
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
-                    <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                    <Text style={s.amber}>
+                      {myState[x.media_type+"-"+x.id]?.watched ? "✓ Assistido · " : ""}
+                      {isFavorite(myState[x.media_type+"-"+x.id]) ? "★ Favorito · " : ""}
+                      {x.media_type==="tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)}
+                    </Text>
                   </Pressable>))}
               <Text style={s.h2}>Filmes favoritos</Text>
-              {saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).length===0
-                ? <Text style={s.body}>Curta um filme no detalhe para ele aparecer aqui.</Text>
-                : saved.filter(x=>x.media_type==="movie" && myState["movie-"+x.id]?.liked).map(x=>(
-                  <Pressable key={"fav"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
-                    <Text style={s.bigGhostText}>♥ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+              {libraryTitles().filter(x=>x.media_type==="movie" && isFavorite(myState["movie-"+x.id])).length===0
+                ? <Text style={s.body}>Toque em ☆ Favoritar num filme para ele aparecer aqui.</Text>
+                : libraryTitles().filter(x=>x.media_type==="movie" && isFavorite(myState["movie-"+x.id])).map(x=>(
+                  <Pressable key={"fav"+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
+                    <Text style={s.bigGhostText}>★ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
               <Text style={s.h2}>Séries favoritas</Text>
-              {saved.filter(x=>x.media_type==="tv" && myState["tv-"+x.id]?.liked).length===0
-                ? <Text style={s.body}>Curta uma série no detalhe para ela aparecer aqui.</Text>
-                : saved.filter(x=>x.media_type==="tv" && myState["tv-"+x.id]?.liked).map(x=>(
-                  <Pressable key={"favs"+x.id} style={s.bigGhost} onPress={()=>key&&openDetail(x)}>
-                    <Text style={s.bigGhostText}>♥ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+              {libraryTitles().filter(x=>x.media_type==="tv" && isFavorite(myState["tv-"+x.id])).length===0
+                ? <Text style={s.body}>Toque em ☆ Favoritar numa série para ela aparecer aqui.</Text>
+                : libraryTitles().filter(x=>x.media_type==="tv" && isFavorite(myState["tv-"+x.id])).map(x=>(
+                  <Pressable key={"favs"+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
+                    <Text style={s.bigGhostText}>★ {x.title}</Text><Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
               <Text style={s.h2}>Minhas listas</Text>
-              {lists.map((l,i)=>(<View key={i} style={s.card}>
-                <Text style={s.body}><Text style={{fontWeight:"800"}}>{l.name}</Text></Text>
-                <Text style={s.sub}>{(l.items||[]).length} títulos · lista pessoal</Text>
-                {(l.items||[]).map((x,j)=><Text key={j} style={s.body}>• {x.title}</Text>)}</View>))}
+              {lists.length===0
+                ? <Text style={s.body}>Nenhuma lista ainda. Crie a primeira abaixo — ela fica pública no Social.</Text>
+                : lists.map((l,i)=>(<View key={i} style={s.card}>
+                <View style={s.sectionHead}>
+                  <Text style={[s.body,{fontWeight:"800",flex:1}]}>{l.name}</Text>
+                  <Pressable onPress={()=>{
+                    Alert.alert("Excluir lista", `Excluir "${l.name}"? Os títulos continuam na sua biblioteca.`,
+                      [{text:"Cancelar",style:"cancel"},
+                       {text:"Excluir",style:"destructive",onPress:async()=>{
+                          const next=lists.filter((_,j)=>j!==i);
+                          setLists(next);
+                          await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
+                        }}]);
+                  }}><Text style={s.sub}>🗑 Excluir</Text></Pressable>
+                </View>
+                <Text style={s.sub}>{(l.items||[]).length} títulos · lista pública no Social · toque num título para abrir, ✕ para tirar da lista</Text>
+                {(l.items||[]).map((x,j)=>(
+                  <View key={j} style={[s.row,{alignItems:"center",flexWrap:"nowrap"}]}>
+                    <Pressable style={{flex:1}} onPress={()=>openDetail(x)}>
+                      <Text style={s.body}>• {x.title}</Text></Pressable>
+                    <Pressable onPress={async()=>{
+                      const next=lists.map((y,k)=>k===i?{...y,items:(y.items||[]).filter((_,m)=>m!==j)}:y);
+                      setLists(next);
+                      await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
+                    }}><Text style={s.sub}>✕</Text></Pressable>
+                  </View>))}
+                {(l.items||[]).length===0
+                  ? <Text style={s.body}>Lista vazia — abra um título e toque em "Adicionar a uma lista".</Text> : null}
+                </View>))}
               <TextInput style={s.search} placeholder="Nome da nova lista (ex.: Maratona Nolan)"
                 placeholderTextColor={C.muted} value={newList} onChangeText={setNewList} />
               <Pressable style={s.bigGhost} onPress={createList}>
@@ -3106,7 +3352,10 @@ onPress={async()=>{
       </View>
       {tab === "Buscar" && !query && (<>
       <View style={{flexDirection:"row",flexWrap:"wrap",paddingHorizontal:16,gap:8}}>
-        {[["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]].map(([label,id])=>(
+        {(discoverType==="tv"
+          ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Romance",10749],["Animação",16]]
+          : [["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]]
+        ).map(([label,id])=>(
           <Pressable key={label} style={[s.genreChip,genreFilter===id&&s.pillOn]}
             onPress={async()=>{ setGenreFilter(id);
               if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
@@ -3376,7 +3625,10 @@ onPress={async()=>{
               {visitProfile.bg_url
                 ? <Image source={{uri:visitProfile.bg_url}} style={{width:"100%",height:150,borderRadius:18}} />
                 : null}
-              <Text style={{fontSize:44,textAlign:"center"}}>{visitProfile.avatar_emoji||"🎬"}</Text>
+              {visitProfile.avatar_url
+                ? <Image source={{uri:visitProfile.avatar_url}}
+                    style={{width:88,height:88,borderRadius:44,alignSelf:"center"}} />
+                : <Text style={{fontSize:44,textAlign:"center"}}>{visitProfile.avatar_emoji||"🎬"}</Text>}
               <Text style={[s.h1,{textAlign:"center"}]}>{visitProfile.display_name||visitProfile.username}</Text>
               <Text style={[s.sub,{textAlign:"center"}]}>@{visitProfile.username}</Text>
               {visitProfile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{visitProfile.bio}</Text> : null}
