@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, Animated, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
+  ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -15,6 +15,8 @@ let WebBrowser = null;
 try { WebBrowser = require("expo-web-browser"); } catch (err) {}
 let AppleAuth = null;
 try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
+let BlurView = null;
+try { BlurView = require("expo-blur").BlurView; } catch (err) {}
 let Sharing = null, FileSystem = null;
 try { Sharing = require("expo-sharing"); } catch (err) {}
 try { FileSystem = require("expo-file-system/legacy"); } catch (err) {
@@ -46,6 +48,19 @@ const C = {
   coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
+// Liquid Glass: superfície translúcida com blur real (expo-blur) e borda
+// luminosa. Sem o módulo (ex.: Expo Go antigo), cai para vidro fosco sólido.
+function Glass({ style, children, intensity = 55 }) {
+  const glassStyle = [{ overflow: "hidden",
+    backgroundColor: "rgba(26,20,14,0.52)",
+    borderColor: "rgba(255,235,200,0.22)", borderWidth: 1 }, style];
+  if (BlurView) {
+    return (<BlurView intensity={intensity} tint="dark" style={glassStyle}>
+      {children}</BlurView>);
+  }
+  return (<View style={[glassStyle, { backgroundColor: "rgba(28,22,16,0.92)" }]}>
+    {children}</View>);
+}
 const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
 const TABS = ["Hoje", "Calendário", "Buscar", "Prêmios", "Social", "Perfil"];
 const PROVIDERS = [
@@ -1283,6 +1298,34 @@ export default function App() {
   const sweepAnim = useRef(new Animated.Value(0)).current;
   const popAnim = useRef(new Animated.Value(0)).current;
   const [librarySection, setLibrarySection] = useState(null);
+  const [seasonLoading, setSeasonLoading] = useState(null);
+  const searchInputRef = useRef(null);
+  const tabAnim = useRef(new Animated.Value(1)).current;
+  const detailAnim = useRef(new Animated.Value(1)).current;
+  const prevTabRef = useRef(tab);
+  const tabDirRef = useRef(1);
+  // Transição suave entre abas: fade + deslize na direção da troca.
+  useEffect(() => {
+    const prev = prevTabRef.current;
+    if (prev !== tab) {
+      tabDirRef.current = TABS.indexOf(tab) >= TABS.indexOf(prev) ? 1 : -1;
+      prevTabRef.current = tab;
+    }
+    tabAnim.setValue(0);
+    Animated.timing(tabAnim, { toValue: 1, duration: 280,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [tab]);
+  useEffect(() => {
+    if (!detail) return;
+    detailAnim.setValue(0);
+    Animated.timing(detailAnim, { toValue: 1, duration: 300,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [detail?.id, detail?.media_type, detail?.person]);
+  function goTab(t) { setTab(t); }
+  function focusSearch() {
+    setTab("Buscar");
+    setTimeout(() => { try { searchInputRef.current?.focus(); } catch (e) {} }, 320);
+  }
   useEffect(() => { myStateRef.current = myState; }, [myState]);
   useEffect(() => { savedRef.current = saved; }, [saved]);
   useEffect(() => { profileRef.current = profile; }, [profile]);
@@ -1302,7 +1345,7 @@ export default function App() {
     }
     for (const [k, v] of Object.entries(myStateRef.current)) {
       const m = k.match(/^(movie|tv)-(\d+)$/);
-      if (!m || !(v.watched || v.liked || v.favorite || v.rating)) continue;
+      if (!m || !(v.watched || v.liked || v.favorite || v.rating || v.tracked)) continue;
       if (!map.has(k)) {
         map.set(k, v.meta || { id: Number(m[2]), media_type: m[1],
           title: "Carregando…", poster_path: null, vote_average: 0 });
@@ -1450,7 +1493,9 @@ export default function App() {
     const titleHits = all.filter((x) => x.media_type !== "person");
     const totalPages = Math.max(...settled.map((s2) =>
       s2.status === "fulfilled" ? (s2.value.total_pages || 1) : 1));
-    return { results: [...peopleHits, ...titleHits], hasMore: page < Math.min(totalPages, 10) };
+    // Títulos primeiro (a série/filme procurado em destaque), pessoas por
+    // último — quem pesquisa procura o título antes do elenco.
+    return { results: [...titleHits, ...peopleHits], hasMore: page < Math.min(totalPages, 10) };
   }
   function search(q) {
     setQuery(q);
@@ -2441,6 +2486,62 @@ try { const d = await tmdb(`/tv/${x.id}`);
     await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
     pushProfile(next);
   }
+  // Episódios de uma temporada (carrega do TMDB se ainda não estiverem aqui).
+  async function loadSeasonEpisodes(seriesId, seasonNumber) {
+    const have = episodes.filter((ep) => ep.season_number === seasonNumber);
+    if (have.length) return have;
+    setSeasonLoading(seasonNumber);
+    try {
+      const sd = await tmdb(`/tv/${seriesId}/season/${seasonNumber}`);
+      const eps = sd.episodes || [];
+      setEpisodes((prev) => {
+        const keys = new Set(prev.map((e) => e.season_number + "-" + e.episode_number));
+        return [...prev, ...eps.filter((e) => !keys.has(e.season_number + "-" + e.episode_number))];
+      });
+      return eps;
+    } catch (e) { return []; }
+    finally { setSeasonLoading(null); }
+  }
+  // Marcar/desmarcar a temporada inteira de uma vez (só episódios já
+  // lançados), com sincronização. Desmarcar pede confirmação.
+  async function toggleSeasonWatched(season) {
+    if (!detail || detail.media_type !== "tv") return;
+    const eps = await loadSeasonEpisodes(detail.id, season.season_number);
+    const today = new Date().toISOString().slice(0, 10);
+    const released = eps.filter((ep) => ep.air_date && ep.air_date <= today);
+    if (!released.length) {
+      Alert.alert("Nada para marcar",
+        `A temporada ${season.season_number} ainda não tem episódios lançados.`);
+      return;
+    }
+    const base = myStateRef.current;
+    const complete = released.every((ep) =>
+      base[`ep-${detail.id}-${ep.season_number}-${ep.episode_number}`]?.watched);
+    const apply = async () => {
+      const next = { ...myStateRef.current };
+      released.forEach((ep) => {
+        const k = `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`;
+        next[k] = { ...(next[k] || {}), watched: !complete,
+          runtime: ep.runtime || detail.episode_run_time?.[0] || 45 };
+      });
+      // A série entra na biblioteca/Assistindo mesmo sem Quero ver.
+      const sk = "tv-" + detail.id;
+      next[sk] = { ...(next[sk] || {}), tracked: true,
+        meta: { id: detail.id, media_type: "tv",
+          title: detail.name || detail.title, poster_path: detail.poster_path,
+          vote_average: detail.vote_average || 0 } };
+      myStateRef.current = next;
+      setMyState(next);
+      await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
+      pushState(next);
+    };
+    if (complete) {
+      Alert.alert(`Desmarcar a temporada ${season.season_number}?`,
+        `Os ${released.length} episódio(s) lançados voltam a ficar como não assistidos.`,
+        [{ text: "Cancelar", style: "cancel" },
+         { text: "Desmarcar", style: "destructive", onPress: apply }]);
+    } else apply();
+  }
   async function openDetail(item) {
     try {
     if (item.media_type === "person") {
@@ -2482,6 +2583,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         .then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setCommunity(d); }).catch(()=>{});
     }
     if (type === "tv" && d.seasons?.length) {
+      setOpenSeason(1);
       const eps = [];
       for (const season of d.seasons.filter(x=>x.season_number>0).slice(0,3)) {
         try { const sd = await tmdb(`/tv/${item.id}/season/${season.season_number}`);
@@ -2493,6 +2595,68 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       Alert.alert("Não consegui abrir",
         "O catálogo não respondeu agora. Confira sua conexão e toque de novo.");
     }
+  }
+
+  // Folha de compartilhar (formatos Story/Publicação etc.). Renderizada
+  // também dentro da página do título — antes ela só existia na tela
+  // principal, então só abria depois de fechar o título.
+  function renderShareCard() {
+    if (!shareCard) return null;
+    return (
+        <View style={s.episodeOverlay}>
+          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
+            <View style={s.sectionHead}>
+              <Text style={s.h1}>Compartilhe este título</Text>
+              <Pressable onPress={()=>setShareCard(null)}><Text style={{color:"#e8e0d0",fontSize:24}}>✕</Text></Pressable>
+            </View>
+            {(()=>{ const formats=[["Story (9:16) · Pôster",9/16],["Story (9:16) · Fundo",9/16],
+              ["Publicação (4:5) · Pôster",4/5],["Publicação (4:5) · Fundo",4/5],
+              ["Quadrado (1:1) · Pôster",1],["Quadrado (1:1) · Fundo",1],
+              ["Horizontal (16:9) · Pôster",16/9],["Horizontal (16:9) · Fundo",16/9]];
+              const [label,ratio]=formats[shareFormat];
+              const fundo=label.includes("Fundo");
+              const img=fundo?(shareCard.backdrop_path||shareCard.poster_path):shareCard.poster_path;
+              return (<>
+                {(()=>{ const mine=myState[(shareCard.media_type||"movie")+"-"+shareCard.id]||{};
+                  const myStars=mine.rating?("★".repeat(mine.rating)+"☆".repeat(5-mine.rating)):"";
+                  const msg=`🎬 ${shareCard.title||shareCard.name}${mine.rating?` — minha nota: ${myStars} (${mine.rating}/5)`:""} · Binge Theory`;
+                  return (<>
+                <View style={[s.sharePreview,{aspectRatio:ratio}]}>
+                  {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}} style={s.shareImg} /> : null}
+                  <View style={s.shareShade}>
+                    <Text style={[s.h1,{textAlign:"center"}]}>{shareCard.title||shareCard.name}</Text>
+                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
+                    {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:20}]}>{myStars} <Text style={{fontSize:14}}>minha nota {mine.rating}/5</Text></Text>
+                      : <Text style={[s.sub,{textAlign:"center"}]}>Avalie o título para sua nota entrar no cartão</Text>}
+                    <View style={s.sectionHead}>
+                      <Text style={s.sub}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
+                      <Text style={s.amber}>● Binge Theory</Text>
+                    </View>
+                  </View>
+                </View>
+                <Text style={[s.body,{textAlign:"center",fontWeight:"800"}]}>Formato: {label}</Text>
+                <View style={[s.row,{justifyContent:"center"}]}>
+                  {formats.map(([fl],i)=>(
+                    <Pressable key={fl} style={[s.genreChip,shareFormat===i&&s.pillOn]}
+                      onPress={()=>setShareFormat(i)}>
+                      <Text style={[s.actionText,{fontSize:12}]}>{fl}</Text>
+                    </Pressable>))}
+                </View>
+                <Pressable style={s.bigPrimary} onPress={()=>{
+                    if(img) shareImageFile(img,msg); else Share.share({message:msg}); }}>
+                  <Text style={s.bigPrimaryText}>Enviar imagem — Instagram / Story</Text></Pressable>
+                <Text style={[s.sub,{textAlign:"center"}]}>Abre a folha do iPhone com a imagem: escolha Instagram e depois Story ou publicação.</Text>
+                <View style={[s.row,{flexWrap:"nowrap"}]}>
+                  <Pressable style={s.smallBtn} onPress={()=>shareOnX(msg)}>
+                    <Text style={s.smallBtnText}>Postar no X</Text></Pressable>
+                  <Pressable style={s.smallBtn} onPress={()=>Share.share({message:msg})}>
+                    <Text style={s.smallBtnText}>Só o texto</Text></Pressable>
+                </View>
+                  </>); })()}
+              </>); })()}
+          </ScrollView>
+        </View>
+    );
   }
 
   // Página de login: quem abre sem conta vê a entrada primeiro
@@ -2567,10 +2731,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     return (
       <SafeAreaView style={s.root}>
         <StatusBar style="light" />
-        <ScrollView contentContainerStyle={s.pad}>
-          <Pressable style={s.round} onPress={() => setDetail(null)} accessibilityLabel="Voltar">
-            <Text style={s.roundText}>←</Text>
-          </Pressable>
+        <View pointerEvents="none" style={s.glow} />
+        <Animated.View style={{ flex: 1, opacity: detailAnim,
+          transform: [{ translateX: detailAnim.interpolate(
+            { inputRange: [0, 1], outputRange: [28, 0] }) }] }}>
+        <ScrollView contentContainerStyle={[s.pad, { paddingTop: 76 }]}
+          decelerationRate="normal" scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}>
           {img ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${img}` }} style={s.hero} /> : null}
           <Text style={s.h1}>{title}</Text>
           <Text style={s.sub}>
@@ -2654,72 +2821,100 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </> : null}
           {detail.media_type==="tv" && detail.seasons?.length ? <>
             <Text style={s.h2}>{detail.number_of_seasons} temporada(s) · {detail.number_of_episodes} episódios</Text>
-{detail.seasons.filter(x=>x.season_number>0).map(season=>(
-              <Pressable key={season.id} style={s.libraryRow}
-                onPress={async()=>{
-                  const opening = openSeason!==season.season_number;
-                  setOpenSeason(opening?season.season_number:null);
-                  if(opening && !episodes.some(ep=>ep.season_number===season.season_number)){
-                    try { const sd = await tmdb(`/tv/${detail.id}/season/${season.season_number}`);
-                      setEpisodes((prev)=>[...prev, ...(sd.episodes||[])]);
-                    } catch(e) {}
-                  }
-                }}>
-                <Text style={[s.body,{flex:1,fontWeight:"700"}]}>Temp. {season.season_number}</Text>
-                <Text style={s.sub}>{season.episode_count} episódios · {season.air_date||""}</Text>
-                <Text style={s.amber}>{openSeason===season.season_number?"↑":"↓"}</Text>
-              </Pressable>))}
-            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date}</Text> : null}
-          </> : null}
-          {episodes.length ? <>
-            <Text style={s.h2}>Episódios · Temp. {openSeason}</Text>
-            {episodes.filter(ep=>ep.season_number===openSeason).map(ep=>{
-              const eid = `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`;
-              const done = !!(myState[eid] && myState[eid].watched);
+            {detail.seasons.filter(x=>x.season_number>0).map(season=>{
+              const seasonEps = episodes.filter(ep=>ep.season_number===season.season_number);
+              const todayStr = new Date().toISOString().slice(0,10);
+              const releasedEps = seasonEps.filter(ep=>ep.air_date && ep.air_date<=todayStr);
+              const watchedInSeason = Object.keys(myState).filter(k=>{
+                const m = k.match(new RegExp("^ep-" + detail.id + "-" + season.season_number + "-\\d+$"));
+                return m && myState[k].watched;
+              }).length;
+              const seasonComplete = releasedEps.length
+                ? releasedEps.every(ep=>myState[`ep-${detail.id}-${ep.season_number}-${ep.episode_number}`]?.watched)
+                : (season.episode_count>0 && watchedInSeason>=season.episode_count);
+              const isOpen = openSeason===season.season_number;
               return (
-                <View key={eid} style={s.episodeRow}>
-                  <Pressable onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
-                    {ep.still_path
-                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${ep.still_path}`}} style={s.episodeThumb} />
-                      : <View style={[s.episodeThumb,s.posterFallback]} />}
-                  </Pressable>
-                  <Pressable style={{flex:1}} onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
-                    <Text style={[s.body,{fontWeight:"700"}]}>T{ep.season_number}E{ep.episode_number} · {ep.name}</Text>
-                    <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""} · toque para abrir</Text>
-                  </Pressable>
-<View style={s.row}>
-                    {["😍","😢","😱","🤯"].map(f=>(
-                      <Pressable key={f} onPress={async()=>{
-                        const next={...myState,[eid]:{...(myState[eid]||{}),feeling:f}};
-                        setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
-                      }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Pressable>))}
+              <View key={season.id}>
+                <Pressable style={s.libraryRow}
+                  onPress={async()=>{
+                    setOpenSeason(isOpen?null:season.season_number);
+                    if(!isOpen) loadSeasonEpisodes(detail.id, season.season_number);
+                  }}>
+                  {season.poster_path
+                    ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${season.poster_path}`}} style={s.seasonPoster} />
+                    : <View style={[s.seasonPoster,s.posterFallback]}>
+                        <Text style={s.posterText}>T{season.season_number}</Text></View>}
+                  <View style={{flex:1}}>
+                    <Text style={[s.body,{fontWeight:"800"}]}>Temporada {season.season_number}</Text>
+                    <Text style={s.sub}>{season.episode_count} episódios
+                      {season.air_date ? " · " + season.air_date.split("-").reverse().join("/") : ""}
+                      {watchedInSeason ? ` · ${watchedInSeason} assistido(s)` : ""}</Text>
                   </View>
-                  <Pressable style={[s.checkBtn, done && s.checkOn]}
-onPress={async()=>{
-                      const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
-                        && !(myState[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
-                      const apply = async(markPrevious)=>{
-                        const next={...myState,[eid]:{...(myState[eid]||{}),watched:!done,
-                          runtime:ep.runtime||detail.episode_run_time?.[0]||45}};
-                        if(markPrevious) previous.forEach(x=>{
-                          const k=`ep-${detail.id}-${x.season_number}-${x.episode_number}`;
-                          next[k]={...(next[k]||{}),watched:true,
-                            runtime:x.runtime||detail.episode_run_time?.[0]||45};});
-                        setMyState(next);
-                        await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
-                        pushState(next);
-                      };
-                      if(!done && previous.length){
-                        Alert.alert("Marcar episódios anteriores como assistido?",
-                          `Você está marcando o T${ep.season_number}E${ep.episode_number}. Quer marcar também os ${previous.length} episódio(s) anteriores desta temporada?`,
-                          [{text:"Só este",onPress:()=>apply(false)},
-                           {text:"Marcar anteriores",onPress:()=>apply(true)}]);
-                      } else apply(false);
-                    }}>
-                    <Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text>
-                  </Pressable>
-                </View>);
-            })}
+                  <Text style={s.amber}>{isOpen?"↑":"↓"}</Text>
+                </Pressable>
+                <Pressable style={[s.seasonMarkBtn, seasonComplete && s.actionOn]}
+                  onPress={()=>toggleSeasonWatched(season)}>
+                  <Text style={[s.smallBtnText, seasonComplete && {color:"#e8c07a"}]}>
+                    {seasonComplete
+                      ? "✓ Temporada assistida — toque para desfazer"
+                      : "✓ Marcar temporada como assistida"}
+                  </Text>
+                </Pressable>
+                {isOpen && (seasonLoading===season.season_number && seasonEps.length===0
+                  ? <Text style={[s.body,{textAlign:"center"}]}>Carregando episódios…</Text>
+                  : seasonEps.length===0
+                    ? <Text style={[s.body,{textAlign:"center"}]}>Episódios ainda não anunciados para esta temporada.</Text>
+                    : <>
+              {seasonEps.map(ep=>{
+                const eid = `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`;
+                const done = !!(myState[eid] && myState[eid].watched);
+                return (
+                  <View key={eid} style={s.episodeRow}>
+                    <Pressable onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
+                      {ep.still_path
+                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${ep.still_path}`}} style={s.episodeThumb} />
+                        : <View style={[s.episodeThumb,s.posterFallback]} />}
+                    </Pressable>
+                    <Pressable style={{flex:1}} onPress={()=>setEpisodeDetail({series:{id:detail.id,media_type:"tv",title:detail.name||detail.title,poster_path:detail.poster_path},ep})}>
+                      <Text style={[s.body,{fontWeight:"700"}]}>T{ep.season_number}E{ep.episode_number} · {ep.name}</Text>
+                      <Text style={s.sub}>{ep.air_date||""}{ep.runtime?` · ${ep.runtime}min`:""} · toque para abrir</Text>
+                    </Pressable>
+  <View style={s.row}>
+                      {["😍","😢","😱","🤯"].map(f=>(
+                        <Pressable key={f} onPress={async()=>{
+                          const next={...myState,[eid]:{...(myState[eid]||{}),feeling:f}};
+                          setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
+                        }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Pressable>))}
+                    </View>
+                    <Pressable style={[s.checkBtn, done && s.checkOn]}
+  onPress={async()=>{
+                        const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
+                          && !(myState[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
+                        const apply = async(markPrevious)=>{
+                          const next={...myState,[eid]:{...(myState[eid]||{}),watched:!done,
+                            runtime:ep.runtime||detail.episode_run_time?.[0]||45}};
+                          if(markPrevious) previous.forEach(x=>{
+                            const k=`ep-${detail.id}-${x.season_number}-${x.episode_number}`;
+                            next[k]={...(next[k]||{}),watched:true,
+                              runtime:x.runtime||detail.episode_run_time?.[0]||45};});
+                          setMyState(next);
+                          await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
+                          pushState(next);
+                        };
+                        if(!done && previous.length){
+                          Alert.alert("Marcar episódios anteriores como assistido?",
+                            `Você está marcando o T${ep.season_number}E${ep.episode_number}. Quer marcar também os ${previous.length} episódio(s) anteriores desta temporada?`,
+                            [{text:"Só este",onPress:()=>apply(false)},
+                             {text:"Marcar anteriores",onPress:()=>apply(true)}]);
+                        } else apply(false);
+                      }}>
+                      <Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text>
+                    </Pressable>
+                  </View>);
+              })}
+                      </>)}
+              </View>);})}
+            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date.split("-").reverse().join("/")}</Text> : null}
           </> : null}
           {detail.belongs_to_collection ? <>
             <Text style={s.h2}>Coleção</Text>
@@ -2871,6 +3066,30 @@ onPress={async()=>{
             </>);
           })()}
         </ScrollView>
+        </Animated.View>
+        <View style={s.detailTopBar}>
+          <Pressable onPress={() => setDetail(null)} accessibilityLabel="Voltar">
+            <Glass style={s.glassRound}><Text style={s.roundText}>←</Text></Glass>
+          </Pressable>
+          <View style={{ flex: 1 }} />
+          {!detail.person && (
+            <View style={[s.row, { flexWrap: "nowrap" }]}>
+              <Pressable onPress={() => setShareCard(detail)}
+                accessibilityLabel="Compartilhar">
+                <Glass style={s.glassRound}><Text style={s.roundText}>↗</Text></Glass>
+              </Pressable>
+              <Pressable onPress={() => updateMy(detail,
+                  { favorite: !isFavorite(myState[detail.media_type + "-" + detail.id] || {}) })}
+                accessibilityLabel="Favoritar">
+                <Glass style={s.glassRound}>
+                  <Text style={[s.roundText, { color: "#e8c07a" }]}>
+                    {isFavorite(myState[detail.media_type + "-" + detail.id] || {}) ? "★" : "☆"}
+                  </Text>
+                </Glass>
+              </Pressable>
+            </View>)}
+        </View>
+        {renderShareCard()}
       </SafeAreaView>
     );
   }
@@ -2878,25 +3097,39 @@ onPress={async()=>{
   return (
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
+      <View pointerEvents="none" style={s.glow} />
+      <Animated.View style={{ flex: 1, opacity: tabAnim,
+        transform: [{ translateX: tabAnim.interpolate(
+          { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v12:10</Text>
+        <Text style={s.brand}>● Binge Theory · v14:05</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
-            <TextInput style={s.search} placeholder="Pesquisar filmes, séries, pessoas…"
-              placeholderTextColor={C.muted} value={query} onChangeText={search} />
+            <Glass style={s.searchWrap} intensity={45}>
+              <Text style={s.searchIcon}>🔍</Text>
+              <TextInput ref={searchInputRef} style={s.searchInput}
+                placeholder="Pesquisar filmes, séries, pessoas…"
+                placeholderTextColor={C.muted} value={query} onChangeText={search}
+                returnKeyType="search" autoCorrect={false} />
+              {query ? (
+                <Pressable onPress={() => search("")} accessibilityLabel="Limpar pesquisa">
+                  <Text style={s.searchClear}>✕</Text>
+                </Pressable>) : null}
+            </Glass>
             <Text style={s.sub}>{"Filmes, séries e pessoas reais · sem colar chave"}</Text>
             <View style={s.row}>
               {[["movie","Filmes"],["tv","Séries"]].map(([v,label]) => (
                 <Pressable key={v} style={[s.genreChip, discoverType===v && s.pillOn]}
                   onPress={() => { setDiscoverType(v); setGenreFilter(null); }}>
-                  <Text style={s.actionText}>{label}</Text>
+                  <Text style={s.chipText}>{label}</Text>
                 </Pressable>))}
             </View>
           </>
         )}
         {tab !== "Buscar" && (
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false}
+            decelerationRate="normal" scrollEventThrottle={16}>
             {tab === "Hoje" && (<>
               <Text style={s.sub}>Sua maratona, suas regras.</Text>
               <View style={s.row}>
@@ -3167,6 +3400,17 @@ onPress={async()=>{
                     </Pressable>))}
             </>)}
             {tab === "Perfil" && (<>
+              <View style={[s.row, { flexWrap: "nowrap", justifyContent: "flex-end" }]}>
+                <Pressable accessibilityLabel="Compartilhar perfil"
+                  onPress={() => Share.share({ message:
+                    `🎬 ${profile.name} no Binge Theory — minha maratona, minhas regras.` })}>
+                  <Glass style={s.glassRound}><Text style={s.roundText}>↗</Text></Glass>
+                </Pressable>
+                <Pressable accessibilityLabel="Configurações do perfil"
+                  onPress={() => setEditingProfile(!editingProfile)}>
+                  <Glass style={s.glassRound}><Text style={s.roundText}>⚙</Text></Glass>
+                </Pressable>
+              </View>
               <View style={s.row}>
                 <Text style={s.pill}>{libraryTitles().length} títulos na biblioteca</Text>
                 <Text style={s.pill}>Catálogo ligado</Text>
@@ -3490,7 +3734,9 @@ onPress={async()=>{
       </View>
       {tab === "Buscar" && !query && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{flexDirection:"row",paddingHorizontal:16,gap:8,paddingVertical:6}}>
+          style={{flexGrow:0,flexShrink:0}} decelerationRate="normal"
+          contentContainerStyle={{flexDirection:"row",alignItems:"center",
+            paddingHorizontal:16,gap:8,paddingVertical:8}}>
           {(discoverType==="tv"
             ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Romance",10749],["Animação",16]]
             : [["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]]
@@ -3500,11 +3746,13 @@ onPress={async()=>{
                 if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
                   setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
                 else if(key) loadTrending();
-              }}><Text style={s.actionText}>{label}</Text></Pressable>))}
+              }}><Text style={s.chipText}>{label}</Text></Pressable>))}
         </ScrollView>
       )}
       {tab === "Buscar" && !query && !genreFilter && (
-        <ScrollView contentContainerStyle={[s.pad,{paddingTop:6}]}>
+        <ScrollView contentContainerStyle={[s.pad,{paddingTop:6}]}
+          decelerationRate="normal" scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false}>
           {sections.map((sec) => (
             <View key={sec.title} style={{marginBottom:22}}>
               <Text style={s.h2}>{sec.title}</Text>
@@ -3521,35 +3769,61 @@ onPress={async()=>{
             </View>))}
         </ScrollView>
       )}
-      {tab === "Buscar" && (!!query || genreFilter) && (
-        <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
-            contentContainerStyle={s.grid}
-            ListEmptyComponent={loading
+      {tab === "Buscar" && (!!query || genreFilter) && (() => {
+        const normQ = (t) => String(t || "").normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        const isExact = (x) => !!query && [x.title, x.name, x.original_title, x.original_name]
+          .some((t) => normQ(t) === normQ(query));
+        const primary = items.filter((x) => x.media_type === discoverType);
+        const secondary = items.filter((x) =>
+          x.media_type !== "person" && x.media_type !== discoverType);
+        const peopleHits = items.filter((x) => x.media_type === "person");
+        const Tile = ({ item }) => {
+          const title = item.title || item.name;
+          const img = item.poster_path || item.profile_path;
+          const exact = isExact(item);
+          return (
+            <Pressable style={[s.tile, exact && s.tileExact]} onPress={() => openDetail(item)}>
+              {img
+                ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${img}` }} style={s.poster} />
+                : <View style={[s.poster, s.posterFallback]}><Text style={s.posterText}>{title}</Text></View>}
+              {exact ? <Text style={s.exactBadge}>★ Resultado principal</Text> : null}
+              <Text style={s.tileTitle} numberOfLines={2}>{title}</Text>
+              <Text style={s.amber}>
+                {item.media_type === "person"
+                  ? `${item.known_for_department === "Directing" ? "Direção" : item.known_for_department === "Acting" ? "Atuação" : (item.known_for_department || "Pessoa")}${item.known_for?.[0] ? " · " + (item.known_for[0].title || item.known_for[0].name || "") : ""}`
+                  : `${item.media_type === "tv" ? "Série" : "Filme"}${(item.release_date || item.first_air_date) ? " · " + (item.release_date || item.first_air_date).slice(0,4) : ""} · ★ ${(item.vote_average || 0).toFixed(1)}`}
+              </Text>
+            </Pressable>);
+        };
+        const Section = ({ title, data }) => data.length ? (<>
+          <Text style={s.h2}>{title}</Text>
+          <View style={s.resultsGrid}>
+            {data.map((x) => <Tile key={x.media_type + x.id} item={x} />)}
+          </View>
+        </>) : null;
+        return (
+        <ScrollView contentContainerStyle={s.grid}
+          decelerationRate="normal" scrollEventThrottle={16}
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          {items.length === 0
+            ? (loading
               ? <ActivityIndicator color={C.amber} size="large" />
               : <Text style={[s.body,{textAlign:"center"}]}>{query
                   ? `Nada encontrado para "${query}". Confira a grafia ou tente o título original em inglês.`
-                  : "Nada neste gênero por aqui. Toque em Todos para voltar."}</Text>}
-            ListFooterComponent={searchHasMore ? (
-              <Pressable style={s.bigGhost} onPress={loadMoreSearch}>
-                <Text style={[s.bigGhostText,{textAlign:"center"}]}>{loading ? "Carregando…" : "Carregar mais resultados"}</Text>
-              </Pressable>) : null}
-            renderItem={({ item }) => {
-              const title = item.title || item.name;
-              const img = item.poster_path || item.profile_path;
-              return (
-                <Pressable style={s.tile} onPress={() => openDetail(item)}>
-                  {img
-                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${img}` }} style={s.poster} />
-                    : <View style={[s.poster, s.posterFallback]}><Text style={s.posterText}>{title}</Text></View>}
-                  <Text style={s.tileTitle} numberOfLines={2}>{title}</Text>
-                  <Text style={s.amber}>
-                    {item.media_type === "person"
-                      ? `${item.known_for_department === "Directing" ? "Direção" : item.known_for_department === "Acting" ? "Atuação" : (item.known_for_department || "Pessoa")}${item.known_for?.[0] ? " · " + (item.known_for[0].title || item.known_for[0].name || "") : ""}`
-                      : `${item.media_type === "tv" ? "Série" : "Filme"}${(item.release_date || item.first_air_date) ? " · " + (item.release_date || item.first_air_date).slice(0,4) : ""} · ★ ${(item.vote_average || 0).toFixed(1)}`}
-                  </Text>
-                </Pressable>
-              );
-            }} />)}
+                  : "Nada neste gênero por aqui. Toque em Todos para voltar."}</Text>)
+            : (<>
+              <Section title={discoverType === "tv" ? "Séries" : "Filmes"} data={primary} />
+              <Section title={discoverType === "tv" ? "Filmes" : "Séries"} data={secondary} />
+              <Section title="Pessoas — atores, diretores e mais" data={peopleHits} />
+            </>)}
+          {searchHasMore ? (
+            <Pressable style={s.bigGhost} onPress={loadMoreSearch}>
+              <Text style={[s.bigGhostText,{textAlign:"center"}]}>{loading ? "Carregando…" : "Carregar mais resultados"}</Text>
+            </Pressable>) : null}
+        </ScrollView>);
+      })()}
+      </Animated.View>
       {episodeDetail && (
         <View style={s.episodeOverlay}>
           <ScrollView>
@@ -3820,66 +4094,25 @@ onPress={async()=>{
           </ScrollView>
         </View>
       )}
-      {shareCard && (
-        <View style={s.episodeOverlay}>
-          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
-            <View style={s.sectionHead}>
-              <Text style={s.h1}>Compartilhe este título</Text>
-              <Pressable onPress={()=>setShareCard(null)}><Text style={{color:"#e8e0d0",fontSize:24}}>✕</Text></Pressable>
-            </View>
-            {(()=>{ const formats=[["Story (9:16) · Pôster",9/16],["Story (9:16) · Fundo",9/16],
-              ["Publicação (4:5) · Pôster",4/5],["Publicação (4:5) · Fundo",4/5],
-              ["Quadrado (1:1) · Pôster",1],["Quadrado (1:1) · Fundo",1],
-              ["Horizontal (16:9) · Pôster",16/9],["Horizontal (16:9) · Fundo",16/9]];
-              const [label,ratio]=formats[shareFormat];
-              const fundo=label.includes("Fundo");
-              const img=fundo?(shareCard.backdrop_path||shareCard.poster_path):shareCard.poster_path;
-              return (<>
-                {(()=>{ const mine=myState[(shareCard.media_type||"movie")+"-"+shareCard.id]||{};
-                  const myStars=mine.rating?("★".repeat(mine.rating)+"☆".repeat(5-mine.rating)):"";
-                  const msg=`🎬 ${shareCard.title||shareCard.name}${mine.rating?` — minha nota: ${myStars} (${mine.rating}/5)`:""} · Binge Theory`;
-                  return (<>
-                <View style={[s.sharePreview,{aspectRatio:ratio}]}>
-                  {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}} style={s.shareImg} /> : null}
-                  <View style={s.shareShade}>
-                    <Text style={[s.h1,{textAlign:"center"}]}>{shareCard.title||shareCard.name}</Text>
-                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
-                    {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:20}]}>{myStars} <Text style={{fontSize:14}}>minha nota {mine.rating}/5</Text></Text>
-                      : <Text style={[s.sub,{textAlign:"center"}]}>Avalie o título para sua nota entrar no cartão</Text>}
-                    <View style={s.sectionHead}>
-                      <Text style={s.sub}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
-                      <Text style={s.amber}>● Binge Theory</Text>
-                    </View>
-                  </View>
-                </View>
-                <Text style={[s.body,{textAlign:"center",fontWeight:"800"}]}>Formato: {label}</Text>
-                <View style={[s.row,{justifyContent:"center"}]}>
-                  {formats.map(([fl],i)=>(
-                    <Pressable key={fl} style={[s.genreChip,shareFormat===i&&s.pillOn]}
-                      onPress={()=>setShareFormat(i)}>
-                      <Text style={[s.actionText,{fontSize:12}]}>{fl}</Text>
-                    </Pressable>))}
-                </View>
-                <Pressable style={s.bigPrimary} onPress={()=>{
-                    if(img) shareImageFile(img,msg); else Share.share({message:msg}); }}>
-                  <Text style={s.bigPrimaryText}>Enviar imagem — Instagram / Story</Text></Pressable>
-                <Text style={[s.sub,{textAlign:"center"}]}>Abre a folha do iPhone com a imagem: escolha Instagram e depois Story ou publicação.</Text>
-                <View style={[s.row,{flexWrap:"nowrap"}]}>
-                  <Pressable style={s.smallBtn} onPress={()=>shareOnX(msg)}>
-                    <Text style={s.smallBtnText}>Postar no X</Text></Pressable>
-                  <Pressable style={s.smallBtn} onPress={()=>Share.share({message:msg})}>
-                    <Text style={s.smallBtnText}>Só o texto</Text></Pressable>
-                </View>
-                  </>); })()}
-              </>); })()}
-          </ScrollView>
-        </View>)}
-      <View style={s.tabbar}>
-        {TABS.map((t) => (
-          <Pressable key={t} style={[s.tab, tab === t && s.tabOn]} onPress={() => setTab(t)}>
-            <Text style={[s.tabText, tab === t && s.tabTextOn]}>{t}</Text>
-          </Pressable>
-        ))}
+      {renderShareCard()}
+      <View style={s.dockWrap}>
+        <Glass style={s.tabbar} intensity={65}>
+          {TABS.map((t) => (
+            <Pressable key={t} style={[s.tab, tab === t && s.tabOn]}
+              onPress={() => goTab(t)} accessibilityLabel={t}>
+              <Text style={s.tabIcon}>
+                {{ "Hoje": "⌂", "Calendário": "▦", "Buscar": "⌕",
+                   "Prêmios": "★", "Social": "◎", "Perfil": "◉" }[t]}
+              </Text>
+              <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1}>{t}</Text>
+            </Pressable>
+          ))}
+        </Glass>
+        <Pressable onPress={focusSearch} accessibilityLabel="Pesquisar">
+          <Glass style={s.dockSearch} intensity={65}>
+            <Text style={{ fontSize: 20 }}>🔍</Text>
+          </Glass>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -3887,7 +4120,15 @@ onPress={async()=>{
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
-  pad: { padding: 20, paddingBottom: 110 },
+  glow: { position: "absolute", top: -140, right: -90, width: 320, height: 320,
+    borderRadius: 160, backgroundColor: "rgba(201,151,79,0.13)" },
+  glassRound: { width: 46, height: 46, borderRadius: 23,
+    alignItems: "center", justifyContent: "center",
+    shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  detailTopBar: { position: "absolute", top: 10, left: 16, right: 16,
+    flexDirection: "row", alignItems: "center", zIndex: 40 },
+  pad: { padding: 20, paddingBottom: 130 },
   brand: { color: C.bone, fontSize: 20, fontWeight: "800", textAlign: "center", letterSpacing: 0.4 },
   h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10, textAlign: "center", letterSpacing: 0.3 },
   h2: { color: C.bone, fontSize: 16, fontWeight: "800", marginTop: 28, marginBottom: 12, textAlign: "center", letterSpacing: 0.4 },
@@ -3899,8 +4140,21 @@ const s = StyleSheet.create({
     borderRadius: 999, color: C.bone, fontSize: 16, minHeight: 56,
     paddingHorizontal: 22, marginVertical: 10,
   },
-  grid: { paddingHorizontal: 14, paddingBottom: 110 },
-  tile: { flex: 1, margin: 6, maxWidth: "31%" },
+  searchWrap: { flexDirection: "row", alignItems: "center", gap: 10,
+    borderRadius: 999, minHeight: 56, paddingHorizontal: 20, marginVertical: 10,
+    shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 14,
+    shadowOffset: { width: 0, height: 5 }, elevation: 5 },
+  searchIcon: { fontSize: 18 },
+  searchInput: { flex: 1, color: C.bone, fontSize: 16, minHeight: 54,
+    paddingVertical: 0 },
+  searchClear: { color: C.muted, fontSize: 17, fontWeight: "700", padding: 6 },
+  grid: { paddingHorizontal: 14, paddingBottom: 130 },
+  resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
+  tileExact: { borderColor: "#c9974f", borderWidth: 1.5, borderRadius: 18,
+    padding: 4, backgroundColor: "rgba(201,151,79,0.10)" },
+  exactBadge: { color: "#e8c07a", fontSize: 11, fontWeight: "900",
+    marginTop: 6, letterSpacing: 0.3 },
+  tile: { width: "31%", margin: "1.1%" },
   poster: { width: "100%", height: 150, borderRadius: 16, backgroundColor: C.petrol, borderColor: "#ffffff1f", borderWidth: 1 },
   posterFallback: { justifyContent: "flex-end", padding: 8 },
   posterText: { color: "#fff", fontWeight: "800" },
@@ -3908,7 +4162,8 @@ const s = StyleSheet.create({
   hero: { width: "100%", height: 200, borderRadius: 26, marginVertical: 14 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pill: {
-    color: C.bone, backgroundColor: "#171310", borderColor: "#c9974f59", borderWidth: 1,
+    color: C.bone, backgroundColor: "rgba(255,255,255,0.07)",
+    borderColor: "rgba(255,235,200,0.28)", borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, overflow: "hidden",
     fontWeight: "700", fontSize: 13,
   },
@@ -3918,33 +4173,45 @@ const s = StyleSheet.create({
   },
   bigPrimaryText: { color: "#1c1408", fontSize: 17, fontWeight: "800" },
   bigGhost: {
-    backgroundColor: "#ffffff08", borderColor: "#c9974f40", borderWidth: 1, borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderColor: "rgba(255,235,200,0.24)", borderWidth: 1, borderRadius: 999,
+    shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 }, elevation: 4,
     minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 22, marginVertical: 5,
   },
   bigGhostText: { color: C.bone, fontSize: 16, fontWeight: "700", flex: 1 },
   round: {
-    width: 48, height: 48, borderRadius: 24, borderColor: "#ffffff2b", borderWidth: 1,
-    backgroundColor: "#ffffff12", alignItems: "center", justifyContent: "center",
+    width: 48, height: 48, borderRadius: 24,
+    borderColor: "rgba(255,235,200,0.3)", borderWidth: 1,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    alignItems: "center", justifyContent: "center",
   },
   roundText: { color: C.bone, fontSize: 20 },
-  tabbar: {
-    position: "absolute", bottom: 16, left: 12, right: 12, flexDirection: "row",
-    backgroundColor: "#100e0cf2", borderColor: "#c9974f45", borderWidth: 1,
-    borderRadius: 999, padding: 6,
-  },
-  tab: { flex: 1, minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center",
-    paddingHorizontal: 2 },
-  tabOn: { backgroundColor: "#2e2113", borderColor: "#c9974f", borderWidth: 1 },
-  tabText: { color: C.muted, fontWeight: "700", fontSize: 11.5 },
+  dockWrap: { position: "absolute", bottom: 16, left: 12, right: 12,
+    flexDirection: "row", alignItems: "stretch", gap: 8, zIndex: 30 },
+  tabbar: { flex: 1, flexDirection: "row", borderRadius: 999, padding: 6,
+    shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  dockSearch: { width: 62, borderRadius: 999, alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  tab: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: "center",
+    justifyContent: "center", paddingHorizontal: 1, gap: 1 },
+  tabOn: { backgroundColor: "rgba(201,151,79,0.22)",
+    borderColor: "rgba(232,192,122,0.75)", borderWidth: 1 },
+  tabIcon: { color: "#e8c07a", fontSize: 17, fontWeight: "700", lineHeight: 20 },
+  tabText: { color: C.muted, fontWeight: "700", fontSize: 10, lineHeight: 13 },
   tabTextOn: { color: C.bone },
   castCard: { width: 110, marginRight: 12 },
   castPhoto: { width: 110, height: 140, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  actionPill: { borderColor: "#c9974f59", borderWidth: 1, borderRadius: 999,
+  actionPill: { borderColor: "rgba(255,235,200,0.28)", borderWidth: 1, borderRadius: 999,
     paddingHorizontal: 16, paddingVertical: 10, marginTop: 12, marginRight: 8,
     backgroundColor: "#ffffff08" },
   actionOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
-  actionText: { color: "#e8e0d0", fontWeight: "800", fontSize: 16 },
+  actionText: { color: "#e8e0d0", fontWeight: "800", fontSize: 16,
+    lineHeight: 21, includeFontPadding: false },
   starBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
     backgroundColor: "#ffffff10", marginRight: 8 },
   star: { color: "#5a5348", fontSize: 24 },
@@ -3953,10 +4220,12 @@ const s = StyleSheet.create({
   avatarRing: { width: 118, height: 118, borderRadius: 59, alignSelf: "center",
     marginTop: -59, backgroundColor: "#141210", borderColor: "#c9974f", borderWidth: 3,
     alignItems: "center", justifyContent: "center" },
-  levelCard: { backgroundColor: "#141210", borderColor: "#c9974f55", borderWidth: 1,
+  levelCard: { backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.22)", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 10 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginVertical: 8 },
-  statBox: { width: "31%", backgroundColor: "#141210", borderColor: "#ffffff1a", borderWidth: 1, borderRadius: 18,
+  statBox: { width: "31%", backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1, borderRadius: 18,
     paddingVertical: 14, alignItems: "center" },
   statNum: { color: "#e8e0d0", fontSize: 20, fontWeight: "800" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -3965,7 +4234,8 @@ const s = StyleSheet.create({
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
   progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
   libraryRow: { flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "#0d0b09", borderColor: "#ffffff1a", borderWidth: 1,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1,
     borderLeftColor: "#c9974f", borderLeftWidth: 3,
     borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#2a2118",
@@ -3985,7 +4255,8 @@ const s = StyleSheet.create({
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: "#c9974f" },
   watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 6,
-    backgroundColor: "#100d0a", borderColor: "#ffffff1c", borderWidth: 1, borderRadius: 20,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.2)", borderWidth: 1, borderRadius: 20,
     padding: 12, overflow: "hidden", position: "relative" },
   sweep: { position: "absolute", top: 0, left: 0, bottom: 0, backgroundColor: "#c9974f" },
   markCheck: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
@@ -4001,9 +4272,21 @@ const s = StyleSheet.create({
     borderRadius: 16, padding: 12, marginVertical: 5 },
   awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
   pillOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
-  genreChip: { alignSelf: "flex-start", borderColor: "#c9974f59", borderWidth: 1,
-    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8,
-    backgroundColor: "#ffffff08" },
+  genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 42,
+    justifyContent: "center",
+    borderColor: "rgba(255,235,200,0.3)", borderWidth: 1,
+    borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, marginRight: 8,
+    backgroundColor: "rgba(255,255,255,0.07)" },
+  chipText: { color: "#e8e0d0", fontWeight: "800", fontSize: 15,
+    lineHeight: 20, includeFontPadding: false },
+  seasonPoster: { width: 46, height: 69, borderRadius: 10,
+    backgroundColor: "#2a2118", borderColor: "rgba(255,235,200,0.25)",
+    borderWidth: 1 },
+  seasonMarkBtn: { alignSelf: "flex-end", minHeight: 40, borderRadius: 999,
+    borderColor: "rgba(201,151,79,0.55)", borderWidth: 1,
+    backgroundColor: "rgba(201,151,79,0.10)",
+    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8 },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: "#050508", zIndex: 50 },
   backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
@@ -4013,14 +4296,17 @@ const s = StyleSheet.create({
   shareImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   shareShade: { flex: 1, justifyContent: "flex-end", padding: 18, gap: 6,
     backgroundColor: "rgba(5,5,8,0.45)" },
-  smallBtn: { flex: 1, minHeight: 44, borderRadius: 999, borderColor: "#ffffff2b",
-    borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center",
+  smallBtn: { flex: 1, minHeight: 44, borderRadius: 999,
+    borderColor: "rgba(255,235,200,0.28)",
+    borderWidth: 1, backgroundColor: "rgba(255,255,255,0.07)",
+    alignItems: "center", justifyContent: "center",
     paddingHorizontal: 6 },
   smallBtnText: { color: "#e8e0d0", fontWeight: "800", fontSize: 13, textAlign: "center" },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   calendarCell: { width: "30%", flexGrow: 1, maxWidth: "32%" },
   calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  card: { backgroundColor: "#ffffff08", borderColor: "#ffffff1f", borderWidth: 1,
+  card: { backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1,
     borderRadius: 20, padding: 16, marginVertical: 6 },
   emptyCard: { backgroundColor: "#100d0a", borderColor: "#c9974f40", borderWidth: 1,
     borderRadius: 20, padding: 22, marginVertical: 6, alignItems: "center", gap: 10 },
@@ -4028,7 +4314,8 @@ const s = StyleSheet.create({
     backgroundColor: "#2e2113", alignItems: "center", justifyContent: "center" },
   emptyBadgeText: { color: "#e8c07a", fontSize: 24, fontWeight: "900" },
   calRow: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 5,
-    backgroundColor: "#100d0a", borderColor: "#ffffff1c", borderWidth: 1, borderRadius: 18,
+    backgroundColor: "rgba(255,255,255,0.05)",
+    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1, borderRadius: 18,
     padding: 10 },
   calPoster: { width: 58, height: 87, borderRadius: 10, backgroundColor: "#2a2118",
     borderColor: "#ffffff24", borderWidth: 1 },
