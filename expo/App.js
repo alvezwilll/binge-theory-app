@@ -65,10 +65,10 @@ const THEMES = {
   polar: { name: "Polar", desc: "Fundo claro gelado · cartões amplos e arejados", dark: false,
     bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 28, chip: 16, button: 20, dock: 28, poster: 20, pad: 24, gap: 34 },
     coal: "#f4f0e8", slate: "#ffffff", petrol: "#e9e0cf", teal: "#b08a4f",
-    amber: "#b97e2c", amberLight: "#8a5a12", bone: "#1d1710", muted: "#6f6455",
+    amber: "#8a5a12", amberLight: "#6e470c", bone: "#1d1710", muted: "#6f6455",
     card: "rgba(255,255,255,0.72)", border: "rgba(29,23,16,0.16)",
     borderAccent: "rgba(185,126,44,0.6)", actionOn: "#f3dfba",
-    onAmber: "#fff8ec", glow: "rgba(185,126,44,0.16)",
+    onAmber: "#ffffff", glow: "rgba(185,126,44,0.16)",
     glass: "rgba(255,255,255,0.55)", glassSolid: "rgba(255,255,255,0.94)",
     glassBorder: "rgba(29,23,16,0.16)" },
   pbEscuro: { name: "Noir", desc: "Fundo granulado · cantos retos, denso", dark: true,
@@ -92,10 +92,10 @@ const THEMES = {
   vermelho: { name: "Cortina Vermelha", desc: "Cortina com vinheta · veludo arredondado", dark: true,
     bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 20, gap: 30 },
     coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
-    amber: "#e5484d", amberLight: "#ff8589", bone: "#f8e9e9", muted: "#c9a6a6",
+    amber: "#ff6b6f", amberLight: "#ffb3b5", bone: "#f8e9e9", muted: "#c9a6a6",
     card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.22)",
     borderAccent: "rgba(229,72,77,0.6)", actionOn: "#47161b",
-    onAmber: "#ffffff", glow: "rgba(229,72,77,0.16)",
+    onAmber: "#2a0508", glow: "rgba(229,72,77,0.16)",
     glass: "rgba(34,10,12,0.55)", glassSolid: "rgba(34,10,12,0.94)",
     glassBorder: "rgba(255,205,205,0.22)" },
   verde: { name: "Neon da Madrugada", desc: "Grade neon brilhante · chips retos", dark: true,
@@ -297,14 +297,21 @@ function buildAchievements(st) {
 // nova temporada), concluidas (encerrada e tudo assistido — inclusive
 // cancelada que ele zerou), comecar (nenhum episódio assistido) e
 // canceladas (cancelada e não zerada).
-function classifySeriesState(info, watchedEps, wholeWatched) {
+function classifySeriesState(info, watchedEps, wholeWatched, wholeCount) {
   const status = info?.status || "";
   const released = info?.releasedCount || 0;
-  const done = wholeWatched ? Math.max(watchedEps, released) : watchedEps;
-  const allDone = released > 0 && done >= released;
-  if (status === "Canceled") return allDone || wholeWatched ? "concluidas" : "canceladas";
+  // Série marcada inteira: se saiu episódio novo depois da marcação
+  // (released passou da contagem guardada), volta para "assistindo".
+  const wholeStale = wholeWatched && typeof wholeCount === "number" &&
+    released > wholeCount;
+  const done = wholeWatched && !wholeStale
+    ? Math.max(watchedEps, released) : watchedEps;
+  const allDone = released > 0 && done >= released && !wholeStale;
+  // Decisão: cancelada com 0 assistidos fica em "Canceladas" (não em
+  // "Ainda vai começar": série morta não é fila de estreia).
+  if (status === "Canceled") return allDone ? "concluidas" : "canceladas";
   if (done === 0) return "comecar";
-  if (status === "Ended") return allDone || wholeWatched ? "concluidas" : "assistindo";
+  if (status === "Ended") return allDone ? "concluidas" : "assistindo";
   if (released > 0 && done < released) return "assistindo";
   if (released > 0 && done >= released) return "atualizadas";
   return "assistindo";
@@ -422,7 +429,7 @@ const PROVIDER_SEARCH = {
   283: "https://www.crunchyroll.com/search?q=", 307: "https://globoplay.globo.com/busca/?q=",
   11: "https://mubi.com/search?query=", 192: "https://www.youtube.com/results?search_query=",
   3: "https://play.google.com/store/search?q=", 68: "https://www.microsoft.com/pt-pt/search?q=",
-  35: "https://www.rakuten.tv/pt/search?q=", 188: "https://www.youtube.com/results?search_query=",
+  10: "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=", 35: "https://www.rakuten.tv/pt/search?q=", 188: "https://www.youtube.com/results?search_query=",
 };
 // Listas prontas do Buscar (caixas lado a lado). Montadas via discover do
 // TMDB: keywords verificadas no catálogo (MCU 180547, super-herói 9715,
@@ -461,10 +468,10 @@ const CURATED_LISTS = [
     subtitle: "Marvel, DC e todos os capas e máscaras",
     paths: ["/discover/movie?with_keywords=9715&sort_by=popularity.desc&vote_count.gte=400&vote_average.gte=6.5",
             "/discover/tv?with_keywords=9715&sort_by=popularity.desc&vote_count.gte=150&vote_average.gte=7"] },
-  { id: "terror", title: "Terror", emoji: "👻", color: "#1c1c22",
-    subtitle: "Para assistir de luz apagada (ou não)",
+  { id: "terror", title: "Terror & Mistério", emoji: "👻", color: "#1c1c22",
+    subtitle: "Terror no cinema, mistério sombrio nas séries — luz apagada",
     paths: ["/discover/movie?with_genres=27&sort_by=popularity.desc&vote_count.gte=600&vote_average.gte=6.5",
-            "/discover/tv?with_genres=9648&sort_by=popularity.desc&vote_count.gte=250&vote_average.gte=7.5"] },
+            "/discover/tv?with_genres=9648&without_genres=80,10764,10767&sort_by=popularity.desc&vote_count.gte=250&vote_average.gte=7.5"] },
   { id: "maratonar", title: "Séries para maratonar", emoji: "🍿", color: "#6e1450",
     subtitle: "As séries mais bem avaliadas para devorar",
     paths: ["/discover/tv?sort_by=popularity.desc&vote_count.gte=800&vote_average.gte=8"] },
@@ -1885,6 +1892,189 @@ function Tap({ style, children, ...rest }) {
     </Pressable>);
 }
 
+// ===== Núcleo de sincronização/contagem (correção 21/12) =====
+// Causa da contagem inflada: o estado pessoal é um blob JSON; a mescla
+// era união sem registro de deleções, então chave apagada/podada num
+// aparelho voltava da nuvem no próximo pull, e a contagem somava toda
+// chave "ep-" sem validar contra os metadados reais da série.
+// Agora: (a) cada registro tem _ts e a mescla é "o mais novo vence";
+// (b) deleções viram tombstones (__deleted) sincronizados no próprio
+// blob, com __alive para recriações; (c) episódio só conta se for
+// comprovadamente válido (temporada real, dentro do tamanho, já
+// lançado); sem metadados, fica fora do número exibido (registro
+// preservado) até a validação chegar.
+function epParse(k) {
+  const m = String(k).match(/^ep-(\d+)-(\d+)-(\d+)$/);
+  return m ? { id: Number(m[1]), season: Number(m[2]), ep: Number(m[3]) } : null;
+}
+function seasonCountMap(seasons) {
+  if (!seasons || !seasons.length) return null;
+  const map = {};
+  seasons.forEach((sn) => { if (sn.count > 0) map[sn.n] = sn; });
+  return Object.keys(map).length ? map : null;
+}
+function releasedCapOf(info) {
+  if (!info || typeof info.releasedCount !== "number") return null;
+  if (info.releasedKnown === false) return null;
+  // Cache antigo: releasedCount 0 sem last/next e série não encerrada
+  // era "não sei", não "nada lançado" — não pode zerar a contagem.
+  if (info.releasedKnown === undefined && info.releasedCount === 0 &&
+      !info.last && !info.next &&
+      info.status !== "Ended" && info.status !== "Canceled") return null;
+  return info.releasedCount;
+}
+function episodeInvalidReason(e, info, meta, today, pre) {
+  const counts = pre ? pre.counts
+    : seasonCountMap(info?.seasons) || seasonCountMap(meta?.seasons);
+  const cap = pre ? pre.cap : releasedCapOf(info);
+  if (!counts && cap === null) return "sem-metadados";
+  if (counts) {
+    const sn = counts[e.season];
+    if (!sn || e.ep > sn.count) return "fora-da-temporada";
+    if (sn.air && sn.air > today && cap === null) return "temporada-futura";
+    let ordinal = e.ep;
+    for (const n of Object.keys(counts)) {
+      if (Number(n) < e.season) ordinal += counts[n].count;
+    }
+    if (cap !== null && ordinal > cap) return "nao-lancado";
+  }
+  const last = info?.last, next = info?.next;
+  if (last && last.season_number > 0 &&
+      (e.season > last.season_number ||
+       (e.season === last.season_number && e.ep > last.episode_number)))
+    return "alem-do-ultimo-lancado";
+  if (next && next.season_number > 0 &&
+      (e.season > next.season_number ||
+       (e.season === next.season_number && e.ep >= next.episode_number)))
+    return "futuro";
+  if (cap === 0) return "nao-estreou";
+  return null;
+}
+function validEpisodeEntriesPure(state, releasedInfo, titleMeta, today) {
+  const bySeries = {};
+  const seen = new Set();
+  for (const [k, v] of Object.entries(state || {})) {
+    const e = epParse(k);
+    if (!e || !v?.watched || e.season === 0 || e.ep === 0) continue;
+    const norm = e.id + "-" + e.season + "-" + e.ep;
+    if (seen.has(norm)) continue;
+    seen.add(norm);
+    (bySeries[e.id] = bySeries[e.id] || []).push([k, v, e]);
+  }
+  const out = [];
+  for (const [id, list] of Object.entries(bySeries)) {
+    const info = (releasedInfo || {})[id];
+    const meta = (titleMeta || {})["tv-" + id];
+    const counts = seasonCountMap(info?.seasons) || seasonCountMap(meta?.seasons);
+    const cap = releasedCapOf(info);
+    const pre = { counts, cap };
+    const ok = list.filter(([, , e]) =>
+      !episodeInvalidReason(e, info, meta, today, pre));
+    if (!counts && cap !== null) {
+      ok.sort((a, b) => a[2].season - b[2].season || a[2].ep - b[2].ep);
+      ok.slice(0, cap).forEach(([k, v]) => out.push([k, v]));
+    } else {
+      ok.forEach(([k, v]) => out.push([k, v]));
+    }
+  }
+  return out;
+}
+// Poda: só com metadados FRESCOS daquela série (infoBatch recém-buscado)
+// e nunca em registro criado depois do início da busca (marcação nova
+// de episódio que acabou de sair não pode ser apagada por cache velho).
+function phantomKeysFor(state, id, info, today, guardTs, keysForId) {
+  if (!info || !info.freshAt || info.releasedKnown === false) return [];
+  const counts = seasonCountMap(info.seasons);
+  if (!counts && releasedCapOf(info) !== 0) return [];
+  const bad = [];
+  const entries = keysForId
+    ? keysForId.map((k) => [k, (state || {})[k]])
+    : Object.entries(state || {});
+  for (const [k, v] of entries) {
+    const e = epParse(k);
+    if (!e || e.id !== Number(id) || e.season === 0) continue;
+    if (guardTs && (v?._ts || 0) > guardTs) continue;
+    const reason = episodeInvalidReason(e, info, null, today,
+      { counts, cap: releasedCapOf(info) });
+    if (reason && reason !== "sem-metadados") bad.push(k);
+  }
+  return bad;
+}
+function mergeStates(local, cloud) {
+  const L = local || {}, C = cloud || {};
+  const deleted = { ...(C.__deleted || {}) };
+  for (const [k, ts] of Object.entries(L.__deleted || {}))
+    deleted[k] = Math.max(deleted[k] || 0, ts || 0);
+  const alive = { ...(C.__alive || {}) };
+  for (const [k, ts] of Object.entries(L.__alive || {}))
+    alive[k] = Math.max(alive[k] || 0, ts || 0);
+  const out = { __deleted: deleted, __alive: alive };
+  const keys = new Set([...Object.keys(L), ...Object.keys(C)]);
+  keys.delete("__deleted"); keys.delete("__alive");
+  for (const k of keys) {
+    const l = L[k], c = C[k];
+    let entry;
+    if (l && c) {
+      const lt = l._ts || 0, ct = c._ts || 0;
+      if (lt > ct) entry = { ...c, ...l };
+      else if (ct > lt) entry = { ...l, ...c };
+      else entry = { ...c, ...l };
+      if (!entry.meta && (l.meta || c.meta)) entry.meta = l.meta || c.meta;
+      entry._ts = Math.max(lt, ct) || undefined;
+      if (!entry._ts) delete entry._ts;
+    } else entry = l || c;
+    if (!entry) continue;
+    const delTs = deleted[k] || 0;
+    if (delTs && delTs >= (entry._ts || 0) && delTs > (alive[k] || 0))
+      continue; // deleção mais nova que o registro: não ressuscita
+    out[k] = entry;
+  }
+  return out;
+}
+function withTombstone(state, key, ts) {
+  const now = ts || Date.now();
+  const next = { ...(state || {}) };
+  next.__deleted = { ...(next.__deleted || {}),
+    [key]: Math.max(now, (next.__deleted || {})[key] || 0) };
+  if (next[key] && !key.includes(":")) delete next[key];
+  return next;
+}
+function withAlive(state, key) {
+  const next = { ...(state || {}) };
+  next.__alive = { ...(next.__alive || {}), [key]: Date.now() };
+  return next;
+}
+function isTombstoned(state, key) {
+  const del = (state?.__deleted || {})[key] || 0;
+  const alive = (state?.__alive || {})[key] || 0;
+  return del > alive;
+}
+// Trailer: oficial de verdade (official=true) para ganhar o selo;
+// legendado em pt OU en entra na comparação (item 21/22).
+function pickTrailerPure(ptList, enList) {
+  const all = [
+    ...(ptList || []).map((t) => ({ ...t, _lang: "pt" })),
+    ...(enList || []).map((t) => ({ ...t, _lang: "en" })),
+  ].filter((t) => t.site === "YouTube" &&
+    (t.type === "Trailer" || t.type === "Teaser"));
+  const score = (t) =>
+    (t.type === "Trailer" ? 40 : 10) +
+    (t.official ? 35 : 0) +
+    (/legendad|subtit|legenda/i.test(t.name || "") ? 25 : 0) +
+    (t._lang === "pt" ? 8 : 0) +
+    (/official|oficial/i.test(t.name || "") ? 6 : 0);
+  const best = all.sort((a, b) => score(b) - score(a))[0] || null;
+  if (!best) return null;
+  const legendado = /legendad|subtit|legenda/i.test(best.name || "");
+  best._label = best.official
+    ? (legendado ? "Trailer oficial legendado" : "Trailer oficial")
+    : (legendado ? "Trailer legendado" : "Trailer");
+  return best;
+}
+const AWARD_ALIASES = {
+  "Love Story: John F. Kennedy Jr. and Carolyn Bessette": "Love Story",
+};
+
 export default function App() {
   const [tab, setTab] = useState("Buscar");
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
@@ -1958,7 +2148,7 @@ export default function App() {
   const [shareFormat, setShareFormat] = useState(0);
   const [episodes, setEpisodes] = useState([]);
   const [openSeason, setOpenSeason] = useState(1);
-  const [profile, setProfile] = useState({ name: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
+  const [profile, setProfile] = useState({ name: "", username: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
   const [authReady, setAuthReady] = useState(false);
   const [guestOk, setGuestOk] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
@@ -2013,6 +2203,24 @@ export default function App() {
   const profilePushTimer = useRef(null);
   const achBaselineRef = useRef(false);
   const sealRef = useRef(null);
+  const sessionRef = useRef(null);
+  const syncQueueRef = useRef(Promise.resolve());
+  const initialPullDoneRef = useRef(false);
+  const stateDirtyRef = useRef(false);
+  const libraryRef = useRef([]);
+  const followBusyRef = useRef(new Set());
+  const commentBusyRef = useRef(false);
+  const activitySeenRef = useRef({});
+  const achQueueRef = useRef([]);
+  const shareCardRef = useRef(null);
+  const markingRef = useRef(null);
+  const listsRef = useRef([]);
+  const metaReadyRef = useRef(false);
+  const episodesSeriesRef = useRef(null);
+  const [validSnapshot, setValidSnapshot] = useState(null);
+  const validSnapshotRef = useRef(null);
+  const [validationReady, setValidationReady] = useState(false);
+  const validationReadyRef = useRef(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [achBanner, setAchBanner] = useState(null);
   const [sealAch, setSealAch] = useState(null);
@@ -2059,20 +2267,24 @@ export default function App() {
   // cai no Ver todos, título → pessoa → voltar cai no título, etc.
   function captureFrame() {
     return { detail, sectionPage, episodeDetail, visitProfile, openList,
-      collectionDetail, episodes, openSeason, community };
+      collectionDetail, episodes, openSeason, community,
+      seriesPageOpen, seriesTab, achievementsOpen, settingsPage };
   }
   function clearOverlays() {
     setDetail(null); setSectionPage(null); setEpisodeDetail(null);
     setVisitProfile(null); setOpenList(null); setCollectionDetail(null);
+    setSeriesPageOpen(false); setAchievementsOpen(false);
   }
   function pushFrame() {
     const frame = captureFrame();
     const has = frame.detail || frame.sectionPage || frame.episodeDetail ||
-      frame.visitProfile || frame.openList || frame.collectionDetail;
+      frame.visitProfile || frame.openList || frame.collectionDetail ||
+      frame.seriesPageOpen || frame.achievementsOpen;
     if (has) navStackRef.current.push(frame);
     return has;
   }
   function goBack() {
+    detailSeqRef.current += 1; // invalida commit pendente de detalhe/coleção
     const frame = navStackRef.current.pop();
     if (!frame) { clearOverlays(); return; }
     setDetail(frame.detail || null);
@@ -2081,6 +2293,9 @@ export default function App() {
     setVisitProfile(frame.visitProfile || null);
     setOpenList(frame.openList || null);
     setCollectionDetail(frame.collectionDetail || null);
+    setSeriesPageOpen(!!frame.seriesPageOpen);
+    if (frame.seriesTab) setSeriesTab(frame.seriesTab);
+    setAchievementsOpen(!!frame.achievementsOpen);
     if (frame.episodes) setEpisodes(frame.episodes);
     if (frame.openSeason) setOpenSeason(frame.openSeason);
     if (frame.community) setCommunity(frame.community);
@@ -2097,6 +2312,7 @@ export default function App() {
     AsyncStorage.setItem("binge_next_episodes", JSON.stringify(next)).catch(() => {});
   }
   useEffect(() => { myStateRef.current = myState; }, [myState]);
+  useEffect(() => { sessionRef.current = session; }, [session]);
   useEffect(() => { savedRef.current = saved; }, [saved]);
   useEffect(() => { profileRef.current = profile; }, [profile]);
   // Biblioteca do perfil = Quero ver (saved) + tudo que já foi assistido,
@@ -2107,7 +2323,7 @@ export default function App() {
     if (!st) return false;
     return st.favorite === true || (st.favorite === undefined && !!st.liked);
   }
-  function libraryTitles() {
+  function computeLibrary() {
     const map = new Map();
     for (const x of savedRef.current) {
       if (typeof x === "string") continue;
@@ -2123,92 +2339,119 @@ export default function App() {
     }
     return [...map.values()];
   }
-  // Episódios assistidos VÁLIDOS. A contagem antiga somava toda chave
-  // "ep-" do estado — inclusive episódios-fantasma gravados quando marcar
-  // temporada usava a lista de episódios de outra série (loadSeasonEpisodes
-  // filtrava só pelo nº da temporada): episódio além do tamanho da
-  // temporada ou de temporada inexistente inflava episódios/XP/nível.
-  // Aqui: temporada > 0, sem duplicar, dentro do tamanho real da
-  // temporada (quando conhecido) e no máximo os já lançados por série.
+  const libraryMemo = useMemo(() => {
+    const lib = computeLibrary();
+    libraryRef.current = lib;
+    return lib;
+  }, [saved, myState]);
+  function libraryTitles() { return libraryRef.current; }
+  // Grava estado pessoal: carimba _ts nas chaves alteradas (mescla
+  // "mais novo vence"), persiste e enfileira o push confirmado.
+  function commitState(next, changedKeys) {
+    const now = Date.now();
+    const stamped = { ...next };
+    (changedKeys || []).forEach((k) => {
+      if (stamped[k]) stamped[k] = { ...stamped[k], _ts: now };
+    });
+    myStateRef.current = stamped;
+    setMyState(stamped);
+    AsyncStorage.setItem("binge_my_state", JSON.stringify(stamped)).catch(() => {});
+    pushState(stamped);
+    return stamped;
+  }
   function seasonCountsFor(id) {
     const seasons = releasedInfoRef.current[id]?.seasons ||
       titleMetaRef.current["tv-" + id]?.seasons || null;
-    if (!seasons || !seasons.length) return null;
-    const map = {};
-    seasons.forEach((sn) => { if (sn.count > 0) map[sn.n] = sn.count; });
-    return Object.keys(map).length ? map : null;
-  }
-  function validEpisodeEntries(state) {
-    const st = state || myStateRef.current;
-    const seen = new Set();
-    const bySeries = {};
-    for (const [k, v] of Object.entries(st)) {
-      const m = k.match(/^ep-(\d+)-(\d+)-(\d+)$/);
-      if (!m || !v.watched) continue;
-      const id = Number(m[1]), season = Number(m[2]), ep = Number(m[3]);
-      if (season === 0 || ep === 0) continue;
-      const norm = id + "-" + season + "-" + ep;
-      if (seen.has(norm)) continue;
-      seen.add(norm);
-      const counts = seasonCountsFor(id);
-      if (counts && (!counts[season] || ep > counts[season])) continue;
-      const last = releasedInfoRef.current[id]?.last;
-      if (last && last.season_number > 0 &&
-          (season > last.season_number ||
-           (season === last.season_number && ep > last.episode_number))) continue;
-      (bySeries[id] = bySeries[id] || []).push([k, v, season, ep]);
-    }
-    const out = [];
-    for (const [id, list] of Object.entries(bySeries)) {
-      list.sort((a, b) => a[2] - b[2] || a[3] - b[3]);
-      const released = releasedInfoRef.current[id]?.releasedCount;
-      const capped = released > 0 ? list.slice(0, released) : list;
-      capped.forEach(([k, v]) => out.push([k, v]));
-    }
+    const map = seasonCountMap(seasons);
+    if (!map) return null;
+    const out = {};
+    Object.values(map).forEach((sn) => { out[sn.n] = sn.count; });
     return out;
   }
-  // Limpeza única dos episódios-fantasma: quando os metadados da série
-  // chegam, remove do estado (e sincroniza) as chaves impossíveis.
-  // Progresso real não é tocado.
-  function prunePhantomEpisodes(infoMap) {
-    // infoMap explícito: a versão anterior lia releasedInfo da closure
-    // (vazio no setTimeout após setReleasedInfo) e nunca limpava nada —
-    // foi por isso que os 12.832 episódios continuaram no aparelho.
-    if (infoMap) releasedInfoRef.current = { ...releasedInfoRef.current, ...infoMap };
-    const st = myStateRef.current;
-    const bad = Object.keys(st).filter((k) => {
-      const m = k.match(/^ep-(\d+)-(\d+)-(\d+)$/);
-      if (!m || Number(m[2]) === 0) return false;
-      const id = Number(m[1]), sn = Number(m[2]), ep = Number(m[3]);
-      const counts = seasonCountsFor(id);
-      if (counts && (!counts[sn] || ep > counts[sn])) return true;
-      const last = releasedInfoRef.current[id]?.last;
-      if (last && last.season_number > 0 &&
-          (sn > last.season_number ||
-           (sn === last.season_number && ep > last.episode_number))) return true;
-      return false;
-    });
-    if (!bad.length) return;
-    const next = { ...st };
-    bad.forEach((k) => delete next[k]);
+  function validEpisodeEntries(state) {
+    return validEpisodeEntriesPure(state || myStateRef.current,
+      releasedInfoRef.current, titleMetaRef.current, todayLocal());
+  }
+  // Poda só das séries recém-validadas neste lote (infoBatch fresco),
+  // com tombstone por chave e push confirmado na fila. Progresso real
+  // não é tocado: registro novo (depois do início da busca) é poupado.
+  async function prunePhantomEpisodes(infoBatch, guardTs, deferPush) {
+    if (!infoBatch || !Object.keys(infoBatch).length) return 0;
+    releasedInfoRef.current = { ...releasedInfoRef.current, ...infoBatch };
+    let next = myStateRef.current;
+    let removed = 0;
+    const today = todayLocal();
+    // Agrupa chaves por série numa passada só (não varre 12 mil chaves
+    // por série do lote).
+    const keysById = {};
+    for (const k of Object.keys(next)) {
+      const e = epParse(k);
+      if (e && infoBatch[e.id]) (keysById[e.id] = keysById[e.id] || []).push(k);
+    }
+    for (const [id, info] of Object.entries(infoBatch)) {
+      const bad = phantomKeysFor(next, id, info, today, guardTs,
+        keysById[id] || []);
+      for (const k of bad) {
+        next = withTombstone(next, k,
+          Math.max(Date.now(), (next[k]?._ts || 0) + 1));
+        removed += 1;
+      }
+      // Migração: série marcada inteira ganha a contagem de lançados
+      // de hoje como base; episódio novo depois disso reabre a série.
+      const sk = "tv-" + id;
+      if (next[sk]?.watched && typeof next[sk].wholeCount !== "number" &&
+          typeof info.releasedCount === "number" && info.releasedKnown) {
+        next = { ...next, [sk]: { ...next[sk], wholeCount: info.releasedCount } };
+      }
+    }
+    if (!removed && next === myStateRef.current) return 0;
     myStateRef.current = next;
     setMyState(next);
-    AsyncStorage.setItem("binge_my_state", JSON.stringify(next)).catch(() => {});
-    pushState(next);
+    await AsyncStorage.setItem("binge_my_state", JSON.stringify(next)).catch(() => {});
+    if (removed && !deferPush) {
+      const ok = await pushState(next);
+      if (ok) reconcileAchievementsAfterCleanup();
+      else markDirty(true);
+    } else if (removed) {
+      markDirty(true); // push único confirmado no fim do calendário
+    } else pushState(next);
+    return removed;
   }
-  // Índice de episódios válidos calculado UMA vez por mudança de estado.
-  // Antes, cada card/série recalculava a varredura inteira (300 títulos ×
-  // milhares de chaves por renderização) — era o toque lento.
+  // Depois da limpeza confirmada, selos fantasmas saem da base e das
+  // datas — conquista que não está mais desbloqueada não fica exibida.
+  async function reconcileAchievementsAfterCleanup() {
+    try {
+      const all = buildAchievements(achievementStatsRef.current());
+      const unlockedIds = all.filter((a) => a.unlocked).map((a) => a.id);
+      await AsyncStorage.setItem("binge_ach_unlocked",
+        JSON.stringify(unlockedIds));
+      setAchDates((prev) => {
+        const dates = {};
+        unlockedIds.forEach((id) => { if (prev[id]) dates[id] = prev[id]; });
+        AsyncStorage.setItem("binge_ach_dates", JSON.stringify(dates)).catch(() => {});
+        return dates;
+      });
+      achBaselineRef.current = true;
+    } catch (e) {}
+  }
+  const achievementStatsRef = useRef(() => ({}));
   const epIndex = useMemo(() => {
-    const entries = validEpisodeEntries(myState);
+    const entries = validEpisodeEntriesPure(myState, releasedInfo,
+      titleMeta, todayLocal());
     const countBySeries = {};
     const started = new Set();
+    const rawStarted = new Set();
+    for (const k of Object.keys(myState)) {
+      const e = epParse(k);
+      if (e && e.season > 0 && myState[k]?.watched)
+        rawStarted.add(String(e.id));
+    }
     for (const [k] of entries) {
       const id = k.split("-")[1];
       countBySeries[id] = (countBySeries[id] || 0) + 1;
       started.add(id);
     }
-    return { entries, countBySeries, started };
+    return { entries, countBySeries, started, rawStarted };
   }, [myState, releasedInfo, titleMeta]);
   function watchedEpisodeCount(id) {
     return epIndex.countBySeries[String(id)] || 0;
@@ -2220,26 +2463,35 @@ export default function App() {
     if (!x || typeof x === "string") return false;
     if (myStateRef.current[x.media_type + "-" + x.id]?.watched) return true;
     if (x.media_type !== "tv") return false;
+    // Começou = episódio válido assistido; antes da validação, o
+    // índice bruto (calculado uma vez) evita varrer 12 mil chaves
+    // por card/render. Fantasma validado não conta como começou.
     if (epIndex.started.has(String(x.id))) return true;
-    // Sem metadados ainda, qualquer episódio marcado conta como começou.
-    return Object.keys(myStateRef.current).some((k) =>
-      k.startsWith("ep-" + x.id + "-") && myStateRef.current[k].watched);
+    return !validationReadyRef.current &&
+      epIndex.rawStarted.has(String(x.id));
   }
-  function wantToWatchList() {
-    return savedRef.current.filter((x) =>
-      typeof x !== "string" && !hasStarted(x));
-  }
+  const wantListMemo = useMemo(() => saved.filter((x) =>
+    typeof x !== "string" && !hasStarted(x)),
+    [saved, epIndex, myState]);
+  function wantToWatchList() { return wantListMemo; }
   // Regra do "Assistindo · Próximo": a série só fica em cima se tiver
   // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
   // ela sai daí e fica só no "Em breve" com o próximo a lançar.
   function hasPendingReleasedEpisode(x) {
     const info = releasedInfo[x.id];
     if (!info || !info.releasedCount) return false;
+    const st = myStateRef.current["tv-" + x.id] || {};
+    const started = epIndex.started.has(String(x.id)) || st.watched;
+    if (!started) return false; // nunca começada não entra no Assistindo
+    if (st.watched && typeof st.wholeCount === "number" &&
+        info.releasedCount <= st.wholeCount) return false;
+    if (st.watched && typeof st.wholeCount !== "number" &&
+        watchedEpisodeCount(x.id) === 0) return false;
     return watchedEpisodeCount(x.id) < info.releasedCount;
   }
 
   useEffect(() => {
-    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile","binge_guest","binge_blocked","binge_reported","binge_released_info","binge_ach_dates","binge_saved"]).then((pairs) => {
+    AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile","binge_guest","binge_blocked","binge_reported","binge_released_info","binge_ach_dates","binge_saved","binge_valid_stats","binge_state_dirty"]).then((pairs) => {
       const k = pairs[0][1], sess = pairs[1][1];
       // chave pública embutida: ignora chave antiga salva no aparelho
       if (sess) { try { const parsed = JSON.parse(sess); setSession(parsed); refreshSession(parsed); } catch (e) {} }
@@ -2258,6 +2510,9 @@ export default function App() {
       try { if (pairs[9] && pairs[9][1]) setAchDates(JSON.parse(pairs[9][1])); } catch (e) {}
       try { if (pairs[10] && pairs[10][1]) { const parsed = JSON.parse(pairs[10][1]);
         savedRef.current = parsed; setSaved(parsed); } } catch (e) {}
+      try { if (pairs[11] && pairs[11][1]) { const parsed = JSON.parse(pairs[11][1]);
+        validSnapshotRef.current = parsed; setValidSnapshot(parsed); } } catch (e) {}
+      if (pairs[12] && pairs[12][1]) stateDirtyRef.current = true;
       setAuthReady(true);
     }).catch(() => setAuthReady(true));
     AsyncStorage.getItem("binge_prefs").then((v) => {
@@ -2285,16 +2540,26 @@ export default function App() {
 
   async function tmdb(path, lang) {
     // O proxy só aceita o path limpo; query/linguagem vão como parâmetros
-    // separados. Embutir "?query=" no path fazia o proxy responder 400 e
-    // quebrava busca, pessoas, pôsteres de Prêmios e imagens do detalhe.
+    // separados. Embutir "?query=" no path fazia o proxy responder 400.
+    // Timeout de 12s: rede travada vira erro tratável, não tela eterna.
+    // /recommendations e /collection respondem 400 no proxy (confirmado):
+    // degradamos sem gastar a chamada. Pendência: liberar essas rotas na
+    // Edge Function `tmdb` no Supabase (passo do Will, sem chave no chat).
     const [cleanPath, queryString] = String(path).split("?");
+    if (/\/recommendations$/.test(cleanPath) || /^\/collection\//.test(cleanPath))
+      throw new Error("TMDB rota não liberada no proxy");
     const params = new URLSearchParams({ path: cleanPath, language: lang || "pt-PT" });
     if (queryString) {
       for (const [k, v] of new URLSearchParams(queryString)) params.set(k, v);
     }
-    const r = await fetch(`${TMDB_PROXY}?${params.toString()}`);
-    if (!r.ok) throw new Error("TMDB " + r.status);
-    return r.json();
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+    try {
+      const r = await fetch(`${TMDB_PROXY}?${params.toString()}`,
+        ctrl ? { signal: ctrl.signal } : undefined);
+      if (!r.ok) throw new Error("TMDB " + r.status);
+      return await r.json();
+    } finally { if (timer) clearTimeout(timer); }
   }
   const savedIds = saved.map((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id));
   async function toggleSaved(item) {
@@ -2306,16 +2571,23 @@ export default function App() {
       : [...cur, { id: item.id, media_type: item.media_type,
           title: item.title || item.name, poster_path: item.poster_path,
           vote_average: item.vote_average }];
+    savedRef.current = next;
     setSaved(next);
     await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
+    // Tombstone/alive sincronizado: remover Quero ver não ressuscita
+    // no pull; readicionar depois também vence o tombstone antigo.
+    commitState(exists
+      ? withTombstone(myStateRef.current, "saved:" + id)
+      : withAlive(myStateRef.current, "saved:" + id), []);
     if (session && sbKey) {
       try {
         const st = myStateRef.current[id] || {};
         if (exists && !(st.watched || st.liked || st.favorite || st.rating)) {
-          await fetch(`${sbUrl}/rest/v1/user_titles?tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`, {
+          const rd = await fetch(`${sbUrl}/rest/v1/user_titles?tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`, {
             method: "DELETE",
             headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` },
           });
+          if (!rd.ok) stateDirtyRef.current = true;
         } else {
           await fetch(`${sbUrl}/rest/v1/user_titles`, {
             method: "POST",
@@ -2373,13 +2645,15 @@ export default function App() {
     add(val(3).results, "person"); add(val(4).results, "movie");
     add(val(5).results, "tv"); add(val(6).results, "person");
     const all = [...seen.values()].sort((a, b) => score(b) - score(a));
-    const peopleHits = all.filter((x) => x.media_type === "person" && x.profile_path).slice(0, 6);
+    const peopleHits = all.filter((x) => x.media_type === "person").slice(0, 6);
     const titleHits = all.filter((x) => x.media_type !== "person");
     const totalPages = Math.max(...settled.map((s2) =>
       s2.status === "fulfilled" ? (s2.value.total_pages || 1) : 1));
     // Títulos primeiro (a série/filme procurado em destaque), pessoas por
     // último — quem pesquisa procura o título antes do elenco.
-    return { results: [...titleHits, ...peopleHits], hasMore: page < Math.min(totalPages, 10) };
+    const anyOk = settled.some((x) => x.status === "fulfilled");
+    return { results: [...titleHits, ...peopleHits],
+      hasMore: page < Math.min(totalPages, 10), offline: !anyOk };
   }
   async function searchUsers(q) {
     const seq = ++searchSeqRef.current;
@@ -2418,7 +2692,8 @@ export default function App() {
           if (row && typeof row.xp === "number") lv[u.id] = levelFromXp(row.xp);
         } catch (e) {}
       }));
-      if (Object.keys(lv).length) setUserLevels((prev) => ({ ...prev, ...lv }));
+      if (seq === searchSeqRef.current && Object.keys(lv).length)
+        setUserLevels((prev) => ({ ...prev, ...lv }));
     } catch (e) {
       setUserResults([]);
       setUserMsg("Não consegui buscar usuários agora. Confira a conexão e tente de novo.");
@@ -2438,8 +2713,14 @@ export default function App() {
     searchTimer.current = setTimeout(async () => {
       setLoading(true);
       try {
-        const { results, hasMore } = await runSearch(q, 1);
+        const { results, hasMore, offline } = await runSearch(q, 1);
         if (seq !== searchSeqRef.current) return;
+        if (offline) {
+          setItems([]); setSearchHasMore(false);
+          setUserMsg("Sem conexão com o catálogo agora — confira a internet e tente de novo.");
+          return;
+        }
+        setUserMsg("");
         setItems(results); setSearchPage(1); setSearchHasMore(hasMore);
       } catch (e) {
         if (seq === searchSeqRef.current) { setItems([]); setSearchHasMore(false); }
@@ -2449,17 +2730,20 @@ export default function App() {
   }
   async function loadMoreSearch() {
     if (!query.trim() || loading) return;
+    const seq = searchSeqRef.current;
+    const q0 = query;
     setLoading(true);
     try {
       const nextPage = searchPage + 1;
-      const { results, hasMore } = await runSearch(query, nextPage);
+      const { results, hasMore } = await runSearch(q0, nextPage);
+      if (seq !== searchSeqRef.current) return;
       setItems((prev) => {
         const keys = new Set(prev.map((x) => x.media_type + "-" + x.id));
         return [...prev, ...results.filter((x) => !keys.has(x.media_type + "-" + x.id))];
       });
       setSearchPage(nextPage); setSearchHasMore(hasMore);
     } catch (e) {}
-    setLoading(false);
+    if (seq === searchSeqRef.current) setLoading(false);
   }
   async function sbAuth(path, body) {
     const r = await fetch(`${sbUrl}/auth/v1/${path}`, {
@@ -2512,7 +2796,9 @@ export default function App() {
     finally { authBusyRef.current = false; setAuthBusy(false); }
   }
   async function signInApple() {
+    if (authBusyRef.current) return;
     if (!AppleAuth) { setAuthMsg("Entrar com Apple só funciona no app instalável atualizado."); return; }
+    authBusyRef.current = true; setAuthBusy(true);
     try {
       const available = await AppleAuth.isAvailableAsync();
       if (!available) { setAuthMsg("Entrar com Apple não está disponível neste aparelho."); return; }
@@ -2527,11 +2813,11 @@ export default function App() {
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
       setShowLogin(false);
       setAuthMsg("Sessão iniciada com Apple. Bem-vindo ao Binge Theory!");
-      syncAll(sess);
+      await syncAll(sess);
     } catch (e) {
       if (e?.code === "ERR_REQUEST_CANCELED") return;
       setAuthMsg("Não consegui concluir o login com Apple. " + (e?.message || ""));
-    }
+    } finally { authBusyRef.current = false; setAuthBusy(false); }
   }
   function deleteAccount() {
     Alert.alert("Excluir conta",
@@ -2542,19 +2828,26 @@ export default function App() {
           const h = { apikey: sbKey, Authorization: `Bearer ${session.access_token}` };
           const me = session.user.id;
           let failed = false;
+          const del = async (url) => {
+            const r = await fetch(url, { method: "DELETE",
+              headers: { ...h, Prefer: "return=representation" } });
+            if (!r.ok && r.status !== 404) { failed = true; return; }
+            await r.json().catch(() => null); // linhas apagadas conferidas
+          };
           try {
-            for (const t of ["activity","comments","follows","user_titles","user_state","lists","reports","blocks"]) {
+            for (const t of ["activity","comments","follows","user_titles","episode_progress","user_state","lists","reports","blocks"]) {
               const col = t === "follows" || t === "blocks" ? "follower_id" : t === "reports" ? "reporter_id" : "user_id";
               const realCol = t === "blocks" ? "blocker_id" : col;
-              const r = await fetch(`${sbUrl}/rest/v1/${t}?${realCol}=eq.${me}`, { method: "DELETE", headers: h });
-              if (!r.ok && r.status !== 404) failed = true;
+              await del(`${sbUrl}/rest/v1/${t}?${realCol}=eq.${me}`);
             }
-            const r2 = await fetch(`${sbUrl}/rest/v1/follows?following_id=eq.${me}`, { method: "DELETE", headers: h });
-            if (!r2.ok) failed = true;
-            const r3 = await fetch(`${sbUrl}/rest/v1/blocks?blocked_id=eq.${me}`, { method: "DELETE", headers: h });
-            if (!r3.ok && r3.status !== 404) failed = true;
-            const r4 = await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${me}`, { method: "DELETE", headers: h });
-            if (!r4.ok) failed = true;
+            // Foto de perfil no Storage (bucket avatars).
+            try {
+              await fetch(`${sbUrl}/storage/v1/object/avatars/${me}.jpg`,
+                { method: "DELETE", headers: h });
+            } catch (e) {}
+            await del(`${sbUrl}/rest/v1/follows?following_id=eq.${me}`);
+            await del(`${sbUrl}/rest/v1/blocks?blocked_id=eq.${me}`);
+            await del(`${sbUrl}/rest/v1/profiles?id=eq.${me}`);
           } catch (err) { failed = true; }
           if (failed) {
             Alert.alert("Não consegui excluir agora",
@@ -2563,7 +2856,7 @@ export default function App() {
           }
           await clearUserData();
           setSettingsPage(null); setShowLogin(true);
-          Alert.alert("Conta excluída", "Seus dados foram apagados. Obrigado por ter usado o Binge Theory.");
+          Alert.alert("Conta excluída", "Seus dados foram apagados. O registro de login em si só some com uma rota administrativa no servidor (pendência documentada) — ele não guarda mais nenhum dado seu. Obrigado por ter usado o Binge Theory.");
         } }]);
   }
   async function refreshSession(sess) {
@@ -2586,15 +2879,34 @@ export default function App() {
         return;
       }
       if (r.status === 400 || r.status === 401) {
-        // Sessão revogada/expirada: não fingir que está logado.
+        // Sessão revogada/expirada: não fingir que está logado. Os
+        // dados locais ficam, mas marcados com o dono — outra conta
+        // não os adota (ver ensureDataOwner no syncAll).
+        sessionRef.current = null;
         setSession(null);
         await AsyncStorage.removeItem("binge_session");
+        setAuthMsg("Sua sessão expirou. Entre de novo para sincronizar.");
         return;
       }
-    } catch (err) {}
-    if (gen === sessionGenRef.current) setSession(sess);
+      // 5xx: servidor falhou; mantém a sessão local sem sincronizar
+      // (não finge login confirmado) e avisa.
+      if (gen === sessionGenRef.current) {
+        setSession(sess);
+        setAuthMsg("Não consegui confirmar sua sessão agora (servidor). Seus dados estão neste aparelho; tente sincronizar daqui a pouco.");
+        initialPullDoneRef.current = true; loadCalendar(true);
+      }
+      return;
+    } catch (err) {
+      if (gen === sessionGenRef.current) {
+        setSession(sess);
+        setAuthMsg("Sem conexão para confirmar a sessão. Você pode explorar; a sincronização volta com a internet.");
+        initialPullDoneRef.current = true; loadCalendar(true);
+      }
+    }
   }
   async function signInGoogle() {
+    if (authBusyRef.current) return;
+    authBusyRef.current = true; setAuthBusy(true);
     const redirect = "bingetheory://auth/callback";
     const url = `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
     if (!WebBrowser) { Linking.openURL(url); return; }
@@ -2615,26 +2927,39 @@ export default function App() {
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
       setShowLogin(false);
       setAuthMsg("Sessão iniciada com Google. Bem-vindo ao Binge Theory!");
-      syncAll(sess);
+      await syncAll(sess);
     } catch (err) { setAuthMsg("Não consegui concluir o login com Google."); }
+    finally { authBusyRef.current = false; setAuthBusy(false); }
   }
   async function clearUserData() {
     sessionGenRef.current += 1;
     setSession(null); setGuestOk(false); setSaved([]); setMyState({});
     setLists([]); setFollowing([]); setBlocked([]); setReported([]);
-    setProfile({ name: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
+    setProfile({ name: "", username: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
     setFeed([]); setCalendar([]); setNextEpisodes({});
     myStateRef.current = {}; savedRef.current = []; nextEpRef.current = {};
     navStackRef.current = []; clearOverlays();
     await AsyncStorage.multiRemove(["binge_session","binge_saved","binge_my_state",
       "binge_lists","binge_profile","binge_following","binge_guest",
       "binge_blocked","binge_reported","binge_next_episodes",
-      "binge_ach_unlocked","binge_ach_dates"]).catch(() => {});
+      "binge_ach_unlocked","binge_ach_dates","binge_valid_stats",
+      "binge_data_owner","binge_state_dirty"]).catch(() => {});
     achBaselineRef.current = false; setAchDates({});
+    sessionRef.current = null; initialPullDoneRef.current = false;
+    validSnapshotRef.current = null; setValidSnapshot(null);
+    validationReadyRef.current = false; setValidationReady(false);
+    libraryRef.current = [];
   }
   async function signOut() {
-    // Sair limpa os dados do aparelho: o próximo usuário não herda nem
-    // "adota" a biblioteca/perfil de quem saiu.
+    // Revoga a sessão no servidor e limpa os dados do aparelho: o
+    // próximo usuário não herda nem "adota" a biblioteca de quem saiu.
+    const sess = sessionRef.current || session;
+    if (sess?.access_token) {
+      try {
+        await fetch(`${sbUrl}/auth/v1/logout`, { method: "POST",
+          headers: { apikey: sbKey, Authorization: `Bearer ${sess.access_token}` } });
+      } catch (e) {}
+    }
     await clearUserData();
     setShowLogin(true);
     setAuthMsg("Sessão encerrada. Seus dados continuam salvos na sua conta.");
@@ -2655,8 +2980,20 @@ export default function App() {
       const rows = await r.json();
       if (Array.isArray(rows)) {
         const ids = rows.map((x) => x.blocked_id);
+        // Desbloqueio tem tombstone: linha antiga no servidor não
+        // re-bloqueia; e pedimos a remoção dela de novo.
+        const tomb = ids.filter((id) =>
+          isTombstoned(myStateRef.current, "block:" + id));
+        for (const id of tomb) {
+          fetch(`${sbUrl}/rest/v1/blocks?blocker_id=eq.${s2.user.id}&blocked_id=eq.${id}`,
+            { method: "DELETE",
+              headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` } })
+            .catch(() => {});
+        }
+        const aliveIds = ids.filter((id) => !tomb.includes(id));
         setBlocked((prev) => {
-          const merged = [...new Set([...prev, ...ids])];
+          const merged = [...new Set([...prev, ...aliveIds])]
+            .filter((id) => !isTombstoned(myStateRef.current, "block:" + id));
           AsyncStorage.setItem("binge_blocked", JSON.stringify(merged)).catch(() => {});
           return merged;
         });
@@ -2676,6 +3013,13 @@ export default function App() {
           const next = [...new Set([...reported, key])];
           setReported(next);
           AsyncStorage.setItem("binge_reported", JSON.stringify(next));
+          // Denunciar perfil oculta a pessoa na hora (feed, pessoas,
+          // listas) e fecha o perfil aberto dela.
+          if (kind === "profile" && target.userId) {
+            setFeed((prev) => prev.filter((a) => a.user_id !== target.userId));
+            setPeople((prev) => prev.filter((u) => u.id !== target.userId));
+            if (visitProfile?.id === target.userId) goBack();
+          }
           let serverOk = false;
           try {
             const rr = await fetch(`${sbUrl}/rest/v1/reports`, { method: "POST",
@@ -2702,6 +3046,7 @@ export default function App() {
       `Bloquear ${name || "este usuário"}? Você não verá mais comentários, listas e atividade dele.`,
       [{ text: "Cancelar", style: "cancel" },
        { text: "Bloquear", style: "destructive", onPress: async () => {
+          commitState(withAlive(myStateRef.current, "block:" + userId), []);
           const next = [...new Set([...blocked, userId])];
           setBlocked(next);
           AsyncStorage.setItem("binge_blocked", JSON.stringify(next));
@@ -2734,259 +3079,482 @@ export default function App() {
          onPress: () => doUnblockAll() }]);
   }
   async function doUnblockAll() {
+    const ids = [...blocked];
+    let st = myStateRef.current;
+    ids.forEach((id) => { st = withTombstone(st, "block:" + id); });
+    commitState(st, []);
     setBlocked([]);
     await AsyncStorage.removeItem("binge_blocked");
     if (session?.access_token) {
       try {
-        await fetch(`${sbUrl}/rest/v1/blocks?blocker_id=eq.${session.user.id}`,
+        const r = await fetch(`${sbUrl}/rest/v1/blocks?blocker_id=eq.${session.user.id}`,
           { method: "DELETE",
-            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}` } });
-      } catch (e) {}
+            headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+              Prefer: "return=representation" } });
+        if (!r.ok) throw new Error("blocks " + r.status);
+      } catch (e) {
+        Alert.alert("Desbloqueio neste aparelho",
+          "O servidor não confirmou ainda, mas o desbloqueio ficou registrado e não volta atrás no próximo sync.");
+      }
     }
   }
-  async function syncSaved(sess) {
-    const s2 = sess || session;
-    if (!s2 || !sbKey) return;
+  // ===== Sincronização serializada (fila única) =====
+  // Push/pull nunca correm ao mesmo tempo: cada operação entra na fila
+  // e espera a anterior. Push confere r.ok e tenta de novo; se falhar,
+  // marca "sujo" e o próximo sync reenvia — nada some em silêncio.
+  function enqueueSync(job) {
+    const run = syncQueueRef.current.then(job, job);
+    syncQueueRef.current = run.catch(() => {});
+    return run;
+  }
+  function sbHeaders(sess) {
+    return { apikey: sbKey, Authorization: `Bearer ${(sess || sessionRef.current).access_token}`,
+      "Content-Type": "application/json" };
+  }
+  async function markDirty(dirty) {
+    stateDirtyRef.current = dirty;
     try {
-      const r = await fetch(`${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,status,rating`, {
-        headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}` },
-      });
-      const rows = await r.json();
-      if (!Array.isArray(rows)) throw new Error("resposta inesperada");
-      // Mescla nuvem + aparelho: nada some. "want" vai para Quero ver;
-      // "watched" entra no estado pessoal (e assim no Perfil/biblioteca).
-      const wantMap = new Map();
-      for (const x of savedRef.current) {
-        if (typeof x !== "string") wantMap.set(x.media_type + "-" + x.id, x);
+      if (dirty) await AsyncStorage.setItem("binge_state_dirty", "1");
+      else await AsyncStorage.removeItem("binge_state_dirty");
+    } catch (e) {}
+  }
+  async function pushStateRaw(state, sess) {
+    if (!sess?.access_token || !sbKey) { await markDirty(true); return false; }
+    // Snapshot antigo na fila não pode apagar mescla/marcação mais
+    // nova: o que sobe é a mescla do snapshot com o estado atual
+    // (tombstones e _ts decidem), e o aparelho fica com ela também.
+    state = mergeStates(myStateRef.current, state);
+    if (JSON.stringify(state) !== JSON.stringify(myStateRef.current)) {
+      myStateRef.current = state;
+      setMyState(state);
+      AsyncStorage.setItem("binge_my_state", JSON.stringify(state)).catch(() => {});
+    }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const r = await fetch(`${sbUrl}/rest/v1/user_state`, { method: "POST",
+          headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
+          body: JSON.stringify({ user_id: sess.user.id, state,
+            updated_at: new Date().toISOString() }) });
+        if (r.ok) { await markDirty(false); return true; }
+        if (r.status === 401 || r.status === 403) break;
+      } catch (err) {}
+      await new Promise((res) => setTimeout(res, 600 * (attempt + 1)));
+    }
+    await markDirty(true);
+    return false;
+  }
+  function pushState(state) {
+    const sess = sessionRef.current;
+    if (!sess?.access_token) { markDirty(true); return Promise.resolve(false); }
+    return enqueueSync(() => pushStateRaw(state, sessionRef.current || sess));
+  }
+  async function pullStateRaw(sess) {
+    const r = await fetch(
+      `${sbUrl}/rest/v1/user_state?select=state&user_id=eq.${sess.user.id}`,
+      { headers: sbHeaders(sess) });
+    if (!r.ok) throw new Error("user_state " + r.status);
+    const rows = await r.json();
+    const cloud = Array.isArray(rows) && rows[0] ? rows[0].state : null;
+    if (cloud && Object.keys(cloud).length) {
+      // Mescla por _ts + tombstones: deleção/poda não ressuscita e o
+      // resultado mesclado é REENVIADO (antes ficava só no aparelho e
+      // a nuvem continuava inflada para sempre).
+      const merged = mergeStates(myStateRef.current, cloud);
+      myStateRef.current = merged; setMyState(merged);
+      await AsyncStorage.setItem("binge_my_state", JSON.stringify(merged));
+      if (JSON.stringify(merged) !== JSON.stringify(cloud))
+        await pushStateRaw(merged, sess);
+      return merged;
+    }
+    if (Object.keys(myStateRef.current).length)
+      await pushStateRaw(myStateRef.current, sess);
+    return myStateRef.current;
+  }
+  async function syncSavedRaw(sess) {
+    const r = await fetch(
+      `${sbUrl}/rest/v1/user_titles?select=tmdb_id,media_type,status,rating&user_id=eq.${sess.user.id}`,
+      { headers: { apikey: sbKey, Authorization: `Bearer ${sess.access_token}` } });
+    if (!r.ok) throw new Error("user_titles " + r.status);
+    const rows = await r.json();
+    if (!Array.isArray(rows)) throw new Error("resposta inesperada");
+    const state0 = myStateRef.current;
+    const rawStartedIds = new Set();
+    for (const k of Object.keys(state0)) {
+      const e = epParse(k);
+      if (e && e.season > 0 && state0[k]?.watched) rawStartedIds.add(e.id);
+    }
+    const startedRaw = (type, id) =>
+      !!state0[type + "-" + id]?.watched ||
+      (type === "tv" && rawStartedIds.has(Number(id)));
+    const wantMap = new Map();
+    for (const x of savedRef.current) {
+      if (typeof x === "string") continue;
+      const k = x.media_type + "-" + x.id;
+      if (!isTombstoned(state0, "saved:" + k)) wantMap.set(k, x);
+    }
+    const stateNext = { ...state0 };
+    let stateChanged = false;
+    for (const x of rows) {
+      const k = x.media_type + "-" + x.tmdb_id;
+      if (isTombstoned(state0, "saved:" + k) &&
+          !(state0[k]?.watched || state0[k]?.liked || state0[k]?.favorite)) {
+        // Removido do Quero ver neste aparelho: apaga a linha da nuvem
+        // em vez de deixar ela voltar no próximo pull.
+        await fetch(`${sbUrl}/rest/v1/user_titles?user_id=eq.${sess.user.id}&tmdb_id=eq.${x.tmdb_id}&media_type=eq.${x.media_type}`,
+          { method: "DELETE", headers: sbHeaders(sess) }).catch(() => {});
+        wantMap.delete(k);
+        continue;
       }
-      const stateNext = { ...myStateRef.current };
-      let stateChanged = false;
-      for (const x of rows) {
-        const k = x.media_type + "-" + x.tmdb_id;
-        let title = wantMap.get(k)?.title || stateNext[k]?.meta?.title || "Título " + x.tmdb_id;
-        let poster = wantMap.get(k)?.poster_path || stateNext[k]?.meta?.poster_path || null;
-        let vote = wantMap.get(k)?.vote_average || 0;
-        if (!poster || title.startsWith("Título ")) {
-          try {
-            const d = await tmdb(`/${x.media_type}/${x.tmdb_id}`);
-            title = d.title || d.name || title; poster = d.poster_path; vote = d.vote_average || 0;
-          } catch (e) {}
-        }
-        const meta = { id: x.tmdb_id, media_type: x.media_type, title,
-          poster_path: poster, vote_average: vote };
-        if (x.status === "watched") {
+      let title = wantMap.get(k)?.title || stateNext[k]?.meta?.title || "Título " + x.tmdb_id;
+      let poster = wantMap.get(k)?.poster_path || stateNext[k]?.meta?.poster_path || null;
+      let vote = wantMap.get(k)?.vote_average || 0;
+      if (!poster || title.startsWith("Título ")) {
+        try {
+          const d = await tmdb(`/${x.media_type}/${x.tmdb_id}`);
+          title = d.title || d.name || title; poster = d.poster_path; vote = d.vote_average || 0;
+        } catch (e) {}
+      }
+      const meta = { id: x.tmdb_id, media_type: x.media_type, title,
+        poster_path: poster, vote_average: vote };
+      if (x.status === "watched" || startedRaw(x.media_type, x.tmdb_id)) {
+        // Já assistido/começado nunca volta como "want" fantasma.
+        if (!stateNext[k]?.watched && x.status === "watched") {
           stateNext[k] = { ...(stateNext[k] || {}), watched: true, meta,
             ...(x.rating ? { rating: x.rating } : {}) };
           stateChanged = true;
-        } else if (!wantMap.has(k)) {
+        } else if (!wantMap.has(k) && stateNext[k]) {
           wantMap.set(k, meta);
         }
-      }
-      // Sobe o que só existe neste aparelho.
-      for (const x of wantMap.values()) {
-        if (!rows.some((row) => row.tmdb_id === x.id && row.media_type === x.media_type)) {
-          await fetch(`${sbUrl}/rest/v1/user_titles`, {
-            method: "POST",
-            headers: { apikey: sbKey, Authorization: `Bearer ${s2.access_token}`,
-              "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
-            body: JSON.stringify({ user_id: s2.user.id, tmdb_id: x.id,
-              media_type: x.media_type, status: "want" }),
-          }).catch(() => {});
+        if (x.status === "want") {
+          await fetch(`${sbUrl}/rest/v1/user_titles`, { method: "POST",
+            headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify({ user_id: sess.user.id, tmdb_id: x.tmdb_id,
+              media_type: x.media_type, status: "watched" }) }).catch(() => {});
         }
+      } else if (!wantMap.has(k)) {
+        wantMap.set(k, meta);
       }
-      const merged = [...wantMap.values()];
-      setSaved(merged);
-      await AsyncStorage.setItem("binge_saved", JSON.stringify(merged));
-      if (stateChanged) {
-        setMyState(stateNext);
-        await AsyncStorage.setItem("binge_my_state", JSON.stringify(stateNext));
-      }
-      setAuthMsg(`Sincronizado: ${merged.filter((x) => !hasStarted(x)).length} em Quero ver e sua biblioteca atualizada.`);
-    } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
-  }
-
-  // Sincronização total: estado pessoal, listas e perfil na conta.
-  function sbHeaders(sess) {
-    return { apikey: sbKey, Authorization: `Bearer ${(sess || session).access_token}`,
-      "Content-Type": "application/json" };
-  }
-  async function pushState(state) {
-    if (!session || !sbKey) return;
-    try {
-      await fetch(`${sbUrl}/rest/v1/user_state`, { method: "POST",
-        headers: { ...sbHeaders(), Prefer: "resolution=merge-duplicates" },
-        body: JSON.stringify({ user_id: session.user.id, state,
-          updated_at: new Date().toISOString() }) });
-    } catch (err) {}
-  }
-  async function pullState(sess) {
-    try {
-      const r = await fetch(`${sbUrl}/rest/v1/user_state?select=state`,
-        { headers: sbHeaders(sess) });
-      const rows = await r.json();
-      const cloud = Array.isArray(rows) && rows[0] ? rows[0].state : null;
-      if (cloud && Object.keys(cloud).length) {
-        const merged = { ...cloud, ...myStateRef.current };
-        for (const k of Object.keys(cloud)) {
-          merged[k] = { ...(cloud[k] || {}), ...(myStateRef.current[k] || {}) };
-        }
-        myStateRef.current = merged; setMyState(merged);
-        await AsyncStorage.setItem("binge_my_state", JSON.stringify(merged));
-        return merged;
-      }
-      if (Object.keys(myStateRef.current).length) {
-        await fetch(`${sbUrl}/rest/v1/user_state`, { method: "POST",
+    }
+    for (const x of wantMap.values()) {
+      if (!rows.some((row) => row.tmdb_id === x.id && row.media_type === x.media_type)) {
+        await fetch(`${sbUrl}/rest/v1/user_titles`, { method: "POST",
           headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
-          body: JSON.stringify({ user_id: sess.user.id, state: myStateRef.current,
-            updated_at: new Date().toISOString() }) });
+          body: JSON.stringify({ user_id: sess.user.id, tmdb_id: x.id,
+            media_type: x.media_type,
+            status: startedRaw(x.media_type, x.id) ? "watched" : "want" }) })
+          .catch(() => {});
       }
-    } catch (err) {}
-    return null;
+    }
+    const merged = [...wantMap.values()];
+    savedRef.current = merged;
+    setSaved(merged);
+    await AsyncStorage.setItem("binge_saved", JSON.stringify(merged));
+    if (stateChanged) {
+      myStateRef.current = stateNext;
+      setMyState(stateNext);
+      await AsyncStorage.setItem("binge_my_state", JSON.stringify(stateNext));
+    }
+    setAuthMsg(`Sincronizado: ${merged.filter((x) => !hasStarted(x)).length} em Quero ver e sua biblioteca atualizada.`);
   }
-  async function pushLists(next) {
-    if (!session || !sbKey) return;
-    try {
-      const r = await fetch(`${sbUrl}/rest/v1/lists?select=id,name`,
-        { headers: sbHeaders() });
-      const cloud = await r.json();
-      const byName = {};
-      if (Array.isArray(cloud)) cloud.forEach((l) => { byName[l.name] = l.id; });
-      for (const l of next) {
-        let listId = byName[l.name];
-        if (!listId) {
-          const cr = await fetch(`${sbUrl}/rest/v1/lists`, { method: "POST",
-            headers: { ...sbHeaders(), Prefer: "return=representation" },
-            body: JSON.stringify({ user_id: session.user.id, name: l.name, is_public: true }) });
-          const created = await cr.json();
-          listId = Array.isArray(created) && created[0] ? created[0].id : null;
-        }
-        if (!listId) continue;
-        for (const it of (l.items || [])) {
-          await fetch(`${sbUrl}/rest/v1/list_items`, { method: "POST",
-            headers: { ...sbHeaders(), Prefer: "resolution=ignore-duplicates" },
-            body: JSON.stringify({ list_id: listId, tmdb_id: it.id,
-              media_type: it.media_type }) });
-        }
+  // Listas: só as MINHAS (user_id=eq.eu), identidade por id do servidor
+  // (nome é só rótulo), tombstones para excluir/remover não ressuscitar.
+  async function pushListsRaw(next, sess) {
+    if (!sess?.access_token) return next;
+    const r = await fetch(
+      `${sbUrl}/rest/v1/lists?select=id,name,is_public&user_id=eq.${sess.user.id}`,
+      { headers: sbHeaders(sess) });
+    const cloud = r.ok ? await r.json() : [];
+    const byId = {}, byName = {};
+    if (Array.isArray(cloud)) cloud.forEach((l) => {
+      byId[l.id] = l; byName[l.name.toLowerCase()] = l; });
+    const out = [];
+    for (const l of next) {
+      if (isTombstoned(myStateRef.current, "list:" + (l.id || l.name)) ||
+          isTombstoned(myStateRef.current, "list:" + l.name)) continue;
+      let row = (l.id && byId[l.id]) || byName[l.name.toLowerCase()];
+      const isPublic = l.is_public !== false;
+      if (!row) {
+        const cr = await fetch(`${sbUrl}/rest/v1/lists`, { method: "POST",
+          headers: { ...sbHeaders(sess), Prefer: "return=representation" },
+          body: JSON.stringify({ user_id: sess.user.id, name: l.name,
+            is_public: isPublic }) });
+        const created = cr.ok ? await cr.json().catch(() => null) : null;
+        row = Array.isArray(created) && created[0] ? created[0] : null;
+      } else if (row.is_public !== isPublic || row.name !== l.name) {
+        await fetch(`${sbUrl}/rest/v1/lists?id=eq.${row.id}&user_id=eq.${sess.user.id}`,
+          { method: "PATCH", headers: sbHeaders(sess),
+            body: JSON.stringify({ name: l.name, is_public: isPublic }) })
+          .catch(() => {});
       }
-    } catch (err) {}
+      const withId = { ...l, id: row?.id || l.id || null, is_public: isPublic };
+      out.push(withId);
+      if (!row?.id) continue;
+      for (const it of (l.items || [])) {
+        const itemKey = "listitem:" + l.name + "|" + it.media_type + "-" + it.id;
+        if (isTombstoned(myStateRef.current, itemKey)) continue;
+        await fetch(`${sbUrl}/rest/v1/list_items`, { method: "POST",
+          headers: { ...sbHeaders(sess), Prefer: "resolution=ignore-duplicates" },
+          body: JSON.stringify({ list_id: row.id, tmdb_id: it.id,
+            media_type: it.media_type }) }).catch(() => {});
+      }
+    }
+    return out;
   }
-  async function deleteListServer(name) {
-    if (!session?.access_token) return;
-    try {
-      const r = await fetch(`${sbUrl}/rest/v1/lists?select=id&name=eq.${encodeURIComponent(name)}`,
-        { headers: sbHeaders() });
-      const rows = await r.json();
+  function pushLists(next) {
+    const sess = sessionRef.current;
+    if (!sess?.access_token) return Promise.resolve(next);
+    return enqueueSync(async () => {
+      const out = await pushListsRaw(next, sessionRef.current || sess);
+      setLists(out);
+      await AsyncStorage.setItem("binge_lists", JSON.stringify(out)).catch(() => {});
+      return out;
+    });
+  }
+  async function deleteListServer(list) {
+    const name = typeof list === "string" ? list : list.name;
+    const id = typeof list === "string" ? null : list.id;
+    let st = withTombstone(myStateRef.current, "list:" + name);
+    if (id) st = withTombstone(st, "list:" + id);
+    commitState(st, []);
+    const sess = sessionRef.current;
+    if (!sess?.access_token) return;
+    await enqueueSync(async () => {
+      const s2 = sessionRef.current || sess;
+      const q = id ? `id=eq.${id}` : `name=eq.${encodeURIComponent(name)}`;
+      const r = await fetch(
+        `${sbUrl}/rest/v1/lists?select=id&${q}&user_id=eq.${s2.user.id}`,
+        { headers: sbHeaders(s2) });
+      const rows = r.ok ? await r.json().catch(() => []) : [];
       for (const row of (Array.isArray(rows) ? rows : [])) {
         await fetch(`${sbUrl}/rest/v1/list_items?list_id=eq.${row.id}`,
-          { method: "DELETE", headers: sbHeaders() }).catch(() => {});
-        await fetch(`${sbUrl}/rest/v1/lists?id=eq.${row.id}`,
-          { method: "DELETE", headers: sbHeaders() }).catch(() => {});
+          { method: "DELETE", headers: sbHeaders(s2) }).catch(() => {});
+        const rd = await fetch(
+          `${sbUrl}/rest/v1/lists?id=eq.${row.id}&user_id=eq.${s2.user.id}`,
+          { method: "DELETE",
+            headers: { ...sbHeaders(s2), Prefer: "return=representation" } });
+        if (!rd.ok) markDirty(true);
       }
-    } catch (e) {}
+    });
   }
-  async function removeListItemServer(listName, item) {
-    if (!session?.access_token) return;
-    try {
-      const r = await fetch(`${sbUrl}/rest/v1/lists?select=id&name=eq.${encodeURIComponent(listName)}`,
-        { headers: sbHeaders() });
-      const rows = await r.json();
+  async function removeListItemServer(list, item) {
+    const name = typeof list === "string" ? list : list.name;
+    const id = typeof list === "string" ? null : list.id;
+    commitState(withTombstone(myStateRef.current,
+      "listitem:" + name + "|" + item.media_type + "-" + item.id), []);
+    const sess = sessionRef.current;
+    if (!sess?.access_token) return;
+    await enqueueSync(async () => {
+      const s2 = sessionRef.current || sess;
+      const q = id ? `id=eq.${id}` : `name=eq.${encodeURIComponent(name)}`;
+      const r = await fetch(
+        `${sbUrl}/rest/v1/lists?select=id&${q}&user_id=eq.${s2.user.id}`,
+        { headers: sbHeaders(s2) });
+      const rows = r.ok ? await r.json().catch(() => []) : [];
       for (const row of (Array.isArray(rows) ? rows : [])) {
         await fetch(`${sbUrl}/rest/v1/list_items?list_id=eq.${row.id}&tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`,
-          { method: "DELETE", headers: sbHeaders() }).catch(() => {});
+          { method: "DELETE", headers: sbHeaders(s2) }).catch(() => {});
+      }
+    });
+  }
+  async function pullListsRaw(sess) {
+    const r = await fetch(
+      `${sbUrl}/rest/v1/lists?select=id,name,is_public,list_items(tmdb_id,media_type)&user_id=eq.${sess.user.id}`,
+      { headers: sbHeaders(sess) });
+    if (!r.ok) throw new Error("lists " + r.status);
+    const rows = await r.json();
+    const localLists = JSON.parse(await AsyncStorage.getItem("binge_lists") || "[]");
+    if (!Array.isArray(rows) || !rows.length) {
+      const alive = localLists.filter((l) =>
+        !isTombstoned(myStateRef.current, "list:" + (l.id || l.name)));
+      if (alive.length) {
+        const pushed = await pushListsRaw(alive, sess);
+        setLists(pushed);
+        await AsyncStorage.setItem("binge_lists", JSON.stringify(pushed));
+      }
+      return;
+    }
+    const cloud = [];
+    for (const l of rows) {
+      if (isTombstoned(myStateRef.current, "list:" + l.id) ||
+          isTombstoned(myStateRef.current, "list:" + l.name)) {
+        // Excluída neste aparelho: apaga no servidor, não volta.
+        await fetch(`${sbUrl}/rest/v1/lists?id=eq.${l.id}&user_id=eq.${sess.user.id}`,
+          { method: "DELETE", headers: sbHeaders(sess) }).catch(() => {});
+        continue;
+      }
+      const local = localLists.find((x) => x.id === l.id ||
+        x.name.toLowerCase() === l.name.toLowerCase());
+      const items = [];
+      for (const it of (l.list_items || [])) {
+        const itemKey = "listitem:" + l.name + "|" + it.media_type + "-" + it.tmdb_id;
+        if (isTombstoned(myStateRef.current, itemKey)) continue;
+        const localItem = (local?.items || []).find((x) =>
+          x.id === it.tmdb_id && x.media_type === it.media_type);
+        if (localItem) { items.push(localItem); continue; }
+        let title = "Título " + it.tmdb_id, poster = null;
+        try {
+          const d = await tmdb(`/${it.media_type}/${it.tmdb_id}`);
+          title = d.title || d.name || title; poster = d.poster_path;
+        } catch (err) {}
+        items.push({ id: it.tmdb_id, media_type: it.media_type, title,
+          poster_path: poster });
+      }
+      // Itens só locais (ainda não subiram) entram sem duplicar.
+      for (const it of (local?.items || [])) {
+        if (!items.some((x) => x.id === it.id && x.media_type === it.media_type) &&
+            !isTombstoned(myStateRef.current,
+              "listitem:" + l.name + "|" + it.media_type + "-" + it.id))
+          items.push(it);
+      }
+      cloud.push({ id: l.id, name: l.name, is_public: l.is_public !== false,
+        items });
+    }
+    const cloudIds = new Set(cloud.map((l) => l.id));
+    const cloudNames = new Set(cloud.map((l) => l.name.toLowerCase()));
+    const localOnly = localLists.filter((l) =>
+      !(l.id && cloudIds.has(l.id)) && !cloudNames.has(l.name.toLowerCase()) &&
+      !isTombstoned(myStateRef.current, "list:" + (l.id || l.name)));
+    let merged = [...cloud, ...localOnly];
+    if (localOnly.length) merged = await pushListsRaw(merged, sess);
+    setLists(merged);
+    await AsyncStorage.setItem("binge_lists", JSON.stringify(merged));
+  }
+  // Perfil: upsert de verdade (conta nova sem linha em profiles ganhava
+  // PATCH no vazio e ficava sem perfil/@). Username derivado do email,
+  // editável depois em Editar perfil — nunca um @ falso de outra pessoa.
+  function derivedUsername(sess) {
+    const base = String(sess.user?.email || "cinefilo").split("@")[0]
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/^_+|_+$/g, "")
+      .slice(0, 20) || "cinefilo";
+    return base + "_" + String(sess.user.id).slice(0, 4);
+  }
+  async function ensureProfileRaw(sess) {
+    try {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/profiles?select=id,username&id=eq.${sess.user.id}`,
+        { headers: sbHeaders(sess) });
+      const rows = r.ok ? await r.json().catch(() => null) : null;
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (row?.username) return row.username;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const username = attempt === 0 ? derivedUsername(sess)
+          : derivedUsername(sess) + Math.floor(Math.random() * 900 + 100);
+        const body = { id: sess.user.id, username,
+          display_name: profileRef.current?.name || null };
+        const w = row
+          ? await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${sess.user.id}`,
+              { method: "PATCH", headers: sbHeaders(sess),
+                body: JSON.stringify({ username }) })
+          : await fetch(`${sbUrl}/rest/v1/profiles`,
+              { method: "POST",
+                headers: { ...sbHeaders(sess), Prefer: "return=representation" },
+                body: JSON.stringify(body) });
+        if (w.ok) return username;
+        if (w.status !== 409) break;
       }
     } catch (e) {}
+    return null;
   }
-  async function pullLists(sess) {
-    try {
-      const r = await fetch(
-        `${sbUrl}/rest/v1/lists?select=id,name,list_items(tmdb_id,media_type)`,
-        { headers: sbHeaders(sess) });
-      const rows = await r.json();
-      if (!Array.isArray(rows) || !rows.length) {
-        { const localLists = JSON.parse(await AsyncStorage.getItem("binge_lists") || "[]"); if (localLists.length) pushLists(localLists); }
-        return;
-      }
-      const cloud = [];
-      for (const l of rows) {
-        const items = [];
-        for (const it of (l.list_items || [])) {
-          let title = "Título " + it.tmdb_id, poster = null;
-          try {
-            const d = await tmdb(`/${it.media_type}/${it.tmdb_id}`);
-            title = d.title || d.name || title; poster = d.poster_path;
-          } catch (err) {}
-          items.push({ id: it.tmdb_id, media_type: it.media_type, title,
-            poster_path: poster });
-        }
-        cloud.push({ name: l.name, items });
-      }
-      const names = new Set(cloud.map((l) => l.name));
-      const localLists = JSON.parse(await AsyncStorage.getItem("binge_lists") || "[]");
-      const merged = [...cloud, ...localLists.filter((l) => !names.has(l.name))];
-      setLists(merged);
-      await AsyncStorage.setItem("binge_lists", JSON.stringify(merged));
-      const localOnly = merged.filter((l) => !names.has(l.name));
-      if (localOnly.length) pushLists(localOnly);
-    } catch (err) {}
-  }
-  async function pushProfile(p) {
-    if (!session || !sbKey) return;
-    try {
-      await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${session.user.id}`,
-        { method: "PATCH", headers: sbHeaders(),
-          body: JSON.stringify({ display_name: p.name || null,
-            bio: p.bio || null, instagram_handle: p.instagram || null,
-            x_handle: p.x || null, bg_url: p.bg || null,
-            avatar_emoji: p.avatar || null,
-            ...(p.photo && /^https?:/.test(p.photo) ? { avatar_url: p.photo } : {}),
-            ...(p.photo === "" ? { avatar_url: null } : {}) }) });
-    } catch (err) {}
-  }
-  async function pullProfile(sess) {
-    try {
-      const r = await fetch(
-        `${sbUrl}/rest/v1/profiles?select=display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji&id=eq.${sess.user.id}`,
-        { headers: sbHeaders(sess) });
-      const rows = await r.json();
-      const row = Array.isArray(rows) ? rows[0] : null;
-      let cloudPhoto = "";
+  async function pushProfileRaw(p, sess) {
+    if (!sess?.access_token || !p) return false;
+    const base = { id: sess.user.id, display_name: p.name || null,
+      bio: p.bio || null, instagram_handle: p.instagram || null,
+      x_handle: p.x || null, bg_url: p.bg || null,
+      avatar_emoji: p.avatar || null,
+      ...(p.username ? { username: p.username } : {}) };
+    const withPhoto = { ...base,
+      ...(p.photo && /^https?:/.test(p.photo) ? { avatar_url: p.photo } : {}),
+      ...(p.photo === "" ? { avatar_url: null } : {}) };
+    for (const body of [withPhoto, base]) {
       try {
-        const rp = await fetch(
-          `${sbUrl}/rest/v1/profiles?select=avatar_url&id=eq.${sess.user.id}`,
-          { headers: sbHeaders(sess) });
-        const prow = await rp.json();
-        if (Array.isArray(prow) && prow[0]?.avatar_url) cloudPhoto = prow[0].avatar_url;
-      } catch (e) {}
-      if (row && (row.display_name || row.bio || row.bg_url || cloudPhoto)) {
-        const next = { ...profile,
-          name: row.display_name || profile.name,
-          bio: row.bio || profile.bio || "",
-          instagram: row.instagram_handle || profile.instagram || "",
-          x: row.x_handle || profile.x || "",
-          bg: row.bg_url || profile.bg || null,
-          avatar: row.avatar_emoji || profile.avatar,
-          photo: cloudPhoto || profile.photo || "" };
-        setProfile(next);
-        await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
-      } else if (profileRef.current?.name || profileRef.current?.bio ||
-                 profileRef.current?.instagram) {
-        const p0 = profileRef.current;
-        await fetch(`${sbUrl}/rest/v1/profiles?id=eq.${sess.user.id}`,
-          { method: "PATCH", headers: sbHeaders(sess),
-            body: JSON.stringify({ display_name: p0.name || null,
-              bio: p0.bio || null,
-              instagram_handle: p0.instagram || null,
-              x_handle: p0.x || null, bg_url: p0.bg || null,
-              avatar_emoji: p0.avatar || null }) });
-      }
-    } catch (err) {}
+        const r = await fetch(`${sbUrl}/rest/v1/profiles`, { method: "POST",
+          headers: { ...sbHeaders(sess),
+            Prefer: "resolution=merge-duplicates,return=representation" },
+          body: JSON.stringify(body) });
+        if (r.ok) return true;
+        if (r.status === 409 && p.username) {
+          Alert.alert("@ já em uso",
+            "Esse @ do Binge Theory já pertence a outra conta. Escolha outro em Editar perfil.");
+          return false;
+        }
+      } catch (err) {}
+    }
+    return false;
   }
-  async function syncAll(sess) {
-    loadModeration(sess);
-    await syncSaved(sess);
-    await pullState(sess);
-    await pullLists(sess);
-    await pullProfile(sess);
+  function pushProfile(p) {
+    const sess = sessionRef.current;
+    if (!sess?.access_token) return Promise.resolve(false);
+    return enqueueSync(() => pushProfileRaw(p, sessionRef.current || sess));
+  }
+  async function pullProfileRaw(sess) {
+    let row = null;
+    for (const cols of ["display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji,username,avatar_url",
+                        "display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji,username"]) {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/profiles?select=${cols}&id=eq.${sess.user.id}`,
+        { headers: sbHeaders(sess) });
+      const rows = r.ok ? await r.json().catch(() => null) : null;
+      if (Array.isArray(rows)) { row = rows[0] || null; break; }
+    }
+    const local = profileRef.current || profile;
+    if (row) {
+      const next = { ...local,
+        name: row.display_name || local.name || "",
+        username: row.username || local.username || "",
+        bio: row.bio || local.bio || "",
+        instagram: row.instagram_handle || local.instagram || "",
+        x: row.x_handle || local.x || "",
+        bg: row.bg_url || local.bg || null,
+        avatar: row.avatar_emoji || local.avatar || "🎬",
+        photo: row.avatar_url || local.photo || "" };
+      profileRef.current = next;
+      setProfile(next);
+      await AsyncStorage.setItem("binge_profile", JSON.stringify(next));
+      if (local.name || local.bio || local.instagram)
+        await pushProfileRaw(next, sess);
+    } else if (local.name || local.bio || local.instagram) {
+      await pushProfileRaw(local, sess);
+    }
+  }
+  // Dono dos dados locais: conta diferente da que gravou neste aparelho
+  // começa limpa (sessão inválida não contamina a próxima conta);
+  // dados de visitante (sem dono) são adotados no primeiro login.
+  async function ensureDataOwner(sess) {
+    const owner = await AsyncStorage.getItem("binge_data_owner").catch(() => null);
+    if (owner && owner !== sess.user.id) {
+      const keepSession = sess;
+      await clearUserData();
+      sessionRef.current = keepSession;
+      setSession(keepSession);
+      await AsyncStorage.setItem("binge_session", JSON.stringify(keepSession));
+    }
+    await AsyncStorage.setItem("binge_data_owner", sess.user.id).catch(() => {});
+  }
+  function syncAll(sess) {
+    if (!sess?.access_token) return Promise.resolve(false);
+    sessionRef.current = sess;
+    return enqueueSync(async () => {
+      try {
+        await ensureDataOwner(sess);
+        sessionRef.current = sess;
+        loadModeration(sess);
+        await ensureProfileRaw(sess);
+        await syncSavedRaw(sess);
+        await pullStateRaw(sess);
+        await pullListsRaw(sess);
+        await pullProfileRaw(sess);
+        if (stateDirtyRef.current)
+          await pushStateRaw(myStateRef.current, sess);
+        initialPullDoneRef.current = true;
+        loadCalendar(true);
+        loadTitleMeta();
+        return true;
+      } catch (e) {
+        setAuthMsg("Login feito, mas a sincronização falhou: " + e.message);
+        return false;
+      }
+    });
   }
   async function updateMy(item, patch) {
     const id = item.media_type + "-" + item.id;
@@ -2996,25 +3564,39 @@ export default function App() {
       title: item.title || item.name || base[id]?.meta?.title,
       poster_path: item.poster_path || base[id]?.meta?.poster_path || null,
       vote_average: item.vote_average || base[id]?.meta?.vote_average || 0 };
-    const next = { ...base, [id]: { ...(base[id] || {}), ...patch, meta,
-      ...(runtime ? { runtime } : {}) } };
-    myStateRef.current = next;
-    setMyState(next);
-    await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
-    pushState(next);
-    if (session && sbKey &&
+    const entry = { ...(base[id] || {}), ...patch, meta,
+      ...(runtime ? { runtime } : {}) };
+    if (item.media_type === "tv" && patch.watched === true) {
+      const info = releasedInfoRef.current[item.id];
+      if (info && typeof info.releasedCount === "number" && info.releasedKnown)
+        entry.wholeCount = info.releasedCount;
+    }
+    if (patch.watched === false) delete entry.wholeCount;
+    const next = commitState({ ...base, [id]: entry }, [id]);
+    const sess = sessionRef.current;
+    if (sess?.access_token && sbKey &&
         (patch.watched !== undefined || patch.rating !== undefined ||
          patch.liked !== undefined || patch.favorite !== undefined)) {
       try {
-        await fetch(`${sbUrl}/rest/v1/user_titles`, {
-          method: "POST",
-          headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
-            "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
-          body: JSON.stringify({ user_id: session.user.id, tmdb_id: item.id,
-            media_type: item.media_type,
-            status: next[id].watched ? "watched" : "want",
-            rating: next[id].rating || null }),
-        });
+        const inSaved = savedRef.current.some((x) =>
+          typeof x !== "string" && x.media_type + "-" + x.id === id);
+        const status = next[id].watched ? "watched"
+          : next[id].favorite ? "favorite"
+          : inSaved ? "want" : null;
+        if (status) {
+          // "want" só se estiver mesmo no Quero ver — sem fantasma.
+          await fetch(`${sbUrl}/rest/v1/user_titles`, { method: "POST",
+            headers: { apikey: sbKey, Authorization: `Bearer ${sess.access_token}`,
+              "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" },
+            body: JSON.stringify({ user_id: sess.user.id, tmdb_id: item.id,
+              media_type: item.media_type, status,
+              rating: next[id].rating
+                ? Math.max(1, Math.min(5, Math.round(next[id].rating))) : null }) });
+        } else {
+          await fetch(`${sbUrl}/rest/v1/user_titles?user_id=eq.${sess.user.id}&tmdb_id=eq.${item.id}&media_type=eq.${item.media_type}`,
+            { method: "DELETE",
+              headers: { apikey: sbKey, Authorization: `Bearer ${sess.access_token}` } });
+        }
       } catch (e) {}
     }
     if (patch.rating) postActivity("rated", item, { rating: patch.rating });
@@ -3022,8 +3604,10 @@ export default function App() {
     else if (patch.favorite) postActivity("liked", item);
     else if (patch.liked) postActivity("liked", item);
   }
+  const sectionsSeqRef = useRef(0);
   async function loadSections(type) {
     if (type === "users") return;
+    const seq = ++sectionsSeqRef.current;
     try {
       const today = todayLocal();
       const soon = new Date(Date.now()+60*864e5).toISOString().slice(0,10);
@@ -3072,6 +3656,7 @@ export default function App() {
           if (preview.length) out.push({ title: def.title, items: preview, allItems: allSorted });
         } catch (e) {}
       }
+      if (seq !== sectionsSeqRef.current) return;
       setSections(out);
       loadTrailersAndNews(type, out);
     } catch(e) {}
@@ -3085,7 +3670,10 @@ export default function App() {
     await Promise.all(CURATED_LISTS.map(async (list) => {
       try {
         const d = await tmdb(list.paths[0]);
-        const first = (d.results || []).find((x) => x.backdrop_path || x.poster_path);
+        const today = todayLocal();
+        const first = (d.results || []).find((x) =>
+          (x.backdrop_path || x.poster_path) &&
+          !((x.release_date || x.first_air_date || "") > today));
         if (first) out[list.id] = first.backdrop_path || first.poster_path;
       } catch (e) {}
     }));
@@ -3159,31 +3747,19 @@ export default function App() {
           const recency = ageDays < 0 ? 90 : Math.max(0, 90 * (1 - ageDays / 365));
           return { x, ageDays, score: (x.popularity || 0) + recency };
         })
-        .filter((c) => c.ageDays > -180 && c.ageDays < 540)
+        .filter((c) => c.ageDays > -180 && c.ageDays < 180)
         .sort((a, b) => b.score - a.score)
         .slice(0, 12)
         .map((c) => c.x);
-      const pickTrailer = (list) => {
-        const yt = (list || []).filter((t) => t.site === "YouTube" &&
-          (t.type === "Trailer" || t.type === "Teaser"));
-        const score = (t) =>
-          (t.type === "Trailer" ? 40 : 10) +
-          (t.official ? 30 : 0) +
-          (/legendad|subtit|legenda/i.test(t.name || "") ? 25 : 0) +
-          (/official|oficial/i.test(t.name || "") ? 10 : 0);
-        return yt.sort((a, b) => score(b) - score(a))[0] || null;
-      };
       const found = await Promise.all(candidates.map(async (x) => {
         try {
-          let v = await tmdb(`/${type}/${x.id}/videos`);
-          let trailer = pickTrailer(v.results);
-          if (!trailer) {
-            v = await tmdb(`/${type}/${x.id}/videos`, "en-US");
-            trailer = pickTrailer(v.results);
-          }
+          const [vPt, vEn] = await Promise.all([
+            tmdb(`/${type}/${x.id}/videos`).catch(() => ({ results: [] })),
+            tmdb(`/${type}/${x.id}/videos`, "en-US").catch(() => ({ results: [] })),
+          ]);
+          const trailer = pickTrailerPure(vPt.results, vEn.results);
           return trailer ? { item: x, key: trailer.key,
-            label: /legendad|subtit/i.test(trailer.name || "")
-              ? "Trailer oficial legendado" : "Trailer oficial" } : null;
+            label: trailer._label } : null;
         } catch (e) { return null; }
       }));
       setTrailers(found.filter(Boolean).slice(0, 8));
@@ -3193,11 +3769,8 @@ export default function App() {
   // (T/E + nome), para o card do Assistindo mostrar sem abrir a série.
   // Cache em memória + aparelho, invalidado pelo nº de assistidos.
   async function resolveNextEpisode(seriesId, detailData, releasedCount) {
-    const done = Object.keys(myStateRef.current).filter((k) => {
-      const m = k.match(/^ep-(\d+)-(\d+)-\d+$/);
-      return m && Number(m[1]) === Number(seriesId) && Number(m[2]) > 0 &&
-        myStateRef.current[k].watched;
-    }).length;
+    const done = validEpisodeEntries(myStateRef.current)
+      .filter(([k]) => epParse(k)?.id === Number(seriesId)).length;
     const cached = nextEpRef.current[seriesId];
     if (cached && cached.done === done && cached.name) return cached;
     if (releasedCount && done >= releasedCount) {
@@ -3216,7 +3789,7 @@ export default function App() {
           seasonCacheRef.current[cacheKey] = eps;
         }
         for (const ep of eps) {
-          if (ep.air_date && ep.air_date > today) continue;
+          if (!ep.air_date || ep.air_date > today) continue;
           const eid = `ep-${seriesId}-${ep.season_number}-${ep.episode_number}`;
           if (!myStateRef.current[eid]?.watched) {
             const value = { season: ep.season_number, episode: ep.episode_number,
@@ -3230,56 +3803,92 @@ export default function App() {
     return cached || null;
   }
   async function loadCalendar(force) {
-    // Metadados das séries (status, temporadas, lançados): persistidos no
-    // aparelho e atualizados em lotes. Prioridade para séries COM
-    // episódios marcados (são elas que inflam contagem/classificação).
-    // Antes: buscava 292 séries + temporadas de cada uma em sequência,
-    // sem persistir — nunca terminava e a contagem ficava sem validação.
+    // Metadados de TODAS as séries com chaves ep- (não só biblioteca):
+    // série só com episódios marcados também valida/poda. Lotes de 24
+    // em paralelo com timeout do tmdb(); cache persistido. A poda só
+    // roda depois do pull inicial (senão a nuvem pré-poda voltaria) e
+    // só nas séries recém-buscadas neste lote.
     if (calendarLoadingRef.current) return;
+    if (sessionRef.current?.access_token && !initialPullDoneRef.current)
+      return; // syncAll chama de novo ao terminar o pull
     if (!force && Date.now() - calendarAtRef.current < 5 * 60 * 1000 &&
         Object.keys(releasedInfoRef.current).length) return;
-    const tvsAll = libraryTitles().filter(x=>x.media_type==="tv");
-    if (!tvsAll.length) return;
+    const epIds = new Set();
+    for (const k of Object.keys(myStateRef.current)) {
+      const e = epParse(k);
+      if (e && e.season > 0) epIds.add(e.id);
+    }
+    const libTvs = libraryTitles().filter((x) => x.media_type === "tv");
+    const byId = new Map(libTvs.map((x) => [x.id, x]));
+    epIds.forEach((id) => {
+      if (!byId.has(id)) byId.set(id, { id, media_type: "tv",
+        title: myStateRef.current["tv-" + id]?.meta?.title || "",
+        poster_path: myStateRef.current["tv-" + id]?.meta?.poster_path || null });
+    });
+    const tvsAll = [...byId.values()];
+    if (!tvsAll.length) {
+      validationReadyRef.current = true; setValidationReady(true);
+      return;
+    }
     calendarLoadingRef.current = true;
     calendarAtRef.current = Date.now();
+    const attempted = new Set();
     try {
-      const withEps = new Set();
-      for (const k of Object.keys(myStateRef.current)) {
-        const m = k.match(/^ep-(\d+)-/);
-        if (m) withEps.add(m[1]);
-      }
       const tvs = [...tvsAll].sort((a, b) =>
-        (withEps.has(String(b.id)) ? 1 : 0) - (withEps.has(String(a.id)) ? 1 : 0));
+        (epIds.has(b.id) ? 1 : 0) - (epIds.has(a.id) ? 1 : 0));
       const out = [];
-      for (let i = 0; i < tvs.length; i += 16) {
+      let totalPruned = 0;
+      for (let i = 0; i < tvs.length; i += 24) {
+        const batchStartedAt = Date.now();
         const infoBatch = {};
-        await Promise.all(tvs.slice(i, i + 16).map(async (x) => {
+        await Promise.all(tvs.slice(i, i + 24).map(async (x) => {
+          attempted.add(x.id);
           try { const d = await tmdb(`/tv/${x.id}`);
             const last = d.last_episode_to_air;
             const next = d.next_episode_to_air;
-            const fullSeasonsBefore = (seasonNumber) => (d.seasons || [])
-              .filter((sn) => sn.season_number > 0 && sn.season_number < seasonNumber)
-              .reduce((acc, sn) => acc + (sn.episode_count || 0), 0);
-            let releasedCount = 0;
+            const seasons = (d.seasons || []).filter((sn) => sn.season_number > 0)
+              .map((sn) => ({ n: sn.season_number, count: sn.episode_count || 0,
+                air: sn.air_date || "" }));
+            const fullSeasonsBefore = (seasonNumber) => seasons
+              .filter((sn) => sn.n < seasonNumber)
+              .reduce((acc, sn) => acc + sn.count, 0);
+            const today = todayLocal();
+            let releasedCount = 0, releasedKnown = true;
             if (last && last.season_number > 0) {
-              releasedCount = fullSeasonsBefore(last.season_number) + (last.episode_number || 0);
+              releasedCount = fullSeasonsBefore(last.season_number) +
+                (last.episode_number || 0);
             } else if (next && next.season_number > 0) {
-              releasedCount = fullSeasonsBefore(next.season_number) + Math.max(0, (next.episode_number || 1) - 1);
+              releasedCount = fullSeasonsBefore(next.season_number) +
+                Math.max(0, (next.episode_number || 1) - 1);
             } else if (d.status === "Ended" || d.status === "Canceled") {
               releasedCount = d.number_of_episodes || 0;
+            } else if (d.first_air_date && d.first_air_date > today) {
+              releasedCount = 0; // ainda não estreou: teto 0
+            } else if (seasons.length &&
+                seasons.every((sn) => sn.air && sn.air <= today)) {
+              // Em exibição, sem last/next, todas as temporadas já
+              // estrearam: tudo lançado (hiato entre temporadas).
+              releasedCount = seasons.reduce((acc, sn) => acc + sn.count, 0);
+            } else {
+              releasedKnown = false; // não sei: contagem usa teto provisório
+              releasedCount = 0;
             }
             infoBatch[x.id] = { released: releasedCount > 0, releasedCount,
-              total: d.number_of_episodes || 0, last, next, status: d.status || "",
-              seasons: (d.seasons || []).filter((sn) => sn.season_number > 0)
-                .map((sn) => ({ n: sn.season_number, count: sn.episode_count || 0,
-                  air: sn.air_date || "" })) };
-            if (next) {
-              const seasonInfo = (d.seasons || []).find((sn) => sn.season_number === next.season_number);
+              releasedKnown, freshAt: Date.now(),
+              total: d.number_of_episodes || 0, last, next,
+              status: d.status || "", seasons };
+            if (next && byId.has(x.id) &&
+                libTvs.some((t) => t.id === x.id)) {
+              const seasonInfo = seasons.find((sn) => sn.n === next.season_number);
               const isFinale = next.episode_type === "finale" ||
-                (seasonInfo && seasonInfo.episode_count > 0 && next.episode_number >= seasonInfo.episode_count);
-              out.push({ id: x.id, media_type: "tv", title: d.name, poster_path: d.poster_path,
-                season_number: next.season_number, episode_number: next.episode_number,
-                air_date: next.air_date, ep: next, ep_name: next.name || "", finale: !!isFinale });
+                (seasonInfo && seasonInfo.count > 0 &&
+                 next.episode_number >= seasonInfo.count);
+              out.push({ id: x.id, media_type: "tv", title: d.name,
+                poster_path: d.poster_path,
+                season_number: next.season_number,
+                episode_number: next.episode_number,
+                air_date: next.air_date, ep: next, ep_name: next.name || "",
+                finale: !!isFinale });
             }
           } catch(e) {}
         }));
@@ -3288,42 +3897,69 @@ export default function App() {
           setReleasedInfo(releasedInfoRef.current);
           AsyncStorage.setItem("binge_released_info",
             JSON.stringify(releasedInfoRef.current)).catch(() => {});
-          prunePhantomEpisodes(infoBatch);
+          totalPruned += await prunePhantomEpisodes(infoBatch, batchStartedAt, true);
         }
       }
-      // Próximo episódio só para quem está no Assistindo (começou e tem
-      // lançado pendente) — não para a biblioteca inteira.
-      const candidates = tvsAll.filter((x) => {
-        const info = releasedInfoRef.current[x.id];
-        return info && info.releasedCount > 0 &&
-          epIndex.started.has(String(x.id)) &&
-          watchedEpisodeCount(x.id) < info.releasedCount;
-      }).slice(0, 40);
+      const candidates = libTvs.filter((x) => hasPendingReleasedEpisode(x))
+        .slice(0, 40);
       for (let i = 0; i < candidates.length; i += 8) {
         await Promise.all(candidates.slice(i, i + 8).map((x) =>
           resolveNextEpisode(x.id, null,
             releasedInfoRef.current[x.id].releasedCount).catch(() => {})));
       }
       const today = todayLocal();
-      const movies = libraryTitles().filter(x=>x.media_type==="movie" &&
-        !(myStateRef.current["movie-"+x.id] || {}).watched);
-      for (let i = 0; i < movies.length; i += 16) {
-        await Promise.all(movies.slice(i, i + 16).map(async (x) => {
+      const movies = libraryTitles().filter((x) => x.media_type === "movie" &&
+        !(myStateRef.current["movie-" + x.id] || {}).watched);
+      for (let i = 0; i < movies.length; i += 24) {
+        await Promise.all(movies.slice(i, i + 24).map(async (x) => {
           try { const d = await tmdb(`/movie/${x.id}`);
             if (d.release_date && d.release_date >= today) {
-              out.push({ id: x.id, media_type: "movie", title: d.title || x.title,
-                poster_path: d.poster_path || x.poster_path, air_date: d.release_date,
-                ep_name: "Estreia do filme", finale: false });
+              out.push({ id: x.id, media_type: "movie",
+                title: d.title || x.title,
+                poster_path: d.poster_path || x.poster_path,
+                air_date: d.release_date, ep_name: "Estreia do filme",
+                finale: false });
             }
           } catch(e) {}
         }));
       }
-      setCalendar(out.sort((a,b)=>String(a.air_date).localeCompare(String(b.air_date))));
+      setCalendar(out.sort((a, b) =>
+        String(a.air_date).localeCompare(String(b.air_date))));
+      // Validação completa: todas as séries com episódios foram
+      // tentadas. Persiste o número validado para a próxima abertura
+      // já mostrar o real, sem esperar lote nenhum.
+      if (totalPruned > 0) {
+        const ok = await pushState(myStateRef.current);
+        if (ok) await reconcileAchievementsAfterCleanup();
+      }
+      const epAttempted = [...epIds].filter((id) => attempted.has(id)).length;
+      if (!epIds.size || epAttempted >= epIds.size) {
+        validationReadyRef.current = true;
+        setValidationReady(true);
+        persistValidSnapshot();
+      }
     } finally { calendarLoadingRef.current = false; }
   }
-  async function resolveAwardItem(title) {
-    const clean = title.replace(/🏆/g,"").trim();
-    if (awardMedia[clean]) return awardMedia[clean];
+  function persistValidSnapshot() {
+    try {
+      const st = achievementStatsRef.current();
+      const snap = { episodes: st.episodes, movies: st.movies,
+        hours: st.hours, level: st.level, at: Date.now() };
+      validSnapshotRef.current = snap;
+      setValidSnapshot(snap);
+      AsyncStorage.setItem("binge_valid_stats", JSON.stringify(snap))
+        .catch(() => {});
+    } catch (e) {}
+  }
+  async function resolveAwardItem(title, awardName) {
+    const clean0 = title.replace(/🏆/g,"").trim();
+    const clean = AWARD_ALIASES[clean0] || clean0;
+    // Chave premiação+título com validade de 30 dias: sem colisão entre
+    // premiações nem pôster errado preso para sempre no cache.
+    const cacheKey = (awardName || "") + "|" + clean;
+    const cached = awardMedia[cacheKey];
+    if (cached && cached._at && Date.now() - cached._at < 30 * 864e5)
+      return cached;
     const norm = (t) => String(t || "").normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     const pickBest = (list, wanted) => {
@@ -3338,30 +3974,46 @@ export default function App() {
         return { x, sc };
       }).sort((a, b) => b.sc - a.sc);
       const best = scored[0];
-      // Sem correspondência decente, melhor "sem página" que pôster errado.
-      return best && best.sc >= 400 ? best.x : null;
+      // Sem correspondência decente, melhor "sem página" que pôster
+      // errado. Prefixo validado: título longo que começa com o nome
+      // curto da obra (ex.: "Love Story: John F. Kennedy Jr. ...")
+      // casa com a série "Love Story".
+      if (best && best.sc >= 400) return best.x;
+      const prefix = scored.find(({ x }) =>
+        [x.title, x.name, x.original_title, x.original_name]
+          .map(norm).some((t) => t && nw.startsWith(t) && t.length >= 8));
+      return prefix ? prefix.x : null;
     };
     const saveHit = (hit) => {
+      const stamped = { ...hit, _at: Date.now() };
       setAwardMedia((m) => {
-        const next = { ...m, [clean]: hit };
+        const next = { ...m, [cacheKey]: stamped };
         AsyncStorage.setItem("binge_award_media", JSON.stringify(next)).catch(() => {});
         return next;
       });
-      return hit;
+      return stamped;
     };
     try {
       if (clean.includes(" — ")) {
         const [person, work] = clean.split(" — ").map((t) => t.trim());
-        const [rp, rm] = await Promise.all([
+        const workClean = AWARD_ALIASES[work] || work;
+        const [rp, rm, rt] = await Promise.all([
           tmdb(`/search/person?query=${encodeURIComponent(person)}`).catch(() => ({ results: [] })),
-          tmdb(`/search/movie?query=${encodeURIComponent(work)}`).catch(() => ({ results: [] })),
+          tmdb(`/search/movie?query=${encodeURIComponent(workClean)}`).catch(() => ({ results: [] })),
+          tmdb(`/search/tv?query=${encodeURIComponent(workClean)}`).catch(() => ({ results: [] })),
         ]);
         const hitP = pickBest(rp.results, person);
-        const hitM = pickBest(rm.results, work);
-        // Foto da pessoa; tocar abre a filmografia dela.
+        // Obra pode ser série (categoria de TV): compara filme E série
+        // e fica com o casamento mais forte — nada de filme errado.
+        const hitMv = pickBest(rm.results, workClean);
+        const hitTv = pickBest(rt.results, workClean);
+        const hitM = hitTv && (!hitMv ||
+            (hitTv.popularity || 0) >= (hitMv.popularity || 0))
+          ? { ...hitTv, media_type: "tv" }
+          : hitMv ? { ...hitMv, media_type: "movie" } : null;
         const hit = hitP
           ? { ...hitP, media_type: "person", img: hitP.profile_path || hitM?.poster_path }
-          : hitM ? { ...hitM, media_type: "movie", img: hitM.poster_path } : null;
+          : hitM ? { ...hitM, img: hitM.poster_path } : null;
         if (hit) return saveHit(hit);
       } else {
         const enc = encodeURIComponent(clean);
@@ -3389,7 +4041,8 @@ export default function App() {
   // (~450ms, só transform/opacity no driver nativo), estado aplicado na
   // hora e sync em segundo plano — nada de tela travada esperando.
   async function markNextEpisode(series) {
-    if (marking) return;
+    if (markingRef.current) return;
+    markingRef.current = series.id;
     const doneBefore = watchedEpisodeCount(series.id);
     const total = releasedInfo[series.id]?.releasedCount || doneBefore + 1;
     setMarking({ id: series.id, done: doneBefore + 1, total });
@@ -3400,19 +4053,50 @@ export default function App() {
       Animated.spring(popAnim, { toValue: 1, friction: 6, tension: 140,
         useNativeDriver: true }).start();
     }
-    const finishFx = () => setTimeout(() => setMarking(null),
-      prefs.animations ? 460 : 0);
-    setTimeout(() => setMarking((m) => (m && m.id === series.id ? null : m)), 3000);
+    const finishFx = () => setTimeout(() => {
+      markingRef.current = null; setMarking(null);
+    }, prefs.animations ? 460 : 0);
+    setTimeout(() => {
+      markingRef.current = null;
+      setMarking((m) => (m && m.id === series.id ? null : m));
+    }, 3000);
     const applyMark = (ep, runtime) => {
+      // Nunca marca futuro: sem air_date ou air_date futura, para aqui
+      // (o 2º toque rápido não grava o próximo por aritmética cega).
+      if (ep.air_date && ep.air_date > todayLocal()) {
+        markingRef.current = null; setMarking(null);
+        Alert.alert("Ainda não lançou",
+          `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}.`);
+        return false;
+      }
       const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
       const base = myStateRef.current;
       if (base[eid]?.watched) { finishFx(); return false; }
-      const next = { ...base,
-        [eid]: { ...(base[eid] || {}), watched: true, runtime: runtime || 45 } };
-      myStateRef.current = next;
-      setMyState(next);
-      AsyncStorage.setItem("binge_my_state", JSON.stringify(next)).catch(() => {});
-      pushState(next);
+      const sk = "tv-" + series.id;
+      const next = commitState({ ...base,
+        [eid]: { ...(base[eid] || {}), watched: true, runtime: runtime || 45 },
+        [sk]: { ...(base[sk] || {}), tracked: true,
+          meta: base[sk]?.meta || { id: series.id, media_type: "tv",
+            title: series.title, poster_path: series.poster_path,
+            vote_average: series.vote_average || 0 } } }, [eid, sk]);
+      // O episódio acabou de ser confirmado lançado: atualiza o teto
+      // local para a contagem não "voltar" até o próximo calendário.
+      const info0 = releasedInfoRef.current[series.id];
+      if (info0) {
+        const counts = seasonCountsFor(series.id) || {};
+        let ordinal = ep.episode_number;
+        Object.keys(counts).forEach((n) => {
+          if (Number(n) < ep.season_number) ordinal += counts[n];
+        });
+        const info1 = { ...info0,
+          releasedCount: Math.max(info0.releasedCount || 0, ordinal),
+          releasedKnown: true,
+          last: { season_number: ep.season_number,
+            episode_number: ep.episode_number } };
+        releasedInfoRef.current = { ...releasedInfoRef.current,
+          [series.id]: info1 };
+        setReleasedInfo(releasedInfoRef.current);
+      }
       postActivity("watched", { ...series, media_type: "tv" },
         { season: ep.season_number, episode: ep.episode_number,
           ep_name: ep.name || nextEpRef.current[series.id]?.name || "" });
@@ -3438,7 +4122,7 @@ export default function App() {
     try {
       // Caminho rápido: o card já sabe qual é o próximo episódio.
       const known = nextEpRef.current[series.id];
-      if (known && known.done === doneBefore &&
+      if (known && known.name && known.done === doneBefore && doneBefore < total &&
           !myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.watched) {
         applyMark({ season_number: known.season, episode_number: known.episode },
           myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.runtime || 45);
@@ -3455,7 +4139,7 @@ export default function App() {
           seasonCacheRef.current[cacheKey] = eps;
         }
         for (const ep of eps) {
-          if (ep.air_date && ep.air_date > today) continue;
+          if (!ep.air_date || ep.air_date > today) continue;
           const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
           if (!myStateRef.current[eid]?.watched) {
             applyMark(ep, ep.runtime || d.episode_run_time?.[0] || 45);
@@ -3463,17 +4147,18 @@ export default function App() {
           }
         }
       }
-      setMarking(null);
+      markingRef.current = null; setMarking(null);
       Alert.alert("Tudo assistido 🎬",
         `Você já assistiu todos os episódios lançados de ${series.title || d.name}.`);
     } catch (e) {
-      setMarking(null);
+      markingRef.current = null; setMarking(null);
       Alert.alert("Não consegui marcar", "Confira sua conexão e tente de novo.");
     }
   }
   // Página da coleção: o proxy não libera /collection, então buscamos os
   // filmes pelo nome e confirmamos pelo belongs_to_collection de cada um.
   async function openCollection(col) {
+    const seq = ++detailSeqRef.current;
     pushFrame(); clearOverlays();
     setCollectionDetail({ ...col, loading: true, parts: [] });
     try {
@@ -3497,9 +4182,11 @@ export default function App() {
         } catch (e) {}
       }
       parts.sort((a, b) => String(a.release_date || "").localeCompare(String(b.release_date || "")));
-      setCollectionDetail({ ...col, loading: false, parts });
+      if (seq === detailSeqRef.current)
+        setCollectionDetail({ ...col, loading: false, parts });
     } catch (e) {
-      setCollectionDetail({ ...col, loading: false, parts: [] });
+      if (seq === detailSeqRef.current)
+        setCollectionDetail({ ...col, loading: false, parts: [] });
     }
   }
   // Compartilha a imagem de verdade (arquivo), para o Instagram oferecer
@@ -3745,8 +4432,8 @@ export default function App() {
       const missing = [...wanted.entries()]
         .filter(([k]) => !titleMetaRef.current[k])
         .map(([k, v]) => ({ key: k, ...v }));
-      for (let i = 0; i < missing.length; i += 8) {
-        const batch = missing.slice(i, i + 8);
+      for (let i = 0; i < missing.length; i += 16) {
+        const batch = missing.slice(i, i + 16);
         const found = {};
         await Promise.all(batch.map(async (t) => {
           try {
@@ -3770,23 +4457,33 @@ export default function App() {
             JSON.stringify(titleMetaRef.current)).catch(() => {});
         }
       }
-    } finally { metaLoadingRef.current = false; }
+    } finally { metaLoadingRef.current = false; metaReadyRef.current = true; }
   }
   // Números reais que alimentam as Conquistas.
-  function achievementStats() {
-    const entries = Object.entries(myState);
-    const epWatched = validEpisodeEntries(myState);
-    const movieWatched = entries.filter(([k, v]) => k.startsWith("movie-") && v.watched);
+  listsRef.current = lists;
+  function computeAchievementStats() {
+    const state = myStateRef.current;
+    const entries = Object.entries(state);
+    const epWatched = validEpisodeEntriesPure(state,
+      releasedInfoRef.current, titleMetaRef.current, todayLocal());
+    const titleEntries = entries.filter(([k]) => /^(movie|tv)-\d+$/.test(k));
+    const movieWatched = titleEntries.filter(([k, v]) =>
+      k.startsWith("movie-") && v.watched);
     const epSeries = new Set(epWatched.map(([k]) => k.split("-")[1]));
-    const seriesWhole = entries.filter(([k, v]) => k.startsWith("tv-") && v.watched &&
-      !epSeries.has(k.slice(3)));
-    const xp = epWatched.length * 10 + movieWatched.length * 25 +
+    const epCountBySeries = {};
+    epWatched.forEach(([k]) => {
+      const id = k.split("-")[1];
+      epCountBySeries[id] = (epCountBySeries[id] || 0) + 1;
+    });
+    const seriesWhole = titleEntries.filter(([k, v]) =>
+      k.startsWith("tv-") && v.watched && !epSeries.has(k.slice(3)));
+    let xp = epWatched.length * 10 + movieWatched.length * 25 +
       seriesWhole.length * 100;
     const wholeMinutes = seriesWhole.reduce((n, [k]) => {
-      const meta = titleMeta[k];
+      const meta = titleMetaRef.current[k];
       return n + (meta?.totalEps ? meta.totalEps * (meta.runtime || 45) : 0);
     }, 0);
-    const minutes = movieWatched.reduce((n, [, v]) => n + (v.runtime || 110), 0) +
+    let minutes = movieWatched.reduce((n, [, v]) => n + (v.runtime || 110), 0) +
       epWatched.reduce((n, [, v]) => n + (v.runtime || 45), 0) + wholeMinutes;
     const watchedKeys = new Set([
       ...movieWatched.map(([k]) => k),
@@ -3795,7 +4492,7 @@ export default function App() {
     const genres = new Set(), decades = new Set(), countries = new Set();
     let animation = 0, oldFilms = 0;
     watchedKeys.forEach((k) => {
-      const meta = titleMeta[k];
+      const meta = titleMetaRef.current[k];
       if (!meta) return;
       (meta.genres || []).forEach((g) => genres.add(g));
       if (meta.year) decades.add(Math.floor(meta.year / 10) * 10);
@@ -3805,9 +4502,9 @@ export default function App() {
     });
     const epBySeason = {};
     epWatched.forEach(([k]) => {
-      const m = k.match(/^ep-(\d+)-(\d+)-\d+$/);
-      if (!m || Number(m[2]) === 0) return;
-      const key = m[1] + "-" + m[2];
+      const e = epParse(k);
+      if (!e || e.season === 0) return;
+      const key = e.id + "-" + e.season;
       epBySeason[key] = (epBySeason[key] || 0) + 1;
     });
     const today = todayLocal();
@@ -3815,45 +4512,69 @@ export default function App() {
     watchedKeys.forEach((k) => {
       if (!k.startsWith("tv-")) return;
       const id = k.slice(3);
-      const meta = titleMeta[k];
-      const info = releasedInfo[id];
-      const seasonList = meta?.seasons || info?.seasons || [];
+      const meta = titleMetaRef.current[k];
+      const info = releasedInfoRef.current[id];
+      const seasonList = info?.seasons || meta?.seasons || [];
       seasonList.forEach((sn) => {
         if (sn.count > 0 && (!sn.air || sn.air <= today) &&
             ((epBySeason[id + "-" + sn.n] || 0) >= sn.count ||
-             myState[k]?.watched)) seasons += 1;
+             state[k]?.watched)) seasons += 1;
       });
-      const status = meta?.status || info?.status || "";
-      const totalEps = meta?.totalEps || info?.total || 0;
-      const doneEps = epWatched.filter(([ek]) =>
-        ek.startsWith("ep-" + id + "-")).length;
+      const status = info?.status || meta?.status || "";
+      const totalEps = info?.total || meta?.totalEps || 0;
+      const doneEps = epCountBySeries[id] || 0;
       if ((status === "Ended" || status === "Canceled") &&
-          ((totalEps > 0 && doneEps >= totalEps) ||
-           myState[k]?.watched)) seriesDone += 1;
+          ((totalEps > 0 && doneEps >= totalEps) || state[k]?.watched))
+        seriesDone += 1;
     });
-    const ratings = entries.filter(([, v]) => v.rating);
+    // Avaliação de episódio (corações 1-10) NÃO é avaliação de título:
+    // só movie-/tv- contam para avaliações/Mão generosa/Framboesa.
+    const ratings = titleEntries.filter(([, v]) => v.rating);
+    let episodes = epWatched.length;
+    let hours = Math.floor(minutes / 60);
+    let level = levelFromXp(xp).level;
+    // Antes da validação terminar, mostra o último número validado
+    // (persistido) em vez de número parcial/inflado.
+    const snap = validSnapshotRef.current;
+    if (!validationReadyRef.current && snap) {
+      episodes = Math.max(episodes, snap.episodes || 0);
+      hours = Math.max(hours, snap.hours || 0);
+      level = Math.max(level, snap.level || 0);
+    }
+    const startedIds = new Set([...epSeries,
+      ...titleEntries.filter(([, v]) => v.watched)
+        .map(([k]) => k.split("-")[1])]);
+    const want = savedRef.current.filter((x) =>
+      typeof x !== "string" && !startedIds.has(String(x.id)) &&
+      !state[x.media_type + "-" + x.id]?.watched).length;
+    const prof = profileRef.current || {};
     return {
-      episodes: epWatched.length, movies: movieWatched.length,
-      hours: Math.floor(minutes / 60), seasons, seriesDone,
+      episodes, movies: movieWatched.length, hours, seasons, seriesDone,
       ratings: ratings.length,
       comments: Math.max(serverComments,
-        entries.reduce((n, [, v]) => n + ((v.comments || []).length), 0)),
-      lists: lists.length, followers: followCounts.seguidores,
+        titleEntries.reduce((n, [, v]) => n + ((v.comments || []).length), 0)),
+      lists: listsRef.current.length, followers: followCounts.seguidores,
       following: followCounts.seguindo, genres: genres.size,
-      decades: decades.size, countries: countries.size,
-      level: levelFromXp(xp).level,
-      favorites: entries.filter(([, v]) => isFavorite(v)).length,
-      liked: entries.filter(([, v]) => v.liked).length,
-      want: wantToWatchList().length,
-      listItems: lists.reduce((n, l) => n + (l.items || []).length, 0),
+      decades: decades.size, countries: countries.size, level,
+      favorites: titleEntries.filter(([, v]) => isFavorite(v)).length,
+      liked: titleEntries.filter(([, v]) => v.liked).length,
+      want,
+      listItems: listsRef.current.reduce((n, l) => n + (l.items || []).length, 0),
       combo: genres.size + decades.size + countries.size,
-      librarySize: libraryTitles().length,
+      librarySize: libraryRef.current.length,
       fiveStars: ratings.filter(([, v]) => v.rating >= 5).length,
-      oneStars: ratings.filter(([, v]) => v.rating <= 0.5).length,
+      // Framboesa pessoal: nota mínima de verdade na escala 5 é 1
+      // (antes pedia <=0,5, inalcançável fora da escala 10).
+      oneStars: ratings.filter(([, v]) => v.rating > 0 && v.rating <= 1).length,
       oldFilms, animation,
-      profileComplete: profile.photo && profile.bio && profile.instagram ? 1 : 0,
+      profileComplete: prof.photo && prof.bio && prof.instagram ? 1 : 0,
     };
   }
+  const achStatsMemo = useMemo(computeAchievementStats,
+    [myState, epIndex, titleMeta, releasedInfo, lists, followCounts,
+     serverComments, profile, saved, validSnapshot, validationReady]);
+  function achievementStats() { return achStatsMemo; }
+  achievementStatsRef.current = computeAchievementStats;
   async function loadPeople() {
     if (!sbKey) return;
     try {
@@ -4000,17 +4721,22 @@ export default function App() {
          { text: "Entrar", onPress: () => setShowLogin(true) }]);
       return;
     }
+    if (followBusyRef.current.has(u.id)) return;
+    followBusyRef.current.add(u.id);
     const wasFollowing = following.includes(u.id);
-    const next = wasFollowing
-      ? following.filter((x) => x !== u.id) : [...following, u.id];
-    const applyLocal = (list) => {
-      setFollowing(list);
-      AsyncStorage.setItem("binge_following", JSON.stringify(list)).catch(() => {});
+    const applyDelta = (followingNow) => {
+      setFollowing((prev) => {
+        const next = followingNow
+          ? [...new Set([...prev, u.id])]
+          : prev.filter((x) => x !== u.id);
+        AsyncStorage.setItem("binge_following", JSON.stringify(next)).catch(() => {});
+        return next;
+      });
       setVisitProfile((prev) => prev && prev.id === u.id
         ? { ...prev, seguidores: Math.max(0, (prev.seguidores || 0) +
-            (list.includes(u.id) ? 1 : -1)) } : prev);
+            (followingNow ? 1 : -1)) } : prev);
     };
-    applyLocal(next);
+    applyDelta(!wasFollowing);
     try {
       const r = wasFollowing
         ? await fetch(`${sbUrl}/rest/v1/follows?follower_id=eq.${session.user.id}&following_id=eq.${u.id}`,
@@ -4023,22 +4749,35 @@ export default function App() {
       if (!r.ok) throw new Error("follows " + r.status);
       loadFollowCounts();
     } catch (err) {
-      applyLocal(following);
+      applyDelta(wasFollowing); // reverte sobre o estado atual, sem snapshot velho
       Alert.alert("Não consegui atualizar",
         "O seguir/deixar de seguir não foi confirmado no servidor. Confira a conexão e tente de novo.");
-    }
+    } finally { followBusyRef.current.delete(u.id); }
   }
   async function postActivity(kind, item, extra={}) {
-    if (!session?.access_token || !sbKey) return;
+    const sess = sessionRef.current || session;
+    if (!sess?.access_token || !sbKey) return;
+    // Sem spam/duplicado: mesma atividade em 10 min não repete.
+    const dedupeKey = [kind, item.media_type, item.id,
+      extra.season || "", extra.episode || "", extra.rating || ""].join("|");
+    const now = Date.now();
+    if (now - (activitySeenRef.current[dedupeKey] || 0) < 10 * 60 * 1000)
+      return;
+    activitySeenRef.current[dedupeKey] = now;
     try { await fetch(`${sbUrl}/rest/v1/activity`, { method: "POST",
-      headers: { apikey: sbKey, Authorization: `Bearer ${session.access_token}`,
+      headers: { apikey: sbKey, Authorization: `Bearer ${sess.access_token}`,
         "Content-Type": "application/json" },
-      body: JSON.stringify({ user_id: session.user.id, kind,
+      body: JSON.stringify({ user_id: sess.user.id, kind,
         tmdb_id: item.id, media_type: item.media_type,
         payload: { title: item.title || item.name, poster_path: item.poster_path, ...extra } }) });
     } catch(e) {}
   }
   async function loadFeed() {
+    if (!session?.access_token) {
+      setFeed([]);
+      setFeedMsg("Entre na sua conta e siga pessoas para ver a atividade delas aqui.");
+      return;
+    }
     const ids = [...following, session?.user?.id].filter(Boolean);
     if (!ids.length) {
       setFeed([]);
@@ -4065,7 +4804,16 @@ export default function App() {
           if (Array.isArray(ps)) ps.forEach((pp) => { authors[pp.id] = pp; });
         } catch (e) {}
       }
-      const withAuthors = data.map((a) => ({ ...a, author: authors[a.user_id] || null }));
+      const seenAct = new Set();
+      const deduped = data.filter((a) => {
+        const k = [a.user_id, a.kind, a.media_type, a.tmdb_id,
+          a.payload?.season || "", a.payload?.episode || "",
+          a.payload?.rating || ""].join("|");
+        if (seenAct.has(k)) return false;
+        seenAct.add(k);
+        return true;
+      });
+      const withAuthors = deduped.map((a) => ({ ...a, author: authors[a.user_id] || null }));
       setFeed(withAuthors);
       setFeedMsg(withAuthors.length
         ? `Feed atualizado · ${withAuthors.length} atividades`
@@ -4079,7 +4827,8 @@ export default function App() {
     if (lists.some((l) => l.name.toLowerCase() === newList.trim().toLowerCase())) {
       Alert.alert("Lista já existe", "Você já tem uma lista com esse nome."); return;
     }
-    const next = [...lists, { name: newList.trim(), items: [] }];
+    const next = [...lists, { name: newList.trim(), items: [], is_public: true }];
+    commitState(withAlive(myStateRef.current, "list:" + newList.trim()), []);
     setLists(next); setNewList("");
     postActivity("list", { id: null, media_type: null, title: newList.trim() },
       { list_name: newList.trim() });
@@ -4103,7 +4852,7 @@ export default function App() {
     const cacheKey = seriesId + "-" + seasonNumber;
     const cached = seasonCacheRef.current[cacheKey];
     if (cached && cached.length) return cached;
-    const have = detail && Number(detail.id) === Number(seriesId)
+    const have = episodesSeriesRef.current === Number(seriesId)
       ? episodes.filter((ep) => ep.season_number === seasonNumber) : [];
     if (have.length) return have;
     setSeasonLoading(seasonNumber);
@@ -4111,7 +4860,7 @@ export default function App() {
       const sd = await tmdb(`/tv/${seriesId}/season/${seasonNumber}`);
       const eps = sd.episodes || [];
       seasonCacheRef.current[cacheKey] = eps;
-      if (detail && Number(detail.id) === Number(seriesId)) {
+      if (episodesSeriesRef.current === Number(seriesId)) {
         setEpisodes((prev) => {
           const keys = new Set(prev.map((e) => e.season_number + "-" + e.episode_number));
           return [...prev, ...eps.filter((e) => !keys.has(e.season_number + "-" + e.episode_number))];
@@ -4127,7 +4876,7 @@ export default function App() {
     if (!detail || detail.media_type !== "tv") return;
     const eps = await loadSeasonEpisodes(detail.id, season.season_number);
     const today = todayLocal();
-    const released = eps.filter((ep) => !ep.air_date || ep.air_date <= today);
+    const released = eps.filter((ep) => ep.air_date && ep.air_date <= today);
     if (!released.length) {
       Alert.alert("Nada para marcar",
         `A temporada ${season.season_number} ainda não tem episódios lançados.`);
@@ -4149,11 +4898,13 @@ export default function App() {
         meta: { id: detail.id, media_type: "tv",
           title: detail.name || detail.title, poster_path: detail.poster_path,
           vote_average: detail.vote_average || 0 } };
-      myStateRef.current = next;
-      setMyState(next);
+      commitState(next, [...released.map((ep) =>
+        `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`), sk]);
       updateNextEpisode(detail.id, null);
-      await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
-      pushState(next);
+      if (!complete) postActivity("watched",
+        { id: detail.id, media_type: "tv", title: detail.name || detail.title,
+          poster_path: detail.poster_path },
+        { season: season.season_number });
     };
     if (complete) {
       Alert.alert(`Desmarcar a temporada ${season.season_number}?`,
@@ -4174,6 +4925,9 @@ export default function App() {
       if (seq !== detailSeqRef.current) return;
       if (hasOverlay) { navStackRef.current.push(frame); clearOverlays(); }
       setEpisodes([]);
+      episodesSeriesRef.current = newDetail.media_type === "tv"
+        ? Number(newDetail.id) : null;
+      setComment(""); setEpComment("");
       setRevealed({}); setSpoilerOn(false);
       setDetail(newDetail);
     };
@@ -4186,19 +4940,26 @@ export default function App() {
         ...(cc.crew || []).filter((c) => ["Director", "Writer", "Creator"].includes(c.job))];
       const seen = new Map();
       credits.forEach((c) => { const k = c.media_type + "-" + c.id; if (!seen.has(k)) seen.set(k, c); });
+      const jobScore = (c) => ["Director", "Creator", "Writer"].includes(c.job)
+        ? 3 : c.job ? 1 : 2;
       const sorted = [...seen.values()].sort((a, b) =>
+        jobScore(b) - jobScore(a) ||
+        (b.popularity || 0) - (a.popularity || 0) ||
         String(b.release_date || b.first_air_date || "").localeCompare(
           String(a.release_date || a.first_air_date || "")));
-      commit({ person: true, ...d, credits: sorted.slice(0, 30) });
+      // 100 créditos: clássicos de diretor (Dark Knight, Inception,
+      // Memento) não somem atrás dos 30 mais recentes.
+      commit({ person: true, ...d, credits: sorted.slice(0, 100) });
       return;
     }
     const type = item.media_type;
     const otherType = type === "tv" ? "movie" : "tv";
-    const [d, credits, providers, videos, similar, recommended, images] = await Promise.all([
+    const [d, credits, providers, videos, videosEn, similar, recommended, images] = await Promise.all([
       tmdb(`/${type}/${item.id}?append_to_response=keywords,release_dates`),
       tmdb(`/${type}/${item.id}/credits`).catch(() => ({ cast: [], crew: [] })),
       tmdb(`/${type}/${item.id}/watch/providers`).catch(() => ({ results: {} })),
       tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
+      tmdb(`/${type}/${item.id}/videos`, "en-US").catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/similar`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/recommendations`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/images?include_image_language=pt,en,null`).catch(() => ({ backdrops: [], posters: [] })),
@@ -4286,19 +5047,18 @@ export default function App() {
       .sort((a, b) => similarScore(b) - similarScore(a))
       .slice(0, 14)
       .map(({ bonus, ...x }) => x);
-    const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
-      || (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Teaser");
+    const trailer = pickTrailerPure(videos.results, videosEn.results);
     // Onde assistir com logo do streaming; link do TMDB/JustWatch guardado
     // como reserva quando não há busca conhecida do provedor.
     const pt = (providers.results || {})[prefs.region] || {};
     const watchSeen = new Set();
     const watch = [];
-    [["flatrate", "assinatura"], ["rent", "alugar"], ["buy", "comprar"]]
+    [["flatrate", "assinatura"], ["free", "grátis"], ["ads", "com anúncios"],
+     ["rent", "alugar"], ["buy", "comprar"]]
       .forEach(([kind, label]) => {
         (pt[kind] || []).forEach((pr) => {
-          const k = pr.provider_id + "-" + kind;
-          if (watchSeen.has(k)) return;
-          watchSeen.add(k);
+          if (watchSeen.has(pr.provider_id)) return;
+          watchSeen.add(pr.provider_id);
           watch.push({ id: pr.provider_id, name: pr.provider_name,
             logo: pr.logo_path, kind: label, link: pt.link || null });
         });
@@ -4308,7 +5068,7 @@ images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
     setShowAllImages(false); setCommunity([]);
     if (sbKey && type !== "person") {
-      fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
+      fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&season=is.null&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
         .then(r=>r.json()).then(d=>{ if(Array.isArray(d) && seq === detailSeqRef.current) setCommunity(d); }).catch(()=>{});
     }
@@ -4365,7 +5125,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               const watched = !!(myState[x.media_type + "-" + x.id] || {}).watched ||
                 (x.media_type === "tv" && watchedEpisodeCount(x.id) > 0);
               return (
-                <Tap key={"all"+x.id} style={s.calRow}
+                <Tap key={"all"+x.media_type+x.id} style={s.calRow}
                   onPress={() => openDetail(x)}>
                   {x.poster_path
                     ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
@@ -4421,7 +5181,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     const a = sealAch;
     return (
       <View style={[s.episodeOverlay, { zIndex: 90, alignItems: "center",
-        justifyContent: "center", padding: 24 }]}>
+        justifyContent: "center", padding: 24 }]}
+        {...swipeBack(() => setSealAch(null)).panHandlers}>
         <ThemeBackground />
         <View ref={sealRef} collapsable={false}
           style={{ width: "100%", maxWidth: 360, alignItems: "center",
@@ -4472,13 +5233,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               backgroundColor: C.actionOn, borderColor: C.amber, borderWidth: 2 }}>
               <Text style={{ fontSize: 26 }}>{a.icon}</Text>
             </View>
-            <Tap style={{ flex: 1 }} onPress={() => { setAchBanner(null); setSealAch(a); }}>
+            <Tap style={{ flex: 1 }} onPress={() => { dismissAchBanner(); setSealAch(a); }}>
               <Text style={{ color: C.amberLight, fontWeight: "900", fontSize: 13 }}>
                 🏆 NOVA CONQUISTA · {a.num}/100</Text>
               <Text style={[s.body, { fontWeight: "800", marginVertical: 2 }]}>{a.name}</Text>
               <Text style={[s.sub, { marginBottom: 0 }]}>Toque para ver e compartilhar o selo</Text>
             </Tap>
-            <Tap onPress={() => setAchBanner(null)}
+            <Tap onPress={dismissAchBanner}
               accessibilityLabel="Fechar aviso de conquista">
               <Text style={{ color: C.muted, fontSize: 20, padding: 6 }}>✕</Text>
             </Tap>
@@ -4486,13 +5247,20 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </Glass>
       </View>);
   }
-  // Detecta conquistas novas: banner na hora + notificação local (se
-  // houver permissão). A primeira leitura vira base silenciosa, para
-  // não disparar dezenas de avisos de conquistas antigas.
+  // Detecta conquistas novas: fila de banners (todas avisadas, uma de
+  // cada vez), base silenciosa só depois de sync + validação de
+  // episódios + metadados (senão a base nasce inflada/errada), e
+  // notificação local só se o usuário ligou avisos nas preferências.
+  function dismissAchBanner() {
+    const next = achQueueRef.current.shift();
+    setAchBanner(next || null);
+  }
   useEffect(() => {
-    if (!authReady) return;
+    if (!authReady || !validationReady) return;
+    if (session && !initialPullDoneRef.current) return;
     const timer = setTimeout(async () => {
       try {
+        if (!metaReadyRef.current) await loadTitleMeta();
         const all = buildAchievements(achievementStats());
         const unlocked = all.map((a, i) => ({ ...a, num: i + 1 }))
           .filter((a) => a.unlocked);
@@ -4505,6 +5273,21 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         }
         const known = new Set(JSON.parse(raw));
         const fresh = unlocked.filter((a) => !known.has(a.id));
+        // Selos fantasmas (conhecidos mas não mais desbloqueados após
+        // a limpeza) saem da base e das datas.
+        const unlockedIds = unlocked.map((a) => a.id);
+        const ghosts = [...known].filter((id) => !unlockedIds.includes(id));
+        if (ghosts.length) {
+          await AsyncStorage.setItem("binge_ach_unlocked",
+            JSON.stringify(unlockedIds));
+          setAchDates((prev) => {
+            const dates = { ...prev };
+            ghosts.forEach((id) => delete dates[id]);
+            AsyncStorage.setItem("binge_ach_dates", JSON.stringify(dates))
+              .catch(() => {});
+            return dates;
+          });
+        }
         if (!fresh.length) { achBaselineRef.current = true; return; }
         const today = todayLocal();
         const dates = { ...achDates };
@@ -4512,23 +5295,27 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         setAchDates(dates);
         await AsyncStorage.setItem("binge_ach_dates", JSON.stringify(dates));
         await AsyncStorage.setItem("binge_ach_unlocked",
-          JSON.stringify(unlocked.map((a) => a.id)));
-        setAchBanner(fresh[0]);
-        if (Notifications) {
+          JSON.stringify(unlockedIds));
+        achQueueRef.current = [...achQueueRef.current, ...fresh];
+        if (!achBanner) dismissAchBanner();
+        if (Notifications && prefs.notifications) {
           try {
             const perm = await Notifications.getPermissionsAsync();
             if (perm.status === "granted") {
               await Notifications.scheduleNotificationAsync({
                 content: { title: "🏆 Nova conquista no Binge Theory!",
-                  body: `${fresh[0].icon} ${fresh[0].name} — conquista ${fresh[0].num} de 100.` },
+                  body: fresh.length > 1
+                    ? `${fresh.length} conquistas novas — a primeira: ${fresh[0].icon} ${fresh[0].name}.`
+                    : `${fresh[0].icon} ${fresh[0].name} — conquista ${fresh[0].num} de 100.` },
                 trigger: null });
             }
           } catch (e) {}
         }
       } catch (e) {}
-    }, achBaselineRef.current ? 1200 : 4500);
+    }, achBaselineRef.current ? 1200 : 2500);
     return () => clearTimeout(timer);
-  }, [authReady, myState, lists, followCounts, titleMeta, releasedInfo, serverComments]);
+  }, [authReady, validationReady, myState, lists, followCounts,
+      titleMeta, releasedInfo, serverComments, profile, saved]);
   function renderSeriesPage() {
     if (!seriesPageOpen) return null;
     const series = libraryTitles().filter((x) => x.media_type === "tv");
@@ -4542,7 +5329,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               ? (meta.totalEps || 0) : 0, seasons: meta.seasons }
         : null);
       groups[classifySeriesState(info, watchedEpisodeCount(x.id),
-        !!(myState["tv-" + x.id] || {}).watched)].push(x);
+        !!(myState["tv-" + x.id] || {}).watched,
+        (myState["tv-" + x.id] || {}).wholeCount)].push(x);
     });
     const labels = [["assistindo","▶ Ainda assistindo"],
       ["atualizadas","⏳ Atualizadas"],["comecar","🌱 Ainda vai começar"],
@@ -4573,7 +5361,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             : <View style={[s.row, { justifyContent: "flex-start" }]}>
                 {data.slice(0, 120).map((x) => (
                   <Tap key={"sp"+x.id} style={s.posterCard}
-                    onPress={() => { setSeriesPageOpen(false); openDetail(x); }}>
+                    onPress={() => openDetail(x)}>
                     {x.poster_path
                       ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}}
                           style={s.posterBig} />
@@ -4941,10 +5729,23 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   // Folha de compartilhar (formatos Story/Publicação etc.). Renderizada
   // também dentro da página do título — antes ela só existia na tela
   // principal, então só abria depois de fechar o título.
+  async function shareCardImage(img, msg) {
+    try {
+      if (ViewShot?.captureRef && Sharing && await Sharing.isAvailableAsync()) {
+        const uri = await ViewShot.captureRef(shareCardRef,
+          { format: "png", quality: 1 });
+        await Sharing.shareAsync(uri, { mimeType: "image/png",
+          dialogTitle: "Compartilhar no Binge Theory" });
+        return;
+      }
+    } catch (e) {}
+    if (img) shareImageFile(img, msg); else Share.share({ message: msg });
+  }
   function renderShareCard() {
     if (!shareCard) return null;
     return (
-        <View style={s.episodeOverlay}>
+        <View style={s.episodeOverlay}
+          {...swipeBack(() => setShareCard(null)).panHandlers}>
         <ThemeBackground />
           <ScrollView contentContainerStyle={{padding:20,paddingTop:104,gap:14}}>
             <View style={s.sectionHead}>
@@ -4960,18 +5761,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               const img=fundo?(shareCard.backdrop_path||shareCard.poster_path):shareCard.poster_path;
               return (<>
                 {(()=>{ const mine=myState[(shareCard.media_type||"movie")+"-"+shareCard.id]||{};
-                  const myStars=mine.rating?("★".repeat(mine.rating)+"☆".repeat(5-mine.rating)):"";
+                  const myStars=mine.rating?("★".repeat(Math.round(mine.rating))+"☆".repeat(Math.max(0,5-Math.round(mine.rating)))):"";
                   const msg=`🎬 ${shareCard.title||shareCard.name}${mine.rating?` — minha nota: ${myStars} (${mine.rating}/5)`:""} · Binge Theory`;
                   return (<>
-                <View style={[s.sharePreview,{aspectRatio:ratio}]}>
+                <View ref={shareCardRef} collapsable={false}
+                  style={[s.sharePreview,{aspectRatio:ratio}]}>
                   {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}} style={s.shareImg} /> : null}
                   <View style={s.shareShade}>
-                    <Text style={[s.h1,{textAlign:"center"}]}>{shareCard.title||shareCard.name}</Text>
-                    <Text style={[s.sub,{textAlign:"center"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
+                    <Text style={[s.h1,{textAlign:"center",color:"#f5ead2"}]}>{shareCard.title||shareCard.name}</Text>
+                    <Text style={[s.sub,{textAlign:"center",color:"#e8dcc2"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
                     {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:20}]}>{myStars} <Text style={{fontSize:14}}>minha nota {mine.rating}/5</Text></Text>
-                      : <Text style={[s.sub,{textAlign:"center"}]}>Avalie o título para sua nota entrar no cartão</Text>}
+                      : <Text style={[s.sub,{textAlign:"center",color:"#e8dcc2"}]}>Avalie o título para sua nota entrar no cartão</Text>}
                     <View style={s.sectionHead}>
-                      <Text style={s.sub}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
+                      <Text style={[s.sub,{color:"#e8dcc2"}]}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
                       <Text style={s.amber}>● Binge Theory</Text>
                     </View>
                   </View>
@@ -4984,8 +5786,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Text style={[s.actionText,{fontSize:12}]}>{fl}</Text>
                     </Tap>))}
                 </View>
-                <Tap style={s.bigPrimary} onPress={()=>{
-                    if(img) shareImageFile(img,msg); else Share.share({message:msg}); }}>
+                <Tap style={s.bigPrimary} onPress={()=>shareCardImage(img,msg)}>
                   <Text style={s.bigPrimaryText}>Enviar imagem — Instagram / Story</Text></Tap>
                 <Text style={[s.sub,{textAlign:"center"}]}>Abre a folha do iPhone com a imagem: escolha Instagram e depois Story ou publicação.</Text>
                 <View style={[s.row,{flexWrap:"nowrap"}]}>
@@ -5021,12 +5822,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               buttonStyle={AppleAuth.AppleAuthenticationButtonStyle.WHITE}
               cornerRadius={999}
               style={{height:52,marginTop:12}}
+              disabled={authBusy}
               onPress={signInApple} />
           ) : (
-            <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:12}]} onPress={signInApple}>
+            <Tap disabled={authBusy} style={[s.bigGhost,{justifyContent:"center",marginTop:12},authBusy&&{opacity:0.5}]} onPress={signInApple}>
               <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}> Entrar com Apple</Text>
             </Tap>)}
-          <Tap style={[s.bigGhost,{justifyContent:"center"}]} onPress={signInGoogle}>
+          <Tap disabled={authBusy} style={[s.bigGhost,{justifyContent:"center"},authBusy&&{opacity:0.5}]} onPress={signInGoogle}>
             <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>G  Entrar com Google</Text>
           </Tap>
           <Text style={[s.sub,{textAlign:"center",marginTop:8}]}>ou com email</Text>
@@ -5042,7 +5844,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 e a Política de Privacidade.
               </Text>
             </Tap>) : null}
-          <Tap style={[s.bigPrimary,{marginTop:6}]}
+          <Tap disabled={authBusy} style={[s.bigPrimary,{marginTop:6},authBusy&&{opacity:0.5}]}
             onPress={authMode === "criar" ? signUp : signIn}>
             <Text style={s.bigPrimaryText}>{authMode === "criar" ? "Criar conta" : "Entrar"}</Text>
           </Tap>
@@ -5070,7 +5872,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 
   if (detail) {
     const title = detail.person ? detail.name : displayTitle(detail);
-    const img = detail.backdrop_path || detail.profile_path;
+    const img = detail.backdrop_path || detail.profile_path || detail.poster_path;
     return (
       <SafeAreaView style={s.root}>
         <StatusBar style={C.dark ? "light" : "dark"} />
@@ -5087,7 +5889,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <Text style={s.h1}>{title}</Text>
           <Text style={s.sub}>
             {detail.person ? (detail.known_for_department || "Cinema")
-              : `${detail.media_type === "tv" ? "Série" : "Filme"} · TMDB ★ ${(detail.vote_average || 0).toFixed(1)} · Binge Theory ★ ${(() => { const r = myState[detail.media_type + "-" + detail.id]?.rating; return r ? (r*2).toFixed(1) : "sem avaliações"; })()}`}
+              : `${detail.media_type === "tv" ? "Série" : "Filme"} · TMDB ★ ${(detail.vote_average || 0).toFixed(1)} · Sua nota ★ ${(() => { const r = myState[detail.media_type + "-" + detail.id]?.rating; return r ? (r*2).toFixed(1) : "sem avaliação"; })()}`}
           </Text>
           {!detail.person && (
             <View style={s.row}>
@@ -5141,7 +5943,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {!detail.person && detail.trailer && (
             <Tap style={s.bigPrimary}
               onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${detail.trailer.key}`)}>
-              <Text style={s.bigPrimaryText}>▶ Assistir ao trailer</Text>
+              <Text style={s.bigPrimaryText}>▶ {detail.trailer._label || "Assistir ao trailer"}</Text>
             </Tap>
           )}
           {detail.watch?.length ? <>
@@ -5171,6 +5973,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </View>
             <Text style={[s.sub,{textAlign:"center"}]}>
               Toque num logo para abrir a busca do título no streaming.
+              {(detail.release_date || detail.first_air_date)
+                ? ` Estreia: ${(detail.release_date || detail.first_air_date).split("-").reverse().join("/")}.`
+                : ""}
             </Text>
           </> : (!detail.person ? (() => {
             const regionName = ({PT:"Portugal",BR:"Brasil",US:"EUA",GB:"Reino Unido",ES:"Espanha"})[prefs.region] || prefs.region;
@@ -5194,6 +5999,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   (daysTo(release) > 0 ? ` · em ${daysTo(release)} dia(s)` : "") +
                   `. Ainda não está em streaming em ${regionName}.`;
               } else if (theatrical.length &&
+                  theatrical.some((r) => r.date <= today && daysTo(r.date) >= -120) &&
                   !digital.some((r) => r.date <= today)) {
                 title2 = "🍿 Em cartaz nos cinemas";
                 body2 = `Por enquanto só no cinema em ${regionName} — ainda não chegou ao streaming.`;
@@ -5246,9 +6052,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               const seasonEps = episodes.filter(ep=>ep.season_number===season.season_number);
               const todayStr = todayLocal();
               const releasedEps = seasonEps.filter(ep=>ep.air_date && ep.air_date<=todayStr);
-              const watchedInSeason = Object.keys(myState).filter(k=>{
-                const m = k.match(new RegExp("^ep-" + detail.id + "-" + season.season_number + "-\\d+$"));
-                return m && myState[k].watched;
+              const watchedInSeason = epIndex.entries.filter(([k]) => {
+                const e = epParse(k);
+                return e && e.id === Number(detail.id) &&
+                  e.season === season.season_number;
               }).length;
               const seasonComplete = releasedEps.length
                 ? releasedEps.every(ep=>myState[`ep-${detail.id}-${ep.season_number}-${ep.episode_number}`]?.watched)
@@ -5313,21 +6120,26 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   <View style={s.row}>
                       {["😍","😢","😱","🤯"].map(f=>(
                         <Tap key={f} onPress={async()=>{
+                          if (!ep.air_date || ep.air_date > todayLocal()) {
+                            Alert.alert("Ainda não lançou",
+                              "Sentimento é para depois de assistir — este episódio ainda não saiu.");
+                            return;
+                          }
                           const base=myStateRef.current;
-                          const next={...base,[eid]:{...(base[eid]||{}),feeling:f}};
-                          myStateRef.current=next;
-                          setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
+                          commitState({...base,[eid]:{...(base[eid]||{}),feeling:f}},[eid]);
                         }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Tap>))}
                     </View>
                     <Tap style={[s.checkBtn, done && s.checkOn]}
   onPress={async()=>{
-                        if (!done && ep.air_date && ep.air_date > todayLocal()) {
+                        if (!done && (!ep.air_date || ep.air_date > todayLocal())) {
                           Alert.alert("Ainda não lançou",
-                            `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}. Quando sair, você marca aqui.`);
+                            ep.air_date
+                              ? `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}. Quando sair, você marca aqui.`
+                              : "Este episódio ainda não tem data de estreia.");
                           return;
                         }
                         const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
-                          && (!x.air_date || x.air_date <= todayLocal())
+                          && x.air_date && x.air_date <= todayLocal()
                           && !(myStateRef.current[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
                         const apply = async(markPrevious)=>{
                           const base = myStateRef.current;
@@ -5343,11 +6155,16 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             const k=`ep-${detail.id}-${x.season_number}-${x.episode_number}`;
                             next[k]={...(next[k]||{}),watched:true,
                               runtime:x.runtime||detail.episode_run_time?.[0]||45};});
-                          myStateRef.current = next;
-                          setMyState(next);
+                          commitState(next, [eid, sk,
+                            ...(markPrevious ? previous.map((x) =>
+                              `ep-${detail.id}-${x.season_number}-${x.episode_number}`) : [])]);
                           updateNextEpisode(detail.id, null);
-                          await AsyncStorage.setItem("binge_my_state",JSON.stringify(next));
-                          pushState(next);
+                          if (!done) postActivity("watched",
+                            { id: detail.id, media_type: "tv",
+                              title: detail.name || detail.title,
+                              poster_path: detail.poster_path },
+                            { season: ep.season_number,
+                              episode: ep.episode_number, ep_name: ep.name || "" });
                         };
                         if(!done && previous.length){
                           Alert.alert("Marcar episódios anteriores como assistido?",
@@ -5379,7 +6196,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </> : null}
           {detail.crew?.length ? <>
             <Text style={s.h2}>Equipe</Text>
-            {detail.crew.map((c,i)=><Text key={i} style={s.body}>{c.name} — {c.job}</Text>)}
+            {detail.crew.map((c,i)=>(
+              <Tap key={c.id+"-"+c.job} onPress={() => openDetail({ id: c.id, media_type: "person" })}>
+                <Text style={s.body}>{c.name} — {c.job} <Text style={s.amber}>›</Text></Text>
+              </Tap>))}
           </> : null}
           {detail.cast?.length ? <>
             <Text style={s.h2}>Elenco principal</Text>
@@ -5400,7 +6220,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={s.h2}>Semelhantes</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {detail.similar.map((x) => (
-                <Tap key={x.id} style={s.castCard} onPress={() => openDetail(x)}>
+                <Tap key={x.media_type+x.id} style={s.castCard} onPress={() => openDetail(x)}>
                   {x.poster_path
                     ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
                     : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
@@ -5412,7 +6232,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {detail.credits?.length ? <>
             <Text style={s.h2}>Filmografia</Text>
             {detail.credits.map((c) => (
-              <Tap key={c.media_type + c.id} style={s.bigGhost} onPress={() => openDetail(c)}>
+              <Tap key={c.media_type + "-" + c.id} style={s.bigGhost} onPress={() => openDetail(c)}>
                 <Text style={s.bigGhostText}>{c.title || c.name}</Text>
                 <Text style={s.amber}>★ {(c.vote_average || 0).toFixed(1)}</Text>
               </Tap>
@@ -5464,7 +6284,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <TextInput style={s.search} placeholder="Comentário, ou cole o link de uma imagem/GIF…"
                 placeholderTextColor={C.muted} value={comment} onChangeText={setComment} />
 <Tap style={s.bigGhost} onPress={async () => {
-                if (!comment.trim()) return;
+                if (!comment.trim() || commentBusyRef.current) return;
+                commentBusyRef.current = true;
                 const body = comment.trim();
                 if (hasOffensiveWord(body)) {
                   Alert.alert("Comentário bloqueado",
@@ -5472,6 +6293,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   return;
                 }
                 setComment("");
+                try {
                 if (!session) {
                   updateMy(detail, { comments: [...(mine.comments || []), body] });
                   Alert.alert("Comentário salvo neste aparelho",
@@ -5494,6 +6316,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       "O servidor não confirmou o comentário. Confira a conexão e tente de novo.");
                   }
                 }
+                } finally { commentBusyRef.current = false; }
               }}><Text style={s.bigGhostText}>Publicar comentário</Text><Text style={s.amber}>→</Text></Tap>
               <Tap style={s.actionPill} onPress={()=>setSpoilerOn(!spoilerOn)}>
                 <Text style={s.actionText}>{spoilerOn?"⚠️ Com spoiler":"Sem spoiler"}</Text>
@@ -5503,8 +6326,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? <Text style={s.body}>Ninguém comentou ainda. Seja o primeiro — com conta logada, seu comentário aparece para todos.</Text>
                 : community.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                   <View key={i} style={s.card}>
-                    {c.spoiler && prefs.hideSpoilers && !revealed[i]
-                      ? <Tap onPress={()=>setRevealed({...revealed,[i]:true})}>
+                    {c.spoiler && prefs.hideSpoilers && !revealed[c.id || i]
+                      ? <Tap onPress={()=>setRevealed({...revealed,[c.id || i]:true})}>
                           <Text style={s.amber}>⚠️ Spoiler — toque para revelar</Text></Tap>
                       : (/^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c.body)
                           ? <Image source={{uri:c.body}} style={s.commentImage} />
@@ -5518,14 +6341,24 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       </View>) : null}
                     {c.id && c.user_id === session?.user?.id ? (
                       <Tap style={{marginTop:8}} onPress={async()=>{
+                        const prevCommunity = community;
                         setCommunity(community.filter((x)=>x.id!==c.id));
-                        if ((mine.comments || []).includes(c.body)) {
-                          updateMy(detail, { comments: (mine.comments || []).filter((b) => b !== c.body) });
+                        try {
+                          const r = await fetch(`${sbUrl}/rest/v1/comments?id=eq.${c.id}&user_id=eq.${session.user.id}`,
+                            { method:"DELETE",
+                              headers:{ apikey:sbKey, Authorization:`Bearer ${session.access_token}`,
+                                Prefer:"return=representation" } });
+                          const rows = r.ok ? await r.json().catch(() => null) : null;
+                          if (!r.ok || !Array.isArray(rows) || !rows.length)
+                            throw new Error("delete");
+                          if ((mine.comments || []).includes(c.body)) {
+                            updateMy(detail, { comments: (mine.comments || []).filter((b) => b !== c.body) });
+                          }
+                        } catch (e) {
+                          setCommunity(prevCommunity);
+                          Alert.alert("Não consegui apagar",
+                            "O servidor não confirmou a exclusão (pode faltar rodar o SQL de correções no Supabase). O comentário continua aí.");
                         }
-                        await fetch(`${sbUrl}/rest/v1/comments?id=eq.${c.id}`,
-                          { method:"DELETE",
-                            headers:{ apikey:sbKey, Authorization:`Bearer ${session.access_token}` } })
-                          .catch(()=>{});
                       }}><Text style={s.sub}>🗑 Apagar meu comentário</Text></Tap>) : null}
                   </View>))}
               {lists.length ? <>
@@ -5587,7 +6420,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v20:39</Text>
+        <Text style={s.brand}>● Binge Theory · v21:32</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -5632,7 +6465,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 if (watching.length===0) return (
                   <Text style={[s.body,{textAlign:"center"}]}>Nenhum episódio lançado esperando por você. Quando sair um novo das suas séries, ele aparece aqui.</Text>);
                 return (<>
-                  {watching.map(x=>{
+                  {watching.slice(0,30).map(x=>{
                     const isMarking = marking && marking.id===x.id;
                     const done=isMarking ? marking.done : watchedEpisodeCount(x.id);
                     const total=isMarking ? marking.total : (releasedInfo[x.id]?.releasedCount||done+1);
@@ -5665,7 +6498,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         accessibilityLabel="Marcar próximo episódio como assistido">
                         <Text style={{color: isMarking ? C.onAmber : C.amber,fontWeight:"800",fontSize:20}}>✓</Text></Tap>
                     </View>);})}
-                  <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
+                  <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.{watching.length>30?` Mostrando 30 de ${watching.length}.`:""}</Text>
                 </>); })()}
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
@@ -5708,7 +6541,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </Tap>
                   </View>);
                 return (<ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                  {toWatch.map(x=>(
+                  {toWatch.slice(0,30).map(x=>(
                     <Tap key={"fw"+x.id} style={s.soonCard} onPress={()=>openDetail(x)}>
                       {x.poster_path
                         ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.soonPoster} />
@@ -5772,7 +6605,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       </View>)); })()}
             </>)}
             {tab === "Premiações" && (<>
-              <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu e faça seu bolão de quem vai ganhar.</Text>
+              <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu (✓) e faça seu bolão (🎯) de quem vai ganhar. 🏆 dourado = vencedor da edição encerrada.</Text>
               <View style={{flexDirection:"row",flexWrap:"wrap",gap:12,marginTop:8}}>
               {AWARDS.map((a) => {
                 const art = AWARD_ART.find((x) => a.name.includes(x.match)) ||
@@ -5795,7 +6628,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Text style={{color:"#fff",fontSize:17,fontWeight:"900",
                           letterSpacing:0.6}}>{art.label}</Text>
                         <Text style={{color:"rgba(255,255,255,0.88)",fontSize:12,marginTop:3}}>
-                          {a.name.replace(art.label, "").replace(/^\s*·\s*/,"") || a.name}</Text>
+                          {a.name.replace(new RegExp(art.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), "").replace(/^\s*·\s*/,"").trim() || a.categories.length + " categorias"}</Text>
                         <Text style={{color:"#ffd98a",fontSize:12,fontWeight:"800",marginTop:6}}>
                           {a.categories.length} categorias · {selected ? "fechar ↑" : "abrir ↓"}</Text>
                       </View>
@@ -5808,7 +6641,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={[s.h2,{textAlign:"center"}]}>🏆 {a.name}</Text>
 {a.categories.map((cat)=>(
                     <View key={cat.name} style={s.catBox}>
-                      <Tap onPress={()=>{ const opening=openCat!==a.name+cat.name; setOpenCat(opening?a.name+cat.name:null); if(opening) cat.items.forEach(resolveAwardItem); }}>
+                      <Tap onPress={()=>{ const opening=openCat!==a.name+cat.name; setOpenCat(opening?a.name+cat.name:null); if(opening) cat.items.forEach((t) => resolveAwardItem(t, a.name)); }}>
                         <View style={s.sectionHead}>
                           <Text style={[s.body,{fontWeight:"700",flex:1}]}>{cat.name}</Text>
                           <Text style={s.amber}>{openCat===a.name+cat.name?"↑":cat.items.length+" ↓"}</Text>
@@ -5819,37 +6652,42 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         const id="award-"+a.name+"-"+cat.name+"-"+title;
                         const done=!!(myState[id]&&myState[id].watched);
                         const pick=!!(myState[id]&&myState[id].pick);
+                        const winner=title.includes("🏆");
                         return (
-<View key={id} style={s.libraryRow}>
+<View key={id} style={[s.libraryRow, winner && {borderColor:C.amber,borderWidth:2,backgroundColor:C.actionOn}]}>
                             <Tap onPress={async()=>{
-                              const hit=awardMedia[title.replace(/🏆/g,"").trim()] || await resolveAwardItem(title);
+                              const hit=awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())] || await resolveAwardItem(title, a.name);
                               if(hit) openDetail(hit);
                               else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
                             }}>
-                              {awardMedia[title.replace(/🏆/g,"").trim()]?.img
-                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[title.replace(/🏆/g,"").trim()].img}`}} style={s.awardThumb} />
+                              {awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())]?.img
+                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())].img}`}} style={s.awardThumb} />
                                 : <View style={[s.awardThumb,s.posterFallback,{justifyContent:"center",alignItems:"center"}]}>
                                     <Text style={{fontSize:20}}>🎬</Text></View>}
                             </Tap>
                             <Tap style={{flex:1}} onPress={async()=>{
-                              const hit=awardMedia[title.replace(/🏆/g,"").trim()] || await resolveAwardItem(title);
+                              const hit=awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())] || await resolveAwardItem(title, a.name);
                               if(hit) openDetail(hit);
                               else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
-                            }}><Text style={s.body}>{title} <Text style={s.amber}>›</Text></Text></Tap>
-                            <Tap style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
-                              const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
-                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
+                            }}><Text style={[s.body, winner && {fontWeight:"900",color:C.amberLight}]}>{title}{winner ? "  · VENCEDOR" : ""} <Text style={s.amber}>›</Text></Text></Tap>
+                            <Tap style={[s.checkBtn,done&&s.checkOn]} onPress={()=>{
+                              const cur=myStateRef.current;
+                              commitState({...cur,[id]:{...(cur[id]||{}),
+                                watched:!(cur[id]||{}).watched}},[id]);
                             }}><Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text></Tap>
-                            <Tap style={[s.checkBtn,pick&&s.checkOn]} onPress={async()=>{
-                              const next={...myState};
+                            <Tap style={[s.checkBtn,pick&&s.checkOn]} onPress={()=>{
+                              const cur=myStateRef.current;
+                              const wasPick=!!(cur[id]||{}).pick;
+                              const next={...cur};
+                              const changed=[];
                               cat.items.forEach(t=>{const k="award-"+a.name+"-"+cat.name+"-"+t;
-                                next[k]={...(next[k]||{}),pick:false};});
-                              next[id]={...(next[id]||{}),pick:!pick};
-                              setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
-                            }}><Text style={{fontSize:16}}>🏆</Text></Tap>
+                                next[k]={...(next[k]||{}),pick:false}; changed.push(k);});
+                              next[id]={...(next[id]||{}),pick:!wasPick};
+                              commitState(next,changed);
+                            }}><Text style={{fontSize:16}}>🎯</Text></Tap>
                           </View>);
                       })}
-<Text style={s.sub}>✓ = já vi · 🏆 = meu bolão</Text>
+<Text style={s.sub}>✓ = já vi · 🎯 = meu bolão · 🏆 dourado = vencedor</Text>
                       </>}
                     </View>))}
                 </View>))}
@@ -5869,7 +6707,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Tap>
               {feed.length===0
                 ? <Text style={s.body}>Siga pessoas e marque títulos como assistidos — a atividade aparece aqui, sem spoiler.</Text>
-                : feed.filter(a=>!blocked.includes(a.user_id)).map(a=>(
+                : feed.filter(a=>!blocked.includes(a.user_id) && !reported.includes("profile:"+a.user_id)).map(a=>(
                   <Tap key={a.id} style={s.watchCard}
                     onPress={()=>{ if (a.tmdb_id && a.media_type)
                       openDetail({id:a.tmdb_id,media_type:a.media_type,
@@ -5894,7 +6732,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Tap>
               {people.length===0
                 ? <Text style={s.body}>Toque em Buscar pessoas. Quem já criou conta aparece aqui para você seguir.</Text>
-                : people.filter(u=>!blocked.includes(u.id)).map(u=>(
+                : people.filter(u=>!blocked.includes(u.id) && !reported.includes("profile:"+u.id)).map(u=>(
                   <View key={u.id} style={s.libraryRow}>
                     <Tap style={{flex:1,flexDirection:"row",alignItems:"center",gap:10}}
                       onPress={()=>openUserProfile(u)}>
@@ -5915,7 +6753,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? <Text style={s.body}>Listas criadas pelos usuários aparecem aqui para explorar.</Text>
                 : publicLists.length===0
                   ? <Text style={s.body}>Nenhuma lista pública ainda — crie a sua no Perfil, ela aparece aqui para todo mundo.</Text>
-                  : publicLists.filter(l=>!blocked.includes(l.user_id) && !reported.includes("list:"+l.id)).map(l=>(
+                  : publicLists.filter(l=>!blocked.includes(l.user_id) && !reported.includes("list:"+l.id) && !reported.includes("profile:"+l.user_id)).map(l=>(
                     <Tap key={l.id} style={s.libraryRow} onPress={()=>openPublicList(l)}>
                       <View style={s.libraryIcon}><Text style={s.shortcutIcon}>☰</Text></View>
                       <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{l.name}
@@ -5925,7 +6763,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </Tap>))}
             </>)}
             {tab === "Perfil" && (<>
-              <View style={[s.row, { flexWrap: "nowrap", justifyContent: "flex-end" }]}>
+              <View style={[s.row, { flexWrap: "nowrap", justifyContent: "flex-end", marginBottom: 16 }]}>
                 <Tap accessibilityLabel="Compartilhar perfil"
                   onPress={() => Share.share({ message:
                     `🎬 ${profile.name} no Binge Theory — minha maratona, minhas regras.` })}>
@@ -5937,17 +6775,27 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 </Tap>
               </View>
               {(() => {
-                const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
-                const epWatched = validEpisodeEntries(myState);
+                const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && /^(movie|tv)-\d+$/.test(k));
+                const epWatched = epIndex.entries;
+                const epSeriesIds = epIndex.started;
                 const movieWatched = watchedEntries.filter(([k]) => k.startsWith("movie-"));
                 const seriesWatched = watchedEntries.filter(([k]) => k.startsWith("tv-") &&
-                  !epWatched.some(([ek]) => ek.startsWith("ep-" + k.slice(3) + "-")));
-                const watchedCount = epWatched.length + movieWatched.length + seriesWatched.length;
-                const comments = Math.max(serverComments, Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0));
-                const ratings = Object.values(myState).filter(v=>v.rating).length;
+                  !epSeriesIds.has(k.slice(3)));
+                // Antes da validação, o número exibido é o último
+                // validado (persistido) — nunca o inflado/parcial.
+                const snap = !validationReady ? validSnapshot : null;
+                const epDisplay = snap
+                  ? Math.max(epWatched.length, snap.episodes || 0)
+                  : epWatched.length;
+                const watchedCount = epDisplay + movieWatched.length + seriesWatched.length;
+                const comments = Math.max(serverComments,
+                  Object.entries(myState).filter(([k])=>/^(movie|tv)-\d+$/.test(k))
+                    .reduce((n,[,v])=>n+((v.comments||[]).length),0));
+                const ratings = Object.entries(myState)
+                  .filter(([k,v])=>/^(movie|tv)-\d+$/.test(k) && v.rating).length;
                 // XP só pelo que foi assistido: episódio 10, filme 25,
                 // série inteira sem episódios individuais 100.
-                const xp = epWatched.length*10 + movieWatched.length*25 +
+                const xp = epDisplay*10 + movieWatched.length*25 +
                   seriesWatched.length*100;
                 const lvl = levelFromXp(xp);
                 const level = lvl.band;
@@ -5958,7 +6806,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 // sem duração usam média de filme/episódio só como estimativa.
                 const minutes = movieWatched.reduce((n,[,v])=>n+(v.runtime||110),0)
                   + epWatched.reduce((n,[,v])=>n+(v.runtime||45),0);
-                const hours = Math.round(minutes/60);
+                const hours = snap
+                  ? Math.max(Math.round(minutes/60), snap.hours || 0)
+                  : Math.round(minutes/60);
                 const achList = buildAchievements(achievementStats());
                 const achDone = achList.filter(a=>a.unlocked).length;
                 const topRated = library.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
@@ -5980,7 +6830,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     Toque na foto para trocar pela foto da galeria
                   </Text>
 <Text style={[s.h1,{textAlign:"center"}]}>{profile.name || "Seu nome"}</Text>
-<Text style={[s.sub,{textAlign:"center"}]}>{profile.instagram ? "@"+profile.instagram.replace(/^@+/,"") : "Cinéfilo do Binge Theory"}</Text>
+<Text style={[s.sub,{textAlign:"center"}]}>{profile.username ? "@"+profile.username : profile.instagram ? "@"+profile.instagram.replace(/^@+/,"") : "Cinéfilo do Binge Theory"}</Text>
 <Tap style={[s.editBtn,{alignSelf:"center",marginVertical:8}]} onPress={()=>setEditingProfile(!editingProfile)}>
                     <Text style={s.actionText}>{editingProfile?"Fechar edição":"✏️ Editar perfil"}</Text>
                   </Tap>
@@ -6025,6 +6875,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <TextInput style={s.search} placeholder="Uma frase sobre você, cinéfilo…"
                     placeholderTextColor={C.muted} value={profile.bio} multiline
                     onChangeText={(t)=>saveProfile({bio:t})} />
+                  <Text style={s.h2}>Seu @ no Binge Theory</Text>
+                  <TextInput style={s.search} placeholder="seu_usuario"
+                    placeholderTextColor={C.muted} value={profile.username || ""}
+                    autoCapitalize="none" autoCorrect={false}
+                    onChangeText={(t)=>saveProfile({username:t.replace(/^@+/,"").replace(/[^A-Za-z0-9_]/g,"").toLowerCase()})} />
                   <TextInput style={s.search} placeholder="Seu @ do Instagram"
                     placeholderTextColor={C.muted} value={profile.instagram} autoCapitalize="none"
                     onChangeText={(t)=>saveProfile({instagram:t})} />
@@ -6100,7 +6955,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         : null);
                       const state = classifySeriesState(info,
                         watchedEpisodeCount(x.id),
-                        !!(myState["tv-" + x.id] || {}).watched);
+                        !!(myState["tv-" + x.id] || {}).watched,
+                        (myState["tv-" + x.id] || {}).wholeCount);
                       seriesGroups[state].push(x);
                     });
                     const groupLabels = [
@@ -6147,7 +7003,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   {librarySection==="Histórico" && (
                     library.filter(x=>myState[x.media_type+"-"+x.id]?.watched).length===0
                       ? <Text style={s.body}>Nada assistido ainda.</Text>
-                      : library.filter(x=>myState[x.media_type+"-"+x.id]?.watched).map(x=>(
+                      : library.filter(x=>myState[x.media_type+"-"+x.id]?.watched).slice(0,60).map(x=>(
                         <Tap key={"hist"+x.media_type+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
                           <Text style={s.bigGhostText}>✓ {x.title}</Text>
                           <Text style={s.amber}>{x.media_type==="tv"?"Série":"Filme"}</Text>
@@ -6159,7 +7015,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   {librarySection==="Avaliações" && (
                     topRated.length===0
                       ? <Text style={s.body}>Nenhuma avaliação ainda.</Text>
-                      : topRated.map(x=>(
+                      : topRated.slice(0,60).map(x=>(
                         <Tap key={"av"+x.media_type+x.id} style={s.bigGhost} onPress={()=>openDetail(x)}>
                           <Text style={s.bigGhostText}>{x.title}</Text>
                           <Text style={s.amber}>{"★".repeat(Math.round(myState[x.media_type+"-"+x.id].rating))}</Text>
@@ -6195,7 +7051,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               })()}
               <Text style={s.h2}>Minhas listas</Text>
               {lists.length===0
-                ? <Text style={s.body}>Nenhuma lista ainda. Crie a primeira abaixo — ela fica pública no Social.</Text>
+                ? <Text style={s.body}>Nenhuma lista ainda. Crie a primeira abaixo — você escolhe se fica pública no Social ou privada.</Text>
                 : lists.map((l,i)=>(<View key={i} style={s.card}>
                 <View style={s.sectionHead}>
                   <Text style={[s.body,{fontWeight:"800",flex:1}]}>{l.name}</Text>
@@ -6206,12 +7062,20 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           const next=lists.filter((_,j)=>j!==i);
                           setLists(next);
                           await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
-                          deleteListServer(l.name);
+                          deleteListServer(l);
                         }}]);
                   }}><Text style={s.sub}>🗑 Excluir</Text></Tap>
                 </View>
-                <Text style={s.sub}>{(l.items||[]).length} títulos · lista pública no Social · toque num título para abrir, ✕ para tirar da lista</Text>
-                {(l.items||[]).map((x,j)=>(
+                <View style={[s.row,{alignItems:"center"}]}>
+                  <Text style={s.sub}>{(l.items||[]).length} títulos · {l.is_public===false ? "lista privada (só você vê)" : "lista pública no Social"} · toque num título para abrir, ✕ para tirar</Text>
+                  <Tap style={[s.genreChip,{marginRight:0}]} onPress={async()=>{
+                    const next=lists.map((y,k)=>k===i?{...y,is_public:y.is_public===false}:y);
+                    setLists(next);
+                    await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
+                    pushLists(next);
+                  }}><Text style={s.chipText}>{l.is_public===false ? "Tornar pública" : "Tornar privada"}</Text></Tap>
+                </View>
+                {(l.items||[]).slice(0,60).map((x,j)=>(
                   <View key={j} style={[s.row,{alignItems:"center",flexWrap:"nowrap"}]}>
                     <Tap style={{flex:1}} onPress={()=>openDetail(x)}>
                       <Text style={s.body}>• {x.title}</Text></Tap>
@@ -6219,9 +7083,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       const next=lists.map((y,k)=>k===i?{...y,items:(y.items||[]).filter((_,m)=>m!==j)}:y);
                       setLists(next);
                       await AsyncStorage.setItem("binge_lists",JSON.stringify(next));
-                      removeListItemServer(l.name, x);
+                      removeListItemServer(l, x);
                     }}><Text style={s.sub}>✕</Text></Tap>
                   </View>))}
+                {(l.items||[]).length>60
+                  ? <Text style={s.sub}>Mostrando 60 de {(l.items||[]).length} títulos.</Text> : null}
                 {(l.items||[]).length===0
                   ? <Text style={s.body}>Lista vazia — abra um título e toque em "Adicionar a uma lista".</Text> : null}
                 </View>))}
@@ -6357,14 +7223,14 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={s.body}>
               A pontuação da crítica do Rotten Tomatoes não tem fonte gratuita
               confiável para embutir no app — então não inventamos número.
-              Toque para ver os mais bem avaliados pela crítica direto no RT;
+              Toque para ver os mais populares direto no RT (a lista da crítica fica lá dentro);
               na página de cada título há o atalho para a nota dele lá.
             </Text>
             <Tap style={s.bigGhost} onPress={() => Linking.openURL(
               discoverType === "tv"
                 ? "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular"
                 : "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular")}>
-              <Text style={s.bigGhostText}>Top da crítica no Rotten Tomatoes</Text>
+              <Text style={s.bigGhostText}>Mais populares no Rotten Tomatoes</Text>
               <Text style={s.amber}>🍅 ↗</Text>
             </Tap>
           </View>
@@ -6459,9 +7325,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {items.length === 0
             ? (loading
               ? <ActivityIndicator color={C.amber} size="large" />
-              : <Text style={[s.body,{textAlign:"center"}]}>{query
-                  ? `Nada encontrado para "${query}". Confira a grafia ou tente o título original em inglês.`
-                  : "Nada neste gênero por aqui. Toque em Todos para voltar."}</Text>)
+              : <Text style={[s.body,{textAlign:"center"}]}>{userMsg
+                  ? userMsg
+                  : query
+                    ? `Nada encontrado para "${query}". Confira a grafia ou tente o título original em inglês.`
+                    : "Nada neste gênero por aqui. Toque em Todos para voltar."}</Text>)
             : (<>
               <Section title={discoverType === "tv" ? "Séries" : "Filmes"} data={primary} />
               <Section title={discoverType === "tv" ? "Filmes" : "Séries"} data={secondary} />
@@ -6480,7 +7348,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {(() => {
             const searching = query.trim().length >= 2;
             const rows = searching ? (userResults || []) :
-              people.filter((u) => !blocked.includes(u.id));
+              people.filter((u) => !blocked.includes(u.id) && !reported.includes("profile:" + u.id));
             return (<>
               <Text style={s.h2}>{searching ? "Usuários encontrados" : "Cinéfilos no Binge Theory"}</Text>
               {!searching
@@ -6546,10 +7414,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
                 const save=async(patch)=>{
-                  if ((patch.watched || patch.rating) && episodeDetail.ep.air_date &&
-                      episodeDetail.ep.air_date > todayLocal()) {
+                  if ((patch.watched || patch.rating || patch.feeling) &&
+                      (!episodeDetail.ep.air_date ||
+                       episodeDetail.ep.air_date > todayLocal())) {
                     Alert.alert("Ainda não lançou",
-                      `Este episódio estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}.`);
+                      episodeDetail.ep.air_date
+                        ? `Este episódio estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}.`
+                        : "Este episódio ainda não tem data de estreia.");
                     return;
                   }
                   const base=myStateRef.current;
@@ -6561,10 +7432,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         title:episodeDetail.series.title,
                         poster_path:episodeDetail.series.poster_path,
                         vote_average:0}}};
-                  myStateRef.current=next;
-                  setMyState(next);
+                  commitState(next,[eid,sk]);
                   updateNextEpisode(episodeDetail.series.id,null);
-                  await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next); };
+                  if (patch.watched && !st.watched) postActivity("watched",
+                    { id: episodeDetail.series.id, media_type: "tv",
+                      title: episodeDetail.series.title,
+                      poster_path: episodeDetail.series.poster_path },
+                    { season: episodeDetail.ep.season_number,
+                      episode: episodeDetail.ep.episode_number,
+                      ep_name: episodeDetail.ep.name || "" }); };
                 return (<>
                   <Tap style={[s.bigPrimary,{marginTop:4}]} onPress={()=>save({watched:!st.watched})}>
                     <Text style={s.bigPrimaryText}>{st.watched?"✓ Assistido — toque para desmarcar":"Marcar assistido"}</Text>
@@ -6586,7 +7462,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <View style={s.row}>
                     {[1,2,3,4,5,6,7,8,9,10].map(n=>(
                       <Tap key={n} onPress={()=>save({rating:n,watched:true})}>
-                        <Text style={{fontSize:24,color:(st.rating||0)>=n?C.amber:"#5a4a33"}}>♥</Text>
+                        <Text style={{fontSize:24,color:(st.rating||0)>=n?C.amber:C.muted}}>♥</Text>
                       </Tap>))}
                   </View>
                   <Text style={s.h2}>Como isso fez você se sentir?</Text>
@@ -6601,17 +7477,28 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     : epComments.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                       <View key={i} style={s.libraryRow}>
                         <View style={{flex:1}}>
-                          {c.spoiler && prefs.hideSpoilers && !revealedEp[i]
-                            ? <Text style={s.amber} onPress={()=>setRevealedEp({...revealedEp,[i]:true})}>⚠️ Spoiler — toque para revelar</Text>
+                          {c.spoiler && prefs.hideSpoilers && !revealedEp[c.id || i]
+                            ? <Text style={s.amber} onPress={()=>setRevealedEp({...revealedEp,[c.id || i]:true})}>⚠️ Spoiler — toque para revelar</Text>
                             : /^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c.body || "")
                               ? <Image source={{uri:c.body}} style={s.commentImage} />
                               : <Text style={s.body}>{c.body}</Text>}
                           {c.id && c.user_id === session?.user?.id ? (
                             <Tap onPress={async()=>{
+                              const prevComments = epComments;
                               setEpComments(epComments.filter((x)=>x.id!==c.id));
-                              await fetch(`${sbUrl}/rest/v1/comments?id=eq.${c.id}`,
-                                {method:"DELETE",headers:{apikey:sbKey,
-                                  Authorization:`Bearer ${session.access_token}`}}).catch(()=>{});
+                              try {
+                                const r = await fetch(`${sbUrl}/rest/v1/comments?id=eq.${c.id}&user_id=eq.${session.user.id}`,
+                                  {method:"DELETE",headers:{apikey:sbKey,
+                                    Authorization:`Bearer ${session.access_token}`,
+                                    Prefer:"return=representation"}});
+                                const rows = r.ok ? await r.json().catch(() => null) : null;
+                                if (!r.ok || !Array.isArray(rows) || !rows.length)
+                                  throw new Error("delete");
+                              } catch (e) {
+                                setEpComments(prevComments);
+                                Alert.alert("Não consegui apagar",
+                                  "O servidor não confirmou a exclusão (pode faltar rodar o SQL de correções no Supabase).");
+                              }
                             }}><Text style={s.sub}>🗑 Apagar meu comentário</Text></Tap>) : null}
                         </View>
                         {c.user_id && c.user_id !== session?.user?.id ? (
@@ -6623,7 +7510,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           </View>) : null}
                       </View>))}
                   <TextInput style={s.input} placeholder="Comentar este episódio… (cole link de imagem/GIF para postar)"
-                    placeholderTextColor="#8a7a5c" value={epComment} onChangeText={setEpComment} />
+                    placeholderTextColor={C.muted} value={epComment} onChangeText={setEpComment} />
                   <View style={[s.row,{flexWrap:"nowrap"}]}>
                     <Tap style={[s.smallBtn,!epSpoilerOn&&s.actionOn]} onPress={()=>setEpSpoilerOn(false)}>
                       <Text style={s.smallBtnText}>Sem spoiler</Text></Tap>
@@ -6631,7 +7518,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Text style={s.smallBtnText}>⚠️ Com spoiler</Text></Tap>
                   </View>
                   <Tap style={[s.bigPrimary,{marginTop:10,marginBottom:24}]} onPress={async()=>{
-                      const body=epComment.trim(); if(!body) return;
+                      const body=epComment.trim();
+                      if(!body || commentBusyRef.current) return;
+                      commentBusyRef.current = true;
                       if (hasOffensiveWord(body)) {
                         Alert.alert("Comentário bloqueado",
                           "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
@@ -6656,7 +7545,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         setEpComments((prev)=>[row,...prev]);
                       }catch(err){
                         Alert.alert("Não consegui publicar","O servidor não confirmou o comentário.");
-                      }
+                      } finally { commentBusyRef.current = false; }
                     }}><Text style={s.bigPrimaryText}>Publicar comentário</Text></Tap>
                 </>); })()}
             </View>

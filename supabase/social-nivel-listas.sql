@@ -25,6 +25,8 @@ create policy "list_items delete own" on public.list_items
             where l.id = list_items.list_id and l.user_id = auth.uid()));
 
 -- 2) Totais de nível de um usuário (agregado, sem revelar títulos).
+--    Com teto por série (21/12): freio contra blob sujo antigo; a
+--    limpeza de verdade é o app validar, podar e reenviar o estado.
 --    Lê o estado sincronizado (user_state); se não houver, usa as
 --    tabelas episode_progress/user_titles.
 create or replace function public.user_level_stats(uid uuid)
@@ -41,9 +43,17 @@ declare
 begin
   select state into st from public.user_state where user_id = uid;
   if st is not null then
+    select coalesce(sum(least(cnt, 2000)), 0)::int into ep
+    from (
+      select split_part(key, '-', 2) as sid, count(*) as cnt
+      from jsonb_each(st)
+      where key ~ '^ep-[0-9]+-[1-9][0-9]*-[0-9]+$'
+        and split_part(key, '-', 3)::int between 1 and 60
+        and split_part(key, '-', 4)::int between 1 and 200
+        and (value->>'watched')::boolean is true
+      group by split_part(key, '-', 2)
+    ) per_series;
     select
-      count(*) filter (where key ~ '^ep-[0-9]+-[1-9][0-9]*-[0-9]+$'
-                         and (value->>'watched')::boolean is true),
       count(*) filter (where key ~ '^movie-[0-9]+$'
                          and (value->>'watched')::boolean is true),
       count(*) filter (where key ~ '^tv-[0-9]+$'
@@ -52,7 +62,7 @@ begin
                            select 1 from jsonb_each(st) e
                            where e.key like 'ep-' || split_part(key, '-', 2) || '-%'
                              and (e.value->>'watched')::boolean is true))
-    into ep, mv, tv
+    into mv, tv
     from jsonb_each(st);
   else
     select count(*) into ep from public.episode_progress where user_id = uid;
