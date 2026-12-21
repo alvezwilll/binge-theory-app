@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
+  ActivityIndicator, Alert, Animated, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -47,7 +47,7 @@ const C = {
   amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
 };
 const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
-const TABS = ["Hoje", "Buscar", "Prêmios", "Social", "Perfil"];
+const TABS = ["Hoje", "Calendário", "Buscar", "Prêmios", "Social", "Perfil"];
 const PROVIDERS = [
   { name: "Netflix", id: 8, url: "https://www.netflix.com/search?q=" },
   { name: "Prime Video", id: 119, url: "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=" },
@@ -1279,6 +1279,9 @@ export default function App() {
   const savedRef = useRef([]);
   const profileRef = useRef(null);
   const [expandRow, setExpandRow] = useState(null);
+  const [marking, setMarking] = useState(null);
+  const sweepAnim = useRef(new Animated.Value(0)).current;
+  const popAnim = useRef(new Animated.Value(0)).current;
   const [librarySection, setLibrarySection] = useState(null);
   useEffect(() => { myStateRef.current = myState; }, [myState]);
   useEffect(() => { savedRef.current = saved; }, [saved]);
@@ -1975,10 +1978,28 @@ try { const d = await tmdb(`/tv/${x.id}`);
         }
         setReleasedInfo(m=>({...m,[x.id]:{released:releasedCount>0,releasedCount,
           total:d.number_of_episodes||0,last,next}}));
-        if (d.next_episode_to_air) out.push({ id: x.id, media_type: "tv", title: d.name, poster_path: d.poster_path,
-          season_number: d.next_episode_to_air.season_number,
-          episode_number: d.next_episode_to_air.episode_number,
-          air_date: d.next_episode_to_air.air_date, ep: d.next_episode_to_air });
+        if (d.next_episode_to_air) {
+          const nx = d.next_episode_to_air;
+          const seasonInfo = (d.seasons || []).find((sn) => sn.season_number === nx.season_number);
+          const isFinale = nx.episode_type === "finale" ||
+            (seasonInfo && seasonInfo.episode_count > 0 && nx.episode_number >= seasonInfo.episode_count);
+          out.push({ id: x.id, media_type: "tv", title: d.name, poster_path: d.poster_path,
+            season_number: nx.season_number, episode_number: nx.episode_number,
+            air_date: nx.air_date, ep: nx, ep_name: nx.name || "", finale: !!isFinale });
+        }
+      } catch(e) {}
+    }
+    // Filmes da biblioteca/Quero ver com estreia de hoje em diante.
+    const today = new Date().toISOString().slice(0, 10);
+    const movies = libraryTitles().filter(x=>x.media_type==="movie" &&
+      !(myStateRef.current["movie-"+x.id] || {}).watched);
+    for (const x of movies) {
+      try { const d = await tmdb(`/movie/${x.id}`);
+        if (d.release_date && d.release_date >= today) {
+          out.push({ id: x.id, media_type: "movie", title: d.title || x.title,
+            poster_path: d.poster_path || x.poster_path, air_date: d.release_date,
+            ep_name: "Estreia do filme", finale: false });
+        }
       } catch(e) {}
     }
     setCalendar(out.sort((a,b)=>String(a.air_date).localeCompare(String(b.air_date))));
@@ -2045,8 +2066,16 @@ try { const d = await tmdb(`/tv/${x.id}`);
     } catch (e) {}
     return null;
   }
-  // Marca de fato o próximo episódio lançado ainda não assistido da série.
+  // Marca de fato o próximo episódio lançado ainda não assistido da série,
+  // com o efeito de confirmação: varredura âmbar no card, ✓ grande e o
+  // contador avançando antes de o próximo episódio assumir o lugar.
   async function markNextEpisode(series) {
+    if (marking) return;
+    const doneBefore = watchedEpisodeCount(series.id);
+    const total = releasedInfo[series.id]?.releasedCount || doneBefore + 1;
+    setMarking({ id: series.id, done: doneBefore, total });
+    sweepAnim.setValue(0); popAnim.setValue(0);
+    Animated.timing(sweepAnim, { toValue: 1, duration: 550, useNativeDriver: false }).start();
     try {
       const d = await tmdb(`/tv/${series.id}`);
       const seasons = (d.seasons || []).filter((x) => x.season_number > 0);
@@ -2056,23 +2085,32 @@ try { const d = await tmdb(`/tv/${x.id}`);
         for (const ep of sd.episodes || []) {
           if (ep.air_date && ep.air_date > today) continue;
           const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
-          if (!myState[eid]?.watched) {
-            const next = { ...myState,
-              [eid]: { ...(myState[eid] || {}), watched: true,
+          const base = myStateRef.current;
+          if (!base[eid]?.watched) {
+            setMarking({ id: series.id, done: doneBefore + 1, total });
+            Animated.spring(popAnim, { toValue: 1, friction: 5, tension: 90,
+              useNativeDriver: true }).start();
+            const next = { ...base,
+              [eid]: { ...(base[eid] || {}), watched: true,
                 runtime: ep.runtime || d.episode_run_time?.[0] || 45 } };
+            // Segura o efeito um instante; a marcação e o sync vêm logo
+            // depois, sem travar — o card então atualiza ou sai do Assistindo.
+            await new Promise((r) => setTimeout(r, 750));
+            myStateRef.current = next;
             setMyState(next);
+            setMarking(null);
             await AsyncStorage.setItem("binge_my_state", JSON.stringify(next));
             pushState(next);
             postActivity("watched", { ...series, media_type: "tv" });
-            Alert.alert("Episódio marcado ✓",
-              `${series.title || d.name} T${ep.season_number}E${ep.episode_number} marcado como assistido.`);
             return;
           }
         }
       }
+      setMarking(null);
       Alert.alert("Tudo assistido 🎬",
         `Você já assistiu todos os episódios lançados de ${series.title || d.name}.`);
     } catch (e) {
+      setMarking(null);
       Alert.alert("Não consegui marcar", "Confira sua conexão e tente de novo.");
     }
   }
@@ -2229,6 +2267,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
   }, [tab]);
   useEffect(() => {
     if (tab === "Social") { loadFeed(); loadPeople(); loadPublicLists(); }
+    if (tab === "Calendário") loadCalendar();
   }, [tab]);
   useEffect(() => {
     setEpComments([]); setRevealedEp({});
@@ -2840,7 +2879,7 @@ onPress={async()=>{
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v12:01</Text>
+        <Text style={s.brand}>● Binge Theory · v12:10</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2871,10 +2910,21 @@ onPress={async()=>{
                   <Text style={[s.body,{textAlign:"center"}]}>Nenhum episódio lançado esperando por você. Quando sair um novo das suas séries, ele aparece aqui.</Text>);
                 return (<>
                   {watching.map(x=>{
-                    const done=watchedEpisodeCount(x.id);
-                    const total=releasedInfo[x.id]?.releasedCount||done+1;
+                    const isMarking = marking && marking.id===x.id;
+                    const done=isMarking ? marking.done : watchedEpisodeCount(x.id);
+                    const total=isMarking ? marking.total : (releasedInfo[x.id]?.releasedCount||done+1);
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
                     return (<View key={"watch"+x.id} style={s.watchCard}>
+                      {isMarking && (<>
+                        <Animated.View pointerEvents="none" style={[s.sweep,{
+                          width: sweepAnim.interpolate({inputRange:[0,1],outputRange:["0%","100%"]}),
+                          opacity: sweepAnim.interpolate({inputRange:[0,1],outputRange:[0.25,0.55]})}]} />
+                        <Animated.View pointerEvents="none" style={[s.markCheck,{
+                          opacity: popAnim,
+                          transform:[{scale: popAnim.interpolate({inputRange:[0,1],outputRange:[0.4,1]})}]}]}>
+                          <Text style={s.markCheckText}>✓</Text>
+                        </Animated.View>
+                      </>)}
                       <Pressable onPress={()=>key&&openDetail(x)}>
                         {x.poster_path
                           ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
@@ -2886,17 +2936,17 @@ onPress={async()=>{
                         <Text style={s.amber}>{done}/{total} episódios lançados</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </Pressable>
-                      <Pressable style={s.checkBtn} onPress={()=>markNextEpisode(x)}
+                      <Pressable style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
+                        <Text style={{color: isMarking ? "#1c1408" : "#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
                     </View>);})}
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
                 </>); })()}
               <Text style={s.h2}>Em breve</Text>
-              {calendar.length===0
+              {calendar.filter(c=>c.media_type==="tv").length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
                 : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {calendar.map((c,i)=>{
+                    {calendar.filter(c=>c.media_type==="tv").map((c,i)=>{
                       const days=Math.ceil((new Date(c.air_date)-new Date(new Date().toDateString()))/86400000);
                       return (<Pressable key={i} style={s.soonCard}
                         onPress={()=>openDetail({id:c.id,media_type:"tv",title:c.title,poster_path:c.poster_path})}>
@@ -2919,25 +2969,80 @@ onPress={async()=>{
                     <Text style={s.bigGhostText}>{x.title || "Título"}</Text>
                     <Text style={s.amber}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
-              <Text style={s.h2}>Calendário de episódios</Text>
-              {calendar.length === 0
-                ? <Text style={s.body}>Salve séries na sua lista para ver aqui as datas dos próximos episódios.</Text>
-                : <View style={s.calendarGrid}>
-                    {calendar.map((c,i) => {
-                      const days=Math.ceil((new Date(c.air_date)-new Date(new Date().toDateString()))/86400000);
-                      return (<Pressable key={i} style={s.calendarCell}
-                        onPress={()=>openDetail({id:c.id,media_type:"tv",title:c.title,poster_path:c.poster_path})}>
-                        {c.poster_path
-                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.calendarPoster} />
-                          : <View style={[s.calendarPoster,s.posterFallback]}><Text style={s.posterText}>{c.title}</Text></View>}
-                        <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{c.title}</Text>
-                        <Text style={[s.amber,{textAlign:"center"}]}>T{c.season_number} E{c.episode_number} · {days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}</Text>
-                        <Text style={[s.sub,{textAlign:"center"}]}>{c.air_date}</Text>
-                      </Pressable>);})}
-                  </View>}
+              <Text style={s.h2}>Filmes — Para ver</Text>
+              {(()=>{ const toWatch = saved.filter(x=>typeof x!=="string" &&
+                  x.media_type==="movie" && !(myState["movie-"+x.id]||{}).watched);
+                if (toWatch.length===0) return (
+                  <View style={s.emptyCard}>
+                    <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>✓</Text></View>
+                    <Text style={[s.body,{textAlign:"center"}]}>Nenhum filme esperando. Adicione um filme ao Quero ver a partir da página dele e ele fica aqui, pronto para a próxima sessão.</Text>
+                    <Pressable onPress={()=>setTab("Buscar")}>
+                      <Text style={[s.amber,{textAlign:"center",fontSize:15}]}>Descubra novos filmes</Text>
+                    </Pressable>
+                  </View>);
+                return (<ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  {toWatch.map(x=>(
+                    <Pressable key={"fw"+x.id} style={s.soonCard} onPress={()=>openDetail(x)}>
+                      {x.poster_path
+                        ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.soonPoster} />
+                        : <View style={[s.soonPoster,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                      <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{x.title}</Text>
+                      <Text style={[s.sub,{textAlign:"center"}]}>★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
+                    </Pressable>))}
+                </ScrollView>); })()}
               <Pressable style={s.bigPrimary} onPress={() => setTab("Buscar")}>
                 <Text style={s.bigPrimaryText}>Buscar o que assistir</Text>
               </Pressable>
+            </>)}
+            {tab === "Calendário" && (<>
+              <Text style={s.sub}>Estreias de episódios e filmes da sua biblioteca, por data.</Text>
+              {calendar.length===0
+                ? <View style={s.emptyCard}>
+                    <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>▦</Text></View>
+                    <Text style={[s.body,{textAlign:"center"}]}>Nada com data marcada por aqui. Salve séries e filmes no Quero ver e as próximas estreias aparecem neste calendário.</Text>
+                    <Pressable onPress={()=>setTab("Buscar")}>
+                      <Text style={[s.amber,{textAlign:"center",fontSize:15}]}>Descubra o que assistir</Text>
+                    </Pressable>
+                  </View>
+                : (()=>{ const groups = [];
+                    for (const c of calendar) {
+                      const last = groups[groups.length-1];
+                      if (last && last.date===c.air_date) last.items.push(c);
+                      else groups.push({ date: c.air_date, items: [c] });
+                    }
+                    const weekdays = ["Domingo","Segunda-feira","Terça-feira","Quarta-feira","Quinta-feira","Sexta-feira","Sábado"];
+                    const todayStr = new Date().toDateString();
+                    const tomorrowStr = new Date(Date.now()+86400000).toDateString();
+                    const headerFor = (iso) => {
+                      const [y,m,dd] = String(iso).split("-").map(Number);
+                      const dt = new Date(y, (m||1)-1, dd||1);
+                      const label = `${String(dd).padStart(2,"0")}/${String(m).padStart(2,"0")}/${y}`;
+                      if (dt.toDateString()===todayStr) return `Hoje, ${label}`;
+                      if (dt.toDateString()===tomorrowStr) return `Amanhã, ${label}`;
+                      return `${weekdays[dt.getDay()]}, ${label}`;
+                    };
+                    return groups.map(g=>(
+                      <View key={g.date}>
+                        <Text style={[s.h2,{textAlign:"left"}]}>{headerFor(g.date)}</Text>
+                        {g.items.map((c,i)=>(
+                          <Pressable key={c.media_type+c.id+"-"+i} style={s.calRow}
+                            onPress={()=>openDetail({id:c.id,media_type:c.media_type,title:c.title,poster_path:c.poster_path})}>
+                            <View>
+                              {c.poster_path
+                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.calPoster} />
+                                : <View style={[s.calPoster,s.posterFallback]}><Text style={s.posterText}>{c.title}</Text></View>}
+                              {c.finale && <View style={s.finaleBadge}><Text style={s.finaleText}>FINAL</Text></View>}
+                            </View>
+                            <View style={{flex:1}}>
+                              <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{c.title}</Text>
+                              <Text style={s.sub}>{c.media_type==="tv"
+                                ? `T${c.season_number} E${c.episode_number}${c.ep_name ? " · " + c.ep_name : ""}`
+                                : "Filme · estreia"}</Text>
+                              {c.finale && <Text style={s.amber}>Final de temporada</Text>}
+                            </View>
+                            <Text style={s.amber}>›</Text>
+                          </Pressable>))}
+                      </View>)); })()}
             </>)}
             {tab === "Prêmios" && (<>
               <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu e faça seu bolão de quem vai ganhar.</Text>
@@ -3783,28 +3888,29 @@ onPress={async()=>{
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   pad: { padding: 20, paddingBottom: 110 },
-  brand: { color: C.bone, fontSize: 22, fontWeight: "800", textAlign: "center" },
-  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10, textAlign: "center" },
-  h2: { color: C.bone, fontSize: 16, fontWeight: "700", marginTop: 24, marginBottom: 10, textAlign: "center" },
+  brand: { color: C.bone, fontSize: 20, fontWeight: "800", textAlign: "center", letterSpacing: 0.4 },
+  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10, textAlign: "center", letterSpacing: 0.3 },
+  h2: { color: C.bone, fontSize: 16, fontWeight: "800", marginTop: 28, marginBottom: 12, textAlign: "center", letterSpacing: 0.4 },
   sub: { color: C.muted, marginBottom: 12 },
   body: { color: C.bone, fontSize: 14, lineHeight: 20, marginVertical: 6 },
   amber: { color: C.amber, fontSize: 13, fontWeight: "700" },
   search: {
-    backgroundColor: "#ffffff14", borderColor: "#ffffff2b", borderWidth: 1,
+    backgroundColor: "#ffffff0d", borderColor: "#c9974f66", borderWidth: 1,
     borderRadius: 999, color: C.bone, fontSize: 16, minHeight: 56,
     paddingHorizontal: 22, marginVertical: 10,
   },
   grid: { paddingHorizontal: 14, paddingBottom: 110 },
   tile: { flex: 1, margin: 6, maxWidth: "31%" },
-  poster: { width: "100%", height: 150, borderRadius: 20, backgroundColor: C.petrol },
+  poster: { width: "100%", height: 150, borderRadius: 16, backgroundColor: C.petrol, borderColor: "#ffffff1f", borderWidth: 1 },
   posterFallback: { justifyContent: "flex-end", padding: 8 },
   posterText: { color: "#fff", fontWeight: "800" },
   tileTitle: { color: C.bone, fontWeight: "700", marginTop: 8 },
   hero: { width: "100%", height: 200, borderRadius: 26, marginVertical: 14 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pill: {
-    color: C.bone, backgroundColor: C.petrol, borderRadius: 999,
-    paddingHorizontal: 16, paddingVertical: 9, overflow: "hidden", fontWeight: "700",
+    color: C.bone, backgroundColor: "#171310", borderColor: "#c9974f59", borderWidth: 1,
+    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, overflow: "hidden",
+    fontWeight: "700", fontSize: 13,
   },
   bigPrimary: {
     backgroundColor: C.amber, borderRadius: 999, minHeight: 56,
@@ -3812,7 +3918,7 @@ const s = StyleSheet.create({
   },
   bigPrimaryText: { color: "#1c1408", fontSize: 17, fontWeight: "800" },
   bigGhost: {
-    backgroundColor: "#ffffff10", borderColor: "#ffffff2b", borderWidth: 1, borderRadius: 999,
+    backgroundColor: "#ffffff08", borderColor: "#c9974f40", borderWidth: 1, borderRadius: 999,
     minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 22, marginVertical: 5,
   },
@@ -3823,20 +3929,21 @@ const s = StyleSheet.create({
   },
   roundText: { color: C.bone, fontSize: 20 },
   tabbar: {
-    position: "absolute", bottom: 16, left: 16, right: 16, flexDirection: "row",
-    backgroundColor: "#100e0cee", borderColor: "#ffffff22", borderWidth: 1,
-    borderRadius: 999, padding: 8,
+    position: "absolute", bottom: 16, left: 12, right: 12, flexDirection: "row",
+    backgroundColor: "#100e0cf2", borderColor: "#c9974f45", borderWidth: 1,
+    borderRadius: 999, padding: 6,
   },
-  tab: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  tabOn: { backgroundColor: C.petrol },
-  tabText: { color: C.muted, fontWeight: "700" },
+  tab: { flex: 1, minHeight: 46, borderRadius: 999, alignItems: "center", justifyContent: "center",
+    paddingHorizontal: 2 },
+  tabOn: { backgroundColor: "#2e2113", borderColor: "#c9974f", borderWidth: 1 },
+  tabText: { color: C.muted, fontWeight: "700", fontSize: 11.5 },
   tabTextOn: { color: C.bone },
   castCard: { width: 110, marginRight: 12 },
-  castPhoto: { width: 110, height: 140, borderRadius: 20, backgroundColor: "#2a2118" },
-  actionPill: { borderColor: "#ffffff2b", borderWidth: 1, borderRadius: 999,
-    paddingHorizontal: 20, paddingVertical: 14, marginTop: 14, marginRight: 10,
-    backgroundColor: "#ffffff10" },
-  actionOn: { backgroundColor: "#c9974f" },
+  castPhoto: { width: 110, height: 140, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
+  actionPill: { borderColor: "#c9974f59", borderWidth: 1, borderRadius: 999,
+    paddingHorizontal: 16, paddingVertical: 10, marginTop: 12, marginRight: 8,
+    backgroundColor: "#ffffff08" },
+  actionOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
   actionText: { color: "#e8e0d0", fontWeight: "800", fontSize: 16 },
   starBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
     backgroundColor: "#ffffff10", marginRight: 8 },
@@ -3849,17 +3956,18 @@ const s = StyleSheet.create({
   levelCard: { backgroundColor: "#141210", borderColor: "#c9974f55", borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 10 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginVertical: 8 },
-  statBox: { width: "31%", backgroundColor: "#141210", borderRadius: 20,
+  statBox: { width: "31%", backgroundColor: "#141210", borderColor: "#ffffff1a", borderWidth: 1, borderRadius: 18,
     paddingVertical: 14, alignItems: "center" },
   statNum: { color: "#e8e0d0", fontSize: 20, fontWeight: "800" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   posterCard: { width: 128, marginRight: 12 },
-  posterBig: { width: 128, height: 188, borderRadius: 18, backgroundColor: "#2a2118" },
+  posterBig: { width: 128, height: 188, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
   progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
   libraryRow: { flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "#0d0b09", borderLeftColor: "#c9974f", borderLeftWidth: 3,
-    borderRadius: 999, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
+    backgroundColor: "#0d0b09", borderColor: "#ffffff1a", borderWidth: 1,
+    borderLeftColor: "#c9974f", borderLeftWidth: 3,
+    borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#2a2118",
     alignItems: "center", justifyContent: "center" },
   libraryCount: { color: "#e8e0d0", fontSize: 18, fontWeight: "800" },
@@ -3873,22 +3981,29 @@ const s = StyleSheet.create({
   imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: "#2a2118" },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
   episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: "#2a2118" },
-  checkBtn: { width: 56, height: 56, borderRadius: 28, borderColor: "#c9974f", borderWidth: 2,
+  checkBtn: { width: 50, height: 50, borderRadius: 25, borderColor: "#c9974f", borderWidth: 2, backgroundColor: "#171310",
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: "#c9974f" },
-  watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 8 },
-  watchPoster: { width: 84, height: 126, borderRadius: 14, backgroundColor: "#2a2118" },
+  watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 6,
+    backgroundColor: "#100d0a", borderColor: "#ffffff1c", borderWidth: 1, borderRadius: 20,
+    padding: 12, overflow: "hidden", position: "relative" },
+  sweep: { position: "absolute", top: 0, left: 0, bottom: 0, backgroundColor: "#c9974f" },
+  markCheck: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+    alignItems: "center", justifyContent: "center" },
+  markCheckText: { color: "#1c1408", backgroundColor: "#e8c07a", fontSize: 34, fontWeight: "900",
+    width: 64, height: 64, borderRadius: 32, textAlign: "center", lineHeight: 64, overflow: "hidden" },
+  watchPoster: { width: 76, height: 114, borderRadius: 12, backgroundColor: "#2a2118", borderColor: "#ffffff24", borderWidth: 1 },
   progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#2a2118", marginTop: 8 },
   progressFill: { height: 6, borderRadius: 3, backgroundColor: "#c9974f" },
   soonCard: { width: 120, marginRight: 14 },
-  soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118" },
+  soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
   catBox: { backgroundColor: "#0d0b09", borderColor: "#ffffff14", borderWidth: 1,
     borderRadius: 16, padding: 12, marginVertical: 5 },
   awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
-  pillOn: { backgroundColor: "#c9974f" },
-  genreChip: { alignSelf: "flex-start", borderColor: "#ffffff2b", borderWidth: 1,
-    borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, marginRight: 8,
-    backgroundColor: "#ffffff10" },
+  pillOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
+  genreChip: { alignSelf: "flex-start", borderColor: "#c9974f59", borderWidth: 1,
+    borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8,
+    backgroundColor: "#ffffff08" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: "#050508", zIndex: 50 },
   backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
@@ -3904,7 +4019,20 @@ const s = StyleSheet.create({
   smallBtnText: { color: "#e8e0d0", fontWeight: "800", fontSize: 13, textAlign: "center" },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   calendarCell: { width: "30%", flexGrow: 1, maxWidth: "32%" },
-  calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: "#2a2118" },
-  card: { backgroundColor: "#ffffff0d", borderColor: "#ffffff1f", borderWidth: 1,
-    borderRadius: 24, padding: 18, marginVertical: 6 },
+  calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
+  card: { backgroundColor: "#ffffff08", borderColor: "#ffffff1f", borderWidth: 1,
+    borderRadius: 20, padding: 16, marginVertical: 6 },
+  emptyCard: { backgroundColor: "#100d0a", borderColor: "#c9974f40", borderWidth: 1,
+    borderRadius: 20, padding: 22, marginVertical: 6, alignItems: "center", gap: 10 },
+  emptyBadge: { width: 52, height: 52, borderRadius: 26, borderColor: "#c9974f", borderWidth: 1.5,
+    backgroundColor: "#2e2113", alignItems: "center", justifyContent: "center" },
+  emptyBadgeText: { color: "#e8c07a", fontSize: 24, fontWeight: "900" },
+  calRow: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 5,
+    backgroundColor: "#100d0a", borderColor: "#ffffff1c", borderWidth: 1, borderRadius: 18,
+    padding: 10 },
+  calPoster: { width: 58, height: 87, borderRadius: 10, backgroundColor: "#2a2118",
+    borderColor: "#ffffff24", borderWidth: 1 },
+  finaleBadge: { position: "absolute", top: 6, left: 6, backgroundColor: "#050508d9",
+    borderColor: "#c9974f", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  finaleText: { color: "#e8c07a", fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
 });
