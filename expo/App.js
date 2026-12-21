@@ -1642,7 +1642,202 @@ const AWARDS = [
       }
     ],
     "name": "Framboesa de Ouro 2026 · edição anterior"
-  }
+  },
+{
+  "name": "Emmy Awards 2026 · 78ª edição · 14/09",
+  "categories": [
+    {
+      "name": "Melhor Série de Drama",
+      "items": [
+        "The Diplomat",
+        "The Gilded Age",
+        "A Knight of the Seven Kingdoms",
+        "Paradise",
+        "The Pitt 🏆",
+        "Pluribus",
+        "Slow Horses",
+        "Your Friends and Neighbors"
+      ]
+    },
+    {
+      "name": "Melhor Série de Comédia",
+      "items": [
+        "Abbott Elementary",
+        "The Bear",
+        "Hacks",
+        "Margo's Got Money Troubles",
+        "Nobody Wants This",
+        "Only Murders in the Building",
+        "Shrinking",
+        "Widow's Bay 🏆"
+      ]
+    },
+    {
+      "name": "Melhor Minissérie ou Antologia",
+      "items": [
+        "All Her Fault",
+        "The Beast in Me",
+        "Beef",
+        "DTF St. Louis 🏆",
+        "Love Story: John F. Kennedy Jr. and Carolyn Bessette"
+      ]
+    },
+    {
+      "name": "Melhor Atriz em Série de Drama",
+      "items": [
+        "Carrie Coon — The Gilded Age",
+        "Chase Infiniti — The Testaments",
+        "Keri Russell — The Diplomat",
+        "Rhea Seehorn — Pluribus 🏆",
+        "Zendaya — Euphoria"
+      ]
+    },
+    {
+      "name": "Melhor Ator em Série de Drama",
+      "items": [
+        "Sterling K. Brown — Paradise",
+        "Gary Oldman — Slow Horses",
+        "Mark Ruffalo — Task",
+        "Rufus Sewell — The Diplomat",
+        "Noah Wyle — The Pitt 🏆"
+      ]
+    },
+    {
+      "name": "Melhor Atriz em Série de Comédia",
+      "items": [
+        "Quinta Brunson — Abbott Elementary",
+        "Ayo Edebiri — The Bear",
+        "Elle Fanning — Margo's Got Money Troubles",
+        "Lisa Kudrow — The Comeback",
+        "Jean Smart — Hacks 🏆"
+      ]
+    },
+    {
+      "name": "Melhor Ator em Série de Comédia",
+      "items": [
+        "Yahya Abdul-Mateen II — Wonder Man",
+        "Steve Carell — Rooster",
+        "Matthew Rhys — Widow's Bay 🏆",
+        "Jason Segel — Shrinking",
+        "Martin Short — Only Murders in the Building"
+      ]
+    },
+    {
+      "name": "Melhor Atriz em Minissérie ou Filme para TV",
+      "items": [
+        "Claire Danes — The Beast in Me",
+        "Sally Field — Remarkably Bright Creatures 🏆",
+        "Carey Mulligan — Beef",
+        "Sarah Pidgeon — Love Story: John F. Kennedy Jr. and Carolyn Bessette",
+        "Sarah Snook — All Her Fault"
+      ]
+    },
+    {
+      "name": "Melhor Ator em Minissérie ou Filme para TV",
+      "items": [
+        "Riz Ahmed — Bait",
+        "Jason Bateman — Black Rabbit",
+        "Charlie Hunnam — Monster: The Ed Gein Story",
+        "Oscar Isaac — Beef",
+        "Matthew Rhys — The Beast in Me 🏆"
+      ]
+    },
+    {
+      "name": "Melhor Atriz Coadjuvante em Série de Drama",
+      "items": [
+        "Taylor Dearden — The Pitt",
+        "Fiona Dourif — The Pitt",
+        "Allison Janney — The Diplomat 🏆",
+        "Katherine LaNasa — The Pitt",
+        "Julianne Nicholson — Paradise",
+        "Karolina Wydra — Pluribus"
+      ]
+    },
+    {
+      "name": "Melhor Ator Coadjuvante em Série de Drama",
+      "items": [
+        "Patrick Ball — The Pitt",
+        "Billy Crudup — The Morning Show",
+        "Shawn Hatosy — The Pitt",
+        "Gerran Howell — The Pitt",
+        "Tom Pelphrey — Task 🏆",
+        "Carlos-Manuel Vesga — Pluribus"
+      ]
+    },
+    {
+      "name": "Melhor Atriz Coadjuvante em Série de Comédia",
+      "items": [
+        "Hannah Einbinder — Hacks",
+        "Dale Dickey — Widow's Bay",
+        "Kate O'Flynn — Widow's Bay 🏆",
+        "Janelle James — Abbott Elementary",
+        "Megan Stalter — Hacks",
+        "Jessica Williams — Shrinking"
+      ]
+    },
+    {
+      "name": "Melhor Ator Coadjuvante em Série de Comédia",
+      "items": [
+        "Paul W. Downs — Hacks",
+        "Colman Domingo — Four Seasons",
+        "Harrison Ford — Shrinking",
+        "Nick Offerman — Margo's Got Money Troubles",
+        "Stephen Root — Widow's Bay 🏆",
+        "Michael Urie — Shrinking",
+        "Tyler James Williams — Abbott Elementary"
+      ]
+    },
+    {
+      "name": "Melhor Atriz Coadjuvante em Minissérie ou Filme para TV",
+      "items": [
+        "Linda Cardellini — DTF St. Louis 🏆",
+        "Dakota Fanning — All Her Fault",
+        "Joy Sunday — DTF St. Louis",
+        "Laurie Metcalf — Monster: The Ed Gein Story",
+        "Constance Zimmer — Love Story: John F. Kennedy Jr. and Carolyn Bessette"
+      ]
+    },
+    {
+      "name": "Melhor Ator Coadjuvante em Minissérie ou Filme para TV",
+      "items": [
+        "Jason Bateman — DTF St. Louis",
+        "Richard Gadd — Half Man",
+        "David Harbour — DTF St. Louis 🏆",
+        "Nick Offerman — Death by Lightning",
+        "Richard Jenkins — DTF St. Louis"
+      ]
+    },
+    {
+      "name": "Melhor Reality de Competição",
+      "items": [
+        "Dancing With the Stars",
+        "RuPaul's Drag Race",
+        "Survivor",
+        "Top Chef",
+        "The Traitors 🏆"
+      ]
+    },
+    {
+      "name": "Melhor Série de Variedades",
+      "items": [
+        "The Daily Show",
+        "Jimmy Kimmel Live!",
+        "Last Week Tonight With John Oliver",
+        "The Late Show With Stephen Colbert 🏆",
+        "Saturday Night Live"
+      ]
+    }
+  ]
+}
+];
+// Arte própria de cada premiação (card quadrado): sem hotlink de pôster
+// oficial que pode quebrar — cor, símbolo e edição no tema da casa.
+const AWARD_ART = [
+  { match: "Globo de Ouro", emoji: "🌐", color: "#7a5a12", label: "GLOBO DE OURO" },
+  { match: "Critics Choice", emoji: "🎙️", color: "#14532d", label: "CRITICS CHOICE" },
+  { match: "Emmy", emoji: "📺", color: "#6e1450", label: "EMMY AWARDS" },
+  { match: "Oscar", emoji: "🏆", color: "#8a6a1a", label: "OSCAR" },
+  { match: "Framboesa", emoji: "🍓", color: "#7a1220", label: "FRAMBOESA DE OURO" },
 ];
 
 // Logos sociais desenhados no app (glifos limpos, sem imagem de terceiros):
@@ -1781,6 +1976,8 @@ export default function App() {
   const savedRef = useRef([]);
   const profileRef = useRef(null);
   const [expandRow, setExpandRow] = useState(null);
+  const [seriesPageOpen, setSeriesPageOpen] = useState(false);
+  const [seriesTab, setSeriesTab] = useState("assistindo");
   const [marking, setMarking] = useState(null);
   const sweepAnim = useRef(new Animated.Value(0)).current;
   const popAnim = useRef(new Animated.Value(0)).current;
@@ -2946,13 +3143,47 @@ export default function App() {
           date: x.release_date || x.first_air_date || "" });
       }
       setNewsItems(news);
-      const candidates = emAlta.filter((x) => x.backdrop_path).slice(0, 10);
+      // Trailers de filmes atuais ou que vão sair: estreias próximas e
+      // lançamentos recentes em alta primeiro; trailer oficial, com
+      // preferência por áudio original legendado.
+      const todayMs = Date.now();
+      const dateOf2 = (x) => x.release_date || x.first_air_date || "";
+      const poolMap = new Map();
+      [...estreias, ...emAlta].forEach((x) => {
+        if (x.backdrop_path && !poolMap.has(x.id)) poolMap.set(x.id, x);
+      });
+      const candidates = [...poolMap.values()]
+        .map((x) => {
+          const d = dateOf2(x);
+          const ageDays = d ? (todayMs - new Date(d + "T00:00:00").getTime()) / 864e5 : 9999;
+          const recency = ageDays < 0 ? 90 : Math.max(0, 90 * (1 - ageDays / 365));
+          return { x, ageDays, score: (x.popularity || 0) + recency };
+        })
+        .filter((c) => c.ageDays > -180 && c.ageDays < 540)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 12)
+        .map((c) => c.x);
+      const pickTrailer = (list) => {
+        const yt = (list || []).filter((t) => t.site === "YouTube" &&
+          (t.type === "Trailer" || t.type === "Teaser"));
+        const score = (t) =>
+          (t.type === "Trailer" ? 40 : 10) +
+          (t.official ? 30 : 0) +
+          (/legendad|subtit|legenda/i.test(t.name || "") ? 25 : 0) +
+          (/official|oficial/i.test(t.name || "") ? 10 : 0);
+        return yt.sort((a, b) => score(b) - score(a))[0] || null;
+      };
       const found = await Promise.all(candidates.map(async (x) => {
         try {
-          const v = await tmdb(`/${type}/${x.id}/videos`);
-          const trailer = (v.results || []).find((t) => t.site === "YouTube" && t.type === "Trailer")
-            || (v.results || []).find((t) => t.site === "YouTube");
-          return trailer ? { item: x, key: trailer.key } : null;
+          let v = await tmdb(`/${type}/${x.id}/videos`);
+          let trailer = pickTrailer(v.results);
+          if (!trailer) {
+            v = await tmdb(`/${type}/${x.id}/videos`, "en-US");
+            trailer = pickTrailer(v.results);
+          }
+          return trailer ? { item: x, key: trailer.key,
+            label: /legendad|subtit/i.test(trailer.name || "")
+              ? "Trailer oficial legendado" : "Trailer oficial" } : null;
         } catch (e) { return null; }
       }));
       setTrailers(found.filter(Boolean).slice(0, 8));
@@ -4298,6 +4529,74 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     }, achBaselineRef.current ? 1200 : 4500);
     return () => clearTimeout(timer);
   }, [authReady, myState, lists, followCounts, titleMeta, releasedInfo, serverComments]);
+  function renderSeriesPage() {
+    if (!seriesPageOpen) return null;
+    const series = libraryTitles().filter((x) => x.media_type === "tv");
+    const groups = { assistindo: [], atualizadas: [], comecar: [],
+      concluidas: [], canceladas: [] };
+    series.forEach((x) => {
+      const meta = titleMeta["tv-" + x.id];
+      const info = releasedInfo[x.id] || (meta
+        ? { status: meta.status,
+            releasedCount: (meta.status === "Ended" || meta.status === "Canceled")
+              ? (meta.totalEps || 0) : 0, seasons: meta.seasons }
+        : null);
+      groups[classifySeriesState(info, watchedEpisodeCount(x.id),
+        !!(myState["tv-" + x.id] || {}).watched)].push(x);
+    });
+    const labels = [["assistindo","▶ Ainda assistindo"],
+      ["atualizadas","⏳ Atualizadas"],["comecar","🌱 Ainda vai começar"],
+      ["concluidas","🏁 Concluídas"],["canceladas","🚫 Canceladas"]];
+    const data = groups[seriesTab] || [];
+    return (
+      <View style={s.episodeOverlay}
+        {...swipeBack(() => setSeriesPageOpen(false)).panHandlers}>
+        <ThemeBackground />
+        <ScrollView showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ padding: 20, paddingTop: 96, paddingBottom: 130 }}>
+          <Tap style={[s.genreChip, { alignSelf: "flex-start" }]}
+            onPress={() => setSeriesPageOpen(false)}>
+            <Text style={s.actionText}>‹ Voltar</Text></Tap>
+          <Text style={[s.h1, { textAlign: "center" }]}>
+            Minhas Séries ({series.length})</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingVertical: 10 }}>
+            {labels.map(([k, label]) => (
+              <Tap key={k} style={[s.genreChip, seriesTab === k && s.pillOn]}
+                onPress={() => setSeriesTab(k)}>
+                <Text style={s.chipText}>{label} ({groups[k].length})</Text>
+              </Tap>))}
+          </ScrollView>
+          {data.length === 0
+            ? <Text style={[s.body, { textAlign: "center" }]}>
+                Nenhuma série neste estado por enquanto.</Text>
+            : <View style={[s.row, { justifyContent: "flex-start" }]}>
+                {data.slice(0, 120).map((x) => (
+                  <Tap key={"sp"+x.id} style={s.posterCard}
+                    onPress={() => { setSeriesPageOpen(false); openDetail(x); }}>
+                    {x.poster_path
+                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}}
+                          style={s.posterBig} />
+                      : <View style={[s.posterBig,s.posterFallback]}>
+                          <Text style={s.posterText}>{x.title}</Text></View>}
+                    <View style={s.progressTrack}><View style={[s.progressFill,
+                      {width: (myState["tv-"+x.id]?.watched ? 100
+                        : releasedInfo[x.id]?.releasedCount
+                          ? Math.min(100, Math.round(watchedEpisodeCount(x.id) /
+                              releasedInfo[x.id].releasedCount * 100)) : 0) + "%"}]} /></View>
+                    <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                    {releasedInfo[x.id]?.releasedCount
+                      ? <Text style={s.sub}>{watchedEpisodeCount(x.id)}/{releasedInfo[x.id].releasedCount} eps</Text>
+                      : null}
+                  </Tap>))}
+              </View>}
+          {data.length > 120
+            ? <Text style={[s.sub,{textAlign:"center"}]}>
+                Mostrando 120 de {data.length} — use o Buscar para o restante.</Text>
+            : null}
+        </ScrollView>
+      </View>);
+  }
   function renderAchievements() {
     if (!achievementsOpen) return null;
     const all = buildAchievements(achievementStats());
@@ -5122,6 +5421,14 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {!detail.person && (() => {
             const mine = myState[detail.media_type + "-" + detail.id] || {};
             return (<>
+              <Tap style={s.bigGhost} onPress={() => Linking.openURL(
+                "https://www.rottentomatoes.com/search?search=" +
+                encodeURIComponent((detail.original_title || detail.original_name ||
+                  detail.title || detail.name || "") + " " +
+                  String(detail.release_date || detail.first_air_date || "").slice(0, 4)))}>
+                <Text style={s.bigGhostText}>🍅 Pontuação da crítica no Rotten Tomatoes</Text>
+                <Text style={s.amber}>↗</Text>
+              </Tap>
               <Text style={s.h2}>Sua classificação</Text>
               <View style={[s.row,{alignItems:"center"}]}>
                 {Array.from({ length: prefs.ratingScale }, (_, i) => i + 1).map((n) => {
@@ -5280,7 +5587,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v20:10</Text>
+        <Text style={s.brand}>● Binge Theory · v20:24</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -5466,15 +5773,40 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </>)}
             {tab === "Premiações" && (<>
               <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu e faça seu bolão de quem vai ganhar.</Text>
-              {AWARDS.map((a) => (
-                <View key={a.name} style={s.card}>
-                  <Tap onPress={()=>setOpenAward(openAward===a.name?null:a.name)}>
-                    <View style={s.sectionHead}>
-                      <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>🏆 {a.name}</Text>
-                      <Text style={s.amber}>{openAward===a.name?"↑":"↓"}</Text>
+              <View style={{flexDirection:"row",flexWrap:"wrap",gap:12,marginTop:8}}>
+              {AWARDS.map((a) => {
+                const art = AWARD_ART.find((x) => a.name.includes(x.match)) ||
+                  { emoji: "🏆", color: "#3a2a16", label: a.name };
+                const selected = openAward === a.name;
+                return (
+                  <Tap key={a.name} onPress={()=>setOpenAward(selected?null:a.name)}
+                    accessibilityLabel={a.name}
+                    style={{width:"47%",aspectRatio:1,borderRadius:22,overflow:"hidden",
+                      backgroundColor:art.color,
+                      borderColor:selected?C.amber:C.border,
+                      borderWidth:selected?2.5:1}}>
+                    <View style={{position:"absolute",top:-34,right:-34,width:120,height:120,
+                      borderRadius:60,backgroundColor:"rgba(255,255,255,0.14)"}} />
+                    <View style={{position:"absolute",bottom:-46,left:-30,width:130,height:130,
+                      borderRadius:65,backgroundColor:"rgba(0,0,0,0.28)"}} />
+                    <View style={{flex:1,padding:16,justifyContent:"space-between"}}>
+                      <Text style={{fontSize:44}}>{art.emoji}</Text>
+                      <View>
+                        <Text style={{color:"#fff",fontSize:17,fontWeight:"900",
+                          letterSpacing:0.6}}>{art.label}</Text>
+                        <Text style={{color:"rgba(255,255,255,0.88)",fontSize:12,marginTop:3}}>
+                          {a.name.replace(art.label, "").replace(/^\s*·\s*/,"") || a.name}</Text>
+                        <Text style={{color:"#ffd98a",fontSize:12,fontWeight:"800",marginTop:6}}>
+                          {a.categories.length} categorias · {selected ? "fechar ↑" : "abrir ↓"}</Text>
+                      </View>
                     </View>
-                  </Tap>
-{openAward===a.name && a.categories.map((cat)=>(
+                  </Tap>);
+              })}
+              </View>
+              {AWARDS.filter((a)=>openAward===a.name).map((a) => (
+                <View key={a.name} style={{marginTop:16}}>
+                  <Text style={[s.h2,{textAlign:"center"}]}>🏆 {a.name}</Text>
+{a.categories.map((cat)=>(
                     <View key={cat.name} style={s.catBox}>
                       <Tap onPress={()=>{ const opening=openCat!==a.name+cat.name; setOpenCat(opening?a.name+cat.name:null); if(opening) cat.items.forEach(resolveAwardItem); }}>
                         <View style={s.sectionHead}>
@@ -5603,10 +5935,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   onPress={() => setSettingsPage("menu")}>
                   <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>⚙</Text></Glass>
                 </Tap>
-              </View>
-              <View style={s.row}>
-                <Text style={s.pill}>{libraryTitles().length} títulos na biblioteca</Text>
-                <Text style={s.pill}>Catálogo ligado</Text>
               </View>
               {(() => {
                 const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
@@ -5782,15 +6110,25 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       ["concluidas", "🏁 Concluídas"],
                       ["canceladas", "🚫 Canceladas"]];
                     return (<>
+                      <View style={s.sectionHead}>
+                        <Text style={s.h2}>Minhas Séries ({series.length})</Text>
+                        <Tap onPress={() => { setSeriesPageOpen(true); loadCalendar(); }}
+                          hitSlop={12} style={{paddingVertical:8,paddingLeft:16}}>
+                          <Text style={[s.amber,{fontSize:14}]}>Ver tudo ›</Text>
+                        </Tap>
+                      </View>
                       {series.length === 0
-                        ? <Row title="Minhas séries" data={series} empty="Nenhuma série ainda. Salve, assista ou favorite uma série e ela aparece aqui." />
-                        : (<>
-                            <Text style={s.h2}>Minhas séries ({series.length})</Text>
-                            {groupLabels.filter(([k]) => seriesGroups[k].length)
-                              .map(([k, label]) => (
-                                <Row key={k} title={`${label} (${seriesGroups[k].length})`}
-                                  data={seriesGroups[k]} empty="" />))}
-                          </>)}
+                        ? <Text style={s.body}>Nenhuma série ainda. Salve, assista ou favorite uma série e ela aparece aqui.</Text>
+                        : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                            {(seriesGroups.assistindo.length
+                              ? seriesGroups.assistindo : series).slice(0,12).map(x=>(
+                              <Tap key={"ms"+x.id} style={s.posterCard} onPress={()=>openDetail(x)}>
+                                {x.poster_path
+                                  ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
+                                  : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                                <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
+                              </Tap>))}
+                          </ScrollView>}
                       <Row title="Séries favoritas" data={favSeries} empty="Toque em ☆ Favoritar numa série para ela ficar fixada aqui." />
                       <Row title="Meus filmes" data={films} empty="Nenhum filme ainda. Salve, assista ou favorite um filme e ele aparece aqui." />
                       <Row title="Filmes favoritos" data={favFilms} empty="Toque em ☆ Favoritar num filme para ele ficar fixado aqui." />
@@ -6014,12 +6352,28 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   </Tap>))}
               </ScrollView>
             </View>))}
+          <Text style={s.h2}>🍅 Rotten Tomatoes</Text>
+          <View style={s.card}>
+            <Text style={s.body}>
+              A pontuação da crítica do Rotten Tomatoes não tem fonte gratuita
+              confiável para embutir no app — então não inventamos número.
+              Toque para ver os mais bem avaliados pela crítica direto no RT;
+              na página de cada título há o atalho para a nota dele lá.
+            </Text>
+            <Tap style={s.bigGhost} onPress={() => Linking.openURL(
+              discoverType === "tv"
+                ? "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular"
+                : "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular")}>
+              <Text style={s.bigGhostText}>Top da crítica no Rotten Tomatoes</Text>
+              <Text style={s.amber}>🍅 ↗</Text>
+            </Tap>
+          </View>
           {trailers.length ? (<>
             <Text style={s.h2}>Trailers populares</Text>
-            <Text style={[s.sub,{textAlign:"center"}]}>Os trailers mais vistos do momento</Text>
+            <Text style={[s.sub,{textAlign:"center"}]}>Estreias e lançamentos atuais, trailer oficial</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}
               decelerationRate="fast" snapToInterval={292}>
-              {trailers.map(({ item, key }) => (
+              {trailers.map(({ item, key, label }) => (
                 <Tap key={"tr"+item.id} style={{width:280,marginRight:12}}
                   onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${key}`)}
                   accessibilityLabel={`Assistir ao trailer de ${displayTitle(item)}`}>
@@ -6037,6 +6391,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>
                   </View>
                   <Text style={[s.tileTitle,{textAlign:"center"}]} numberOfLines={1}>{displayTitle(item)}</Text>
+                  <Text style={[s.sub,{textAlign:"center"}]}>{label || "Trailer"} · {(item.release_date || item.first_air_date || "").slice(0,4)}</Text>
                 </Tap>))}
             </ScrollView>
           </>) : null}
@@ -6621,6 +6976,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderSettings()}
       {renderShareCard()}
       {renderAchievements()}
+      {renderSeriesPage()}
       {renderSeal()}
       {renderAchBanner()}
       <View style={s.dockWrap}>
