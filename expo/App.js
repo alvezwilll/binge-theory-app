@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
@@ -44,21 +44,75 @@ if (Notifications) {
 
 // Binge Theory — Android/iOS (Expo). Mesma identidade da versão web:
 // paleta Nolan, botões grandes arredondados, botões pequenos circulares.
-const C = {
-  coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
-  amber: "#c9974f", bone: "#e8e0d0", muted: "#a9b4ba",
+// Temas do Binge Theory (Configurações → Aparência). O padrão é o
+// Preto & Âmbar Cinema; os outros trocam as cores do app inteiro.
+const THEMES = {
+  ambar: { name: "Preto & Âmbar Cinema", desc: "O clássico da casa", dark: true,
+    coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
+    amber: "#c9974f", amberLight: "#e8c07a", bone: "#e8e0d0", muted: "#a9b4ba",
+    card: "rgba(255,255,255,0.06)", border: "rgba(255,235,200,0.22)",
+    borderAccent: "rgba(201,151,79,0.55)", actionOn: "#3a2a16",
+    onAmber: "#1c1408", glow: "rgba(201,151,79,0.13)",
+    glass: "rgba(26,20,14,0.52)", glassSolid: "rgba(28,22,16,0.92)",
+    glassBorder: "rgba(255,235,200,0.22)" },
+  polar: { name: "Polar", desc: "Claro, gelo e âmbar", dark: false,
+    coal: "#f4f0e8", slate: "#ffffff", petrol: "#e9e0cf", teal: "#b08a4f",
+    amber: "#b97e2c", amberLight: "#8a5a12", bone: "#1d1710", muted: "#6f6455",
+    card: "rgba(255,255,255,0.72)", border: "rgba(29,23,16,0.16)",
+    borderAccent: "rgba(185,126,44,0.6)", actionOn: "#f3dfba",
+    onAmber: "#fff8ec", glow: "rgba(185,126,44,0.16)",
+    glass: "rgba(255,255,255,0.55)", glassSolid: "rgba(255,255,255,0.94)",
+    glassBorder: "rgba(29,23,16,0.16)" },
+  pbEscuro: { name: "Noir", desc: "Preto e branco, sem concessões", dark: true,
+    coal: "#000000", slate: "#111111", petrol: "#1e1e1e", teal: "#8a8a8a",
+    amber: "#f5f5f5", amberLight: "#ffffff", bone: "#ffffff", muted: "#a8a8a8",
+    card: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.24)",
+    borderAccent: "rgba(255,255,255,0.6)", actionOn: "#2c2c2c",
+    onAmber: "#000000", glow: "rgba(255,255,255,0.10)",
+    glass: "rgba(18,18,18,0.55)", glassSolid: "rgba(18,18,18,0.94)",
+    glassBorder: "rgba(255,255,255,0.24)" },
+  pbClaro: { name: "Estúdio", desc: "Branco e preto, luz de set", dark: false,
+    coal: "#fafafa", slate: "#ffffff", petrol: "#e8e8e8", teal: "#777777",
+    amber: "#111111", amberLight: "#000000", bone: "#0a0a0a", muted: "#666666",
+    card: "rgba(255,255,255,0.8)", border: "rgba(10,10,10,0.16)",
+    borderAccent: "rgba(10,10,10,0.55)", actionOn: "#e2e2e2",
+    onAmber: "#ffffff", glow: "rgba(0,0,0,0.08)",
+    glass: "rgba(255,255,255,0.6)", glassSolid: "rgba(255,255,255,0.95)",
+    glassBorder: "rgba(10,10,10,0.16)" },
+  vermelho: { name: "Cortina Vermelha", desc: "Veludo de sala antiga", dark: true,
+    coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
+    amber: "#e5484d", amberLight: "#ff8589", bone: "#f8e9e9", muted: "#c9a6a6",
+    card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.22)",
+    borderAccent: "rgba(229,72,77,0.6)", actionOn: "#47161b",
+    onAmber: "#ffffff", glow: "rgba(229,72,77,0.16)",
+    glass: "rgba(34,10,12,0.55)", glassSolid: "rgba(34,10,12,0.94)",
+    glassBorder: "rgba(255,205,205,0.22)" },
+  verde: { name: "Neon da Madrugada", desc: "Verde elétrico pós-créditos", dark: true,
+    coal: "#03110a", slate: "#071a10", petrol: "#0d2b1a", teal: "#3f9e68",
+    amber: "#2fe07a", amberLight: "#7dffb0", bone: "#e6fff0", muted: "#9fc7ae",
+    card: "rgba(255,255,255,0.06)", border: "rgba(190,255,215,0.22)",
+    borderAccent: "rgba(47,224,122,0.6)", actionOn: "#0f3d24",
+    onAmber: "#04150a", glow: "rgba(47,224,122,0.15)",
+    glass: "rgba(6,26,15,0.55)", glassSolid: "rgba(6,26,15,0.94)",
+    glassBorder: "rgba(190,255,215,0.22)" },
 };
+const DEFAULT_PREFS = { theme: "ambar", ratingScale: 5, ratingSymbol: "star",
+  animations: true, hideSpoilers: true, originalTitles: false,
+  region: "PT", notifications: false };
+let CURRENT_THEME = THEMES.ambar;
+const C = THEMES.ambar;
 // Liquid Glass: superfície translúcida com blur real (expo-blur) e borda
 // luminosa. Sem o módulo (ex.: Expo Go antigo), cai para vidro fosco sólido.
 function Glass({ style, children, intensity = 55 }) {
+  const T = CURRENT_THEME;
   const glassStyle = [{ overflow: "hidden",
-    backgroundColor: "rgba(26,20,14,0.52)",
-    borderColor: "rgba(255,235,200,0.22)", borderWidth: 1 }, style];
+    backgroundColor: T.glass,
+    borderColor: T.glassBorder, borderWidth: 1 }, style];
   if (BlurView) {
-    return (<BlurView intensity={intensity} tint="dark" style={glassStyle}>
+    return (<BlurView intensity={intensity} tint={T.dark ? "dark" : "light"} style={glassStyle}>
       {children}</BlurView>);
   }
-  return (<View style={[glassStyle, { backgroundColor: "rgba(28,22,16,0.92)" }]}>
+  return (<View style={[glassStyle, { backgroundColor: T.glassSolid }]}>
     {children}</View>);
 }
 const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
@@ -70,6 +124,18 @@ const PROVIDERS = [
   { name: "Max", id: 1899, url: "https://play.max.com/search?q=" },
   { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
 ];
+const GENRE_NAMES = { 28:"Ação", 12:"Aventura", 16:"Animação", 35:"Comédia",
+  80:"Crime", 99:"Documentário", 18:"Drama", 10751:"Família", 14:"Fantasia",
+  36:"História", 27:"Terror", 10402:"Música", 9648:"Mistério", 10749:"Romance",
+  878:"Ficção científica", 53:"Thriller", 10752:"Guerra", 37:"Faroeste",
+  10759:"Ação & Aventura", 10762:"Kids", 10763:"Notícias", 10764:"Reality",
+  10765:"Ficção & Fantasia", 10766:"Novela", 10767:"Talk show",
+  10768:"Guerra & Política" };
+const COUNTRY_NAMES = { US:"EUA", GB:"Reino Unido", PT:"Portugal", BR:"Brasil",
+  ES:"Espanha", FR:"França", DE:"Alemanha", IT:"Itália", JP:"Japão",
+  KR:"Coreia do Sul", CA:"Canadá", AU:"Austrália", MX:"México", IN:"Índia",
+  en:"Inglês", pt:"Português", es:"Espanhol", fr:"Francês", de:"Alemão",
+  ja:"Japonês", ko:"Coreano", it:"Italiano" };
 const AWARDS = [
   {
     "name": "Globo de Ouro 2027 · 10/01",
@@ -1229,6 +1295,28 @@ const AWARDS = [
 
 export default function App() {
   const [tab, setTab] = useState("Buscar");
+  const [prefs, setPrefs] = useState(DEFAULT_PREFS);
+  const C = THEMES[prefs.theme] || THEMES.ambar;
+  CURRENT_THEME = C;
+  const s = useMemo(() => makeStyles(C), [prefs.theme]);
+  const [settingsPage, setSettingsPage] = useState(null);
+  const [sectionPage, setSectionPage] = useState(null);
+  const [trailers, setTrailers] = useState([]);
+  const [newsItems, setNewsItems] = useState([]);
+  function savePrefs(patch) {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      AsyncStorage.setItem("binge_prefs", JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }
+  function displayTitle(x) {
+    if (!x) return "";
+    if (prefs.originalTitles) {
+      return x.original_title || x.original_name || x.title || x.name || "";
+    }
+    return x.title || x.name || x.original_title || x.original_name || "";
+  }
   const [onboardStep, setOnboardStep] = useState(null);
   const [key, setKey] = useState("proxy");
   const [keyInput, setKeyInput] = useState("");
@@ -1311,14 +1399,14 @@ export default function App() {
       tabDirRef.current = TABS.indexOf(tab) >= TABS.indexOf(prev) ? 1 : -1;
       prevTabRef.current = tab;
     }
-    tabAnim.setValue(0);
-    Animated.timing(tabAnim, { toValue: 1, duration: 280,
+    tabAnim.setValue(prefs.animations ? 0 : 1);
+    Animated.timing(tabAnim, { toValue: 1, duration: prefs.animations ? 280 : 0,
       easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [tab]);
   useEffect(() => {
     if (!detail) return;
-    detailAnim.setValue(0);
-    Animated.timing(detailAnim, { toValue: 1, duration: 300,
+    detailAnim.setValue(prefs.animations ? 0 : 1);
+    Animated.timing(detailAnim, { toValue: 1, duration: prefs.animations ? 300 : 0,
       easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [detail?.id, detail?.media_type, detail?.person]);
   function goTab(t) { setTab(t); }
@@ -1385,6 +1473,9 @@ export default function App() {
       try { if (pairs[7] && pairs[7][1]) setReported(JSON.parse(pairs[7][1])); } catch (e) {}
       setAuthReady(true);
     }).catch(() => setAuthReady(true));
+    AsyncStorage.getItem("binge_prefs").then((v) => {
+      if (v) { try { setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(v) }); } catch (e) {} }
+    });
     AsyncStorage.getItem("binge_onboarded").then((v) => { if (!v) setOnboardStep(0); });
     AsyncStorage.getItem("binge_following").then((v) => {
       if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
@@ -1397,7 +1488,7 @@ export default function App() {
     });
   }, []);
   useEffect(() => { loadTrending(); loadSections(discoverType); loadCalendar(); }, [saved.length]);
-  useEffect(() => { loadSections(discoverType); }, [discoverType]);
+  useEffect(() => { loadSections(discoverType); }, [discoverType, prefs.region]);
 
   async function tmdb(path, lang) {
     // O proxy só aceita o path limpo; query/linguagem vão como parâmetros
@@ -1983,23 +2074,84 @@ export default function App() {
   async function loadSections(type) {
     try {
       const today = new Date().toISOString().slice(0,10);
-      const soon = new Date(Date.now()+28*864e5).toISOString().slice(0,10);
+      const soon = new Date(Date.now()+60*864e5).toISOString().slice(0,10);
       const dateField = type === "movie" ? "primary_release_date" : "first_air_date";
-      const calls = [
-        ["Em alta", tmdb(`/trending/${type}/week`)],
-        ["Últimos lançamentos", tmdb(`/discover/${type}?sort_by=popularity.desc&${dateField}.lte=${today}&vote_count.gte=20`)],
-        ["Estreia nas próximas semanas", tmdb(`/discover/${type}?sort_by=popularity.desc&${dateField}.gte=${today}&${dateField}.lte=${soon}`)],
-        ...PROVIDERS.map((pr) => [`Top ${pr.name}`,
-          tmdb(`/discover/${type}?sort_by=popularity.desc&watch_region=PT&with_watch_providers=${pr.id}`)]),
+      const dateOf = (x) => x.release_date || x.first_air_date || "";
+      // Prévia: mais recentes E populares primeiro. Ver todos: lista
+      // completa dos mais recentes aos mais antigos.
+      const previewScore = (x) => {
+        const d = dateOf(x);
+        const ageDays = d ? (Date.now() - new Date(d + "T00:00:00").getTime()) / 864e5 : 9999;
+        const recency = ageDays < 0 ? 70 : Math.max(0, 80 * (1 - ageDays / 730));
+        return (x.popularity || 0) + recency;
+      };
+      const byRecent = (a, b) => dateOf(b).localeCompare(dateOf(a)) ||
+        (b.popularity || 0) - (a.popularity || 0);
+      const fetchPages = async (path, pages) => {
+        const sep = path.includes("?") ? "&" : "?";
+        const results = await Promise.all(
+          Array.from({ length: pages }, (_, i) =>
+            tmdb(`${path}${sep}page=${i + 1}`).catch(() => ({ results: [] }))));
+        const seen = new Map();
+        results.forEach((d) => (d.results || []).forEach((x) => {
+          if (!seen.has(x.id)) seen.set(x.id, { ...x, media_type: type });
+        }));
+        return [...seen.values()];
+      };
+      const defs = [
+        { title: "Em alta", pages: 1, path: `/trending/${type}/week` },
+        { title: "Últimos lançamentos", pages: 2,
+          path: `/discover/${type}?sort_by=popularity.desc&${dateField}.lte=${today}&vote_count.gte=20` },
+        { title: "Estreia nas próximas semanas", pages: 2, soonest: true,
+          path: `/discover/${type}?sort_by=popularity.desc&${dateField}.gte=${today}&${dateField}.lte=${soon}` },
+        ...PROVIDERS.map((pr) => ({ title: `Top ${pr.name}`, pages: 3,
+          path: `/discover/${type}?sort_by=popularity.desc&watch_region=${prefs.region}&with_watch_providers=${pr.id}` })),
       ];
       const out = [];
-      for (const [title, promise] of calls) {
-        try { const d = await promise;
-          out.push({ title, items: (d.results||[]).slice(0,12).map(x=>({...x,media_type:type})) });
-        } catch(e) {}
+      for (const def of defs) {
+        try {
+          const all = await fetchPages(def.path, def.pages);
+          const allSorted = def.soonest
+            ? [...all].sort((a, b) => dateOf(a).localeCompare(dateOf(b)))
+            : [...all].sort(byRecent);
+          const preview = [...all].sort((a, b) => previewScore(b) - previewScore(a)).slice(0, 12);
+          out.push({ title: def.title, items: preview, allItems: allSorted });
+        } catch (e) {}
       }
       setSections(out);
+      loadTrailersAndNews(type, out);
     } catch(e) {}
+  }
+  // Trailers populares (TMDB/YouTube) + "Últimas notícias" montadas com
+  // estreias e anúncios reais do catálogo TMDB — sem inventar notícia.
+  async function loadTrailersAndNews(type, secs) {
+    try {
+      const emAlta = (secs.find((x) => x.title === "Em alta") || {}).allItems || [];
+      const estreias = (secs.find((x) => x.title.startsWith("Estreia")) || {}).allItems || [];
+      const news = [];
+      const seenNews = new Set();
+      for (const x of estreias.slice(0, 8)) {
+        if (seenNews.has(x.id)) continue; seenNews.add(x.id);
+        news.push({ item: x, kind: "Estreia anunciada",
+          date: x.release_date || x.first_air_date || "" });
+      }
+      for (const x of emAlta.slice(0, 8)) {
+        if (seenNews.has(x.id) || news.length >= 10) continue; seenNews.add(x.id);
+        news.push({ item: x, kind: "Em alta agora",
+          date: x.release_date || x.first_air_date || "" });
+      }
+      setNewsItems(news);
+      const candidates = emAlta.filter((x) => x.backdrop_path).slice(0, 10);
+      const found = await Promise.all(candidates.map(async (x) => {
+        try {
+          const v = await tmdb(`/${type}/${x.id}/videos`);
+          const trailer = (v.results || []).find((t) => t.site === "YouTube" && t.type === "Trailer")
+            || (v.results || []).find((t) => t.site === "YouTube");
+          return trailer ? { item: x, key: trailer.key } : null;
+        } catch (e) { return null; }
+      }));
+      setTrailers(found.filter(Boolean).slice(0, 8));
+    } catch (e) {}
   }
   async function loadCalendar() {
     const tvs = libraryTitles().filter(x=>x.media_type==="tv");
@@ -2120,7 +2272,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
     const total = releasedInfo[series.id]?.releasedCount || doneBefore + 1;
     setMarking({ id: series.id, done: doneBefore, total });
     sweepAnim.setValue(0); popAnim.setValue(0);
-    Animated.timing(sweepAnim, { toValue: 1, duration: 550, useNativeDriver: false }).start();
+    Animated.timing(sweepAnim, { toValue: 1, duration: prefs.animations ? 550 : 0, useNativeDriver: false }).start();
     try {
       const d = await tmdb(`/tv/${series.id}`);
       const seasons = (d.seasons || []).filter((x) => x.season_number > 0);
@@ -2140,7 +2292,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
                 runtime: ep.runtime || d.episode_run_time?.[0] || 45 } };
             // Segura o efeito um instante; a marcação e o sync vêm logo
             // depois, sem travar — o card então atualiza ou sai do Assistindo.
-            await new Promise((r) => setTimeout(r, 750));
+            await new Promise((r) => setTimeout(r, prefs.animations ? 750 : 0));
             myStateRef.current = next;
             setMyState(next);
             setMarking(null);
@@ -2332,12 +2484,12 @@ try { const d = await tmdb(`/tv/${x.id}`);
   async function ativarNotificacoes() {
     if (!Notifications) {
       Alert.alert("Notificações", "Push de verdade só no app instalável. No Expo Go os avisos ficam dentro do Perfil.");
-      return;
+      return false;
     }
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== "granted") {
       Alert.alert("Notificações", "Permissão negada. Ative nas definições do iPhone para receber avisos de episódios.");
-      return;
+      return false;
     }
     await Notifications.cancelAllScheduledNotificationsAsync();
     let n = 0;
@@ -2355,6 +2507,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
     Alert.alert("Notificações ativadas", n
       ? `${n} aviso(s) agendado(s) para os próximos episódios das suas séries.`
       : "Permissão dada. Assim que houver episódio novo das suas séries, o aviso é agendado aqui.");
+    return true;
   }
   async function loadPeople() {
     if (!sbKey) return;
@@ -2568,7 +2721,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
     ]);
     const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
       || (videos.results || []).find((v) => v.site === "YouTube");
-    const pt = (providers.results || {}).PT || {};
+    const pt = (providers.results || {})[prefs.region] || {};
     const watch = [...new Set([
       ...(pt.flatrate || []).map((p) => p.provider_name + " · assinatura"),
       ...(pt.rent || []).map((p) => p.provider_name + " · alugar"),
@@ -2597,6 +2750,241 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     }
   }
 
+
+  // Configurações (⚙ no Perfil): só itens reais do Binge Theory.
+  function renderSettings() {
+    if (!settingsPage) return null;
+    const Card = ({ icon, title, desc, page }) => (
+      <Pressable style={s.libraryRow} onPress={() => setSettingsPage(page)}>
+        <View style={s.libraryIcon}><Text style={{fontSize:20}}>{icon}</Text></View>
+        <View style={{flex:1}}>
+          <Text style={[s.body,{fontWeight:"800",marginVertical:0}]}>{title}</Text>
+          <Text style={[s.sub,{marginBottom:0}]}>{desc}</Text>
+        </View>
+        <Text style={s.amber}>›</Text>
+      </Pressable>);
+    const Toggle = ({ label, desc, value, onChange }) => (
+      <View style={[s.libraryRow,{alignItems:"center"}]}>
+        <View style={{flex:1}}>
+          <Text style={[s.body,{fontWeight:"800",marginVertical:0}]}>{label}</Text>
+          <Text style={[s.sub,{marginBottom:0}]}>{desc}</Text>
+        </View>
+        <Pressable onPress={() => onChange(!value)}
+          accessibilityLabel={label}
+          style={{width:56,height:32,borderRadius:16,padding:3,
+            backgroundColor: value ? C.amber : C.petrol,
+            borderColor:C.border,borderWidth:1,
+            alignItems: value ? "flex-end" : "flex-start"}}>
+          <View style={{width:24,height:24,borderRadius:12,
+            backgroundColor: value ? C.onAmber : C.bone}} />
+        </Pressable>
+      </View>);
+    const Chips = ({ options, value, onPick }) => (
+      <View style={s.row}>
+        {options.map(([label, v]) => (
+          <Pressable key={String(v)} onPress={() => onPick(v)}
+            style={[s.genreChip, value === v && s.pillOn]}>
+            <Text style={s.chipText}>{label}</Text>
+          </Pressable>))}
+      </View>);
+    const titles = { menu: "Configurações", perfil: "Perfil e conta",
+      aparencia: "Aparência", notificacoes: "Notificações",
+      streaming: "Streaming e região", dados: "Dados", ajuda: "Ajuda e regras" };
+    return (
+      <View style={s.episodeOverlay}>
+        <ScrollView contentContainerStyle={{padding:20,paddingTop:64,paddingBottom:110,gap:8}}
+          showsVerticalScrollIndicator={false}>
+          <View style={s.sectionHead}>
+            <Pressable accessibilityLabel="Voltar"
+              onPress={() => setSettingsPage(settingsPage === "menu" ? null : "menu")}>
+              <Glass style={s.glassRound}><Text style={s.roundText}>‹</Text></Glass>
+            </Pressable>
+            <Text style={[s.h1,{flex:1}]}>{titles[settingsPage]}</Text>
+            <Pressable accessibilityLabel="Fechar configurações"
+              onPress={() => setSettingsPage(null)}>
+              <Glass style={s.glassRound}><Text style={s.roundText}>✕</Text></Glass>
+            </Pressable>
+          </View>
+
+          {settingsPage === "menu" && (<>
+            <Card icon="👤" title="Perfil e conta" page="perfil"
+              desc="Seu perfil, sessão e sincronização do Binge Theory." />
+            <Card icon="🎨" title="Aparência" page="aparencia"
+              desc="Tema, avaliações e preferências de exibição." />
+            <Card icon="🔔" title="Notificações" page="notificacoes"
+              desc="Avisos de episódios novos e estreias." />
+            <Card icon="📺" title="Streaming e região" page="streaming"
+              desc="Região usada nos Top e no Onde assistir." />
+            <Card icon="🗄️" title="Dados" page="dados"
+              desc="Exportar sua biblioteca, cache e excluir conta." />
+            <Card icon="❓" title="Ajuda e regras" page="ajuda"
+              desc="Termos, privacidade e suporte." />
+          </>)}
+
+          {settingsPage === "perfil" && (<>
+            <Text style={s.body}>
+              {session ? `Logado como ${session.user?.email}` :
+                "Você está explorando sem conta. Entre para sincronizar lista, avaliações e comentários."}
+            </Text>
+            <Pressable style={s.bigGhost} onPress={() => {
+                setSettingsPage(null); setTab("Perfil"); setEditingProfile(true); }}>
+              <Text style={s.bigGhostText}>Editar perfil (foto, nome, capa, avatar)</Text>
+              <Text style={s.amber}>›</Text>
+            </Pressable>
+            {session ? (<>
+              <Pressable style={s.bigGhost} onPress={() => syncAll(session)}>
+                <Text style={s.bigGhostText}>Sincronizar tudo</Text><Text style={s.amber}>↻</Text>
+              </Pressable>
+              <Pressable style={s.bigGhost} onPress={signOut}>
+                <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
+              </Pressable>
+            </>) : (
+              <Pressable style={s.bigPrimary} onPress={() => {
+                  setSettingsPage(null); setShowLogin(true); }}>
+                <Text style={s.bigPrimaryText}>Entrar / Criar conta</Text>
+              </Pressable>)}
+          </>)}
+
+          {settingsPage === "aparencia" && (<>
+            <Text style={s.h2}>Tema</Text>
+            {Object.entries(THEMES).map(([id, t]) => (
+              <View key={id} style={[s.calRow,{alignItems:"center"}]}>
+                <View style={{width:86,height:64,borderRadius:14,backgroundColor:t.coal,
+                  borderColor:t.border,borderWidth:1,padding:8,gap:6}}>
+                  <View style={{height:8,borderRadius:4,backgroundColor:t.amber,width:"55%"}} />
+                  <View style={{height:8,borderRadius:4,backgroundColor:t.bone,width:"85%"}} />
+                  <View style={{height:8,borderRadius:4,backgroundColor:t.muted,width:"70%"}} />
+                  <View style={{flexDirection:"row",gap:5}}>
+                    <View style={{width:14,height:14,borderRadius:7,backgroundColor:t.amber}} />
+                    <View style={{width:14,height:14,borderRadius:7,backgroundColor:t.petrol,
+                      borderColor:t.border,borderWidth:1}} />
+                  </View>
+                </View>
+                <View style={{flex:1}}>
+                  <Text style={[s.body,{fontWeight:"800",marginVertical:0}]}>{t.name}</Text>
+                  <Text style={[s.sub,{marginBottom:0}]}>{t.desc}</Text>
+                </View>
+                <Pressable disabled={prefs.theme === id}
+                  onPress={() => savePrefs({ theme: id })}
+                  style={[s.genreChip,{marginRight:0}, prefs.theme === id && s.pillOn]}>
+                  <Text style={s.chipText}>{prefs.theme === id ? "✓ Em uso" : "Usar"}</Text>
+                </Pressable>
+              </View>))}
+            <Text style={s.h2}>Escala de avaliação</Text>
+            <Chips options={[["5 estrelas",5],["10 estrelas",10]]}
+              value={prefs.ratingScale}
+              onPick={(v) => savePrefs({ ratingScale: v })} />
+            <Text style={s.h2}>Símbolo de avaliação</Text>
+            <Chips options={[["★ Estrelas","star"],["♥ Corações","heart"]]}
+              value={prefs.ratingSymbol}
+              onPick={(v) => savePrefs({ ratingSymbol: v })} />
+            <Text style={s.h2}>Exibição</Text>
+            <Toggle label="Animações"
+              desc="Transições e o efeito ao marcar episódio assistido."
+              value={prefs.animations}
+              onChange={(v) => savePrefs({ animations: v })} />
+            <Toggle label="Ocultar spoilers"
+              desc="Esconde comentários com spoiler e sinopses de episódios não assistidos."
+              value={prefs.hideSpoilers}
+              onChange={(v) => savePrefs({ hideSpoilers: v })} />
+            <Toggle label="Mostrar títulos originais"
+              desc="Usa o título original nas listas, busca e página do título."
+              value={prefs.originalTitles}
+              onChange={(v) => savePrefs({ originalTitles: v })} />
+          </>)}
+
+          {settingsPage === "notificacoes" && (<>
+            <Toggle label="Avisos de episódios"
+              desc="Notificação no dia em que sai episódio novo das suas séries."
+              value={prefs.notifications}
+              onChange={async (v) => {
+                if (v) {
+                  const ok = await ativarNotificacoes();
+                  savePrefs({ notifications: !!ok });
+                } else {
+                  if (Notifications) {
+                    try { await Notifications.cancelAllScheduledNotificationsAsync(); } catch (e) {}
+                  }
+                  savePrefs({ notifications: false });
+                }
+              }} />
+            <Text style={s.body}>
+              Os avisos usam o seu Calendário: séries da biblioteca com episódio
+              marcado para sair. Ao ativar, pedimos a permissão do iPhone e
+              agendamos os próximos.
+            </Text>
+          </>)}
+
+          {settingsPage === "streaming" && (<>
+            <Text style={s.h2}>Região do catálogo</Text>
+            <Chips options={[["Portugal","PT"],["Brasil","BR"],["EUA","US"],
+                ["Reino Unido","GB"],["Espanha","ES"]]}
+              value={prefs.region}
+              onPick={(v) => savePrefs({ region: v })} />
+            <Text style={s.body}>
+              A região muda as seções Top de cada streaming no Buscar e o
+              Onde assistir na página do título.
+            </Text>
+            <Text style={s.h2}>Serviços acompanhados</Text>
+            {PROVIDERS.map((pr) => (
+              <View key={pr.id} style={s.libraryRow}>
+                <View style={s.libraryIcon}><Text style={{fontSize:18}}>▶</Text></View>
+                <Text style={[s.body,{flex:1,fontWeight:"700"}]}>Top {pr.name}</Text>
+                <Text style={s.sub}>{prefs.region}</Text>
+              </View>))}
+          </>)}
+
+          {settingsPage === "dados" && (<>
+            <Pressable style={s.bigGhost} onPress={() => {
+                const lib = libraryTitles().map((x) => {
+                  const st = myState[x.media_type + "-" + x.id] || {};
+                  return { titulo: x.title, tipo: x.media_type === "tv" ? "série" : "filme",
+                    assistido: !!st.watched, favorito: isFavorite(st),
+                    nota: st.rating || null };
+                });
+                Share.share({ message: "Minha biblioteca no Binge Theory 🎬\n" +
+                  JSON.stringify(lib, null, 2) });
+              }}>
+              <Text style={s.bigGhostText}>Exportar minha biblioteca</Text>
+              <Text style={s.amber}>↗</Text>
+            </Pressable>
+            <Pressable style={s.bigGhost} onPress={async () => {
+                setAwardMedia({});
+                await AsyncStorage.removeItem("binge_award_media").catch(() => {});
+                Alert.alert("Cache limpo", "Os pôsteres de Prêmios serão buscados de novo ao abrir a aba.");
+              }}>
+              <Text style={s.bigGhostText}>Limpar cache de pôsteres (Prêmios)</Text>
+              <Text style={s.amber}>›</Text>
+            </Pressable>
+            {session ? (
+              <Pressable style={s.bigGhost} onPress={deleteAccount}>
+                <Text style={[s.bigGhostText,{color:"#e07a5f"}]}>Excluir minha conta</Text>
+                <Text style={s.amber}>›</Text>
+              </Pressable>) : null}
+          </>)}
+
+          {settingsPage === "ajuda" && (<>
+            <Pressable style={s.bigGhost} onPress={() => Linking.openURL(TERMS_URL)}>
+              <Text style={s.bigGhostText}>Termos de Uso</Text><Text style={s.amber}>›</Text>
+            </Pressable>
+            <Pressable style={s.bigGhost} onPress={() => Linking.openURL(PRIVACY_URL)}>
+              <Text style={s.bigGhostText}>Política de Privacidade</Text><Text style={s.amber}>›</Text>
+            </Pressable>
+            <Pressable style={s.bigGhost}
+              onPress={() => Linking.openURL("mailto:" + SUPPORT_EMAIL + "?subject=Suporte%20Binge%20Theory")}>
+              <Text style={s.bigGhostText}>Falar com o suporte</Text><Text style={s.amber}>›</Text>
+            </Pressable>
+            {blocked.length ? (
+              <Pressable style={s.bigGhost} onPress={unblockAll}>
+                <Text style={s.bigGhostText}>Usuários bloqueados ({blocked.length}) — desbloquear todos</Text>
+                <Text style={s.amber}>›</Text>
+              </Pressable>) : null}
+          </>)}
+        </ScrollView>
+      </View>
+    );
+  }
+
   // Folha de compartilhar (formatos Story/Publicação etc.). Renderizada
   // também dentro da página do título — antes ela só existia na tela
   // principal, então só abria depois de fechar o título.
@@ -2607,7 +2995,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
             <View style={s.sectionHead}>
               <Text style={s.h1}>Compartilhe este título</Text>
-              <Pressable onPress={()=>setShareCard(null)}><Text style={{color:"#e8e0d0",fontSize:24}}>✕</Text></Pressable>
+              <Pressable onPress={()=>setShareCard(null)}><Text style={{color:C.bone,fontSize:24}}>✕</Text></Pressable>
             </View>
             {(()=>{ const formats=[["Story (9:16) · Pôster",9/16],["Story (9:16) · Fundo",9/16],
               ["Publicação (4:5) · Pôster",4/5],["Publicação (4:5) · Fundo",4/5],
@@ -2664,7 +3052,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   if (onboardStep === null && authReady && !session && (showLogin || !guestOk)) {
     return (
       <SafeAreaView style={s.root}>
-        <StatusBar style="light" />
+        <StatusBar style={C.dark ? "light" : "dark"} />
         <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:"center",padding:28,gap:12}}>
           <Text style={{fontSize:64,textAlign:"center"}}>🎬</Text>
           <Text style={[s.h1,{textAlign:"center",fontSize:30}]}>Binge Theory</Text>
@@ -2693,7 +3081,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             value={password} onChangeText={setPassword} secureTextEntry />
           {authMode === "criar" ? (
             <Pressable style={[s.row,{alignItems:"center"}]} onPress={() => setTermsOk(!termsOk)}>
-              <Text style={{fontSize:22,color:termsOk ? "#c9974f" : "#a9b4ba"}}>{termsOk ? "☑" : "☐"}</Text>
+              <Text style={{fontSize:22,color:termsOk ? C.amber : C.muted}}>{termsOk ? "☑" : "☐"}</Text>
               <Text style={[s.body,{flex:1}]}>
                 Li e aceito os Termos de Uso (tolerância zero para conteúdo ofensivo)
                 e a Política de Privacidade.
@@ -2726,11 +3114,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   }
 
   if (detail) {
-    const title = detail.title || detail.name;
+    const title = detail.person ? detail.name : displayTitle(detail);
     const img = detail.backdrop_path || detail.profile_path;
     return (
       <SafeAreaView style={s.root}>
-        <StatusBar style="light" />
+        <StatusBar style={C.dark ? "light" : "dark"} />
         <View pointerEvents="none" style={s.glow} />
         <Animated.View style={{ flex: 1, opacity: detailAnim,
           transform: [{ translateX: detailAnim.interpolate(
@@ -2751,7 +3139,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {detail.episode_run_time?.[0] ? <Text style={s.pill}>{detail.episode_run_time[0]} min/ep</Text> : null}
               {(detail.release_date || detail.first_air_date)
                 ? <Text style={s.pill}>{(detail.release_date || detail.first_air_date).split("-").reverse().join("/")}</Text> : null}
-              <Text style={s.pill}>{detail.watch?.length ? "Onde assistir em PT" : "Sem streaming em PT"}</Text>
+              <Text style={s.pill}>{detail.watch?.length ? `Onde assistir em ${prefs.region}` : `Sem streaming em ${prefs.region}`}</Text>
               {detail.status ? <Text style={s.pill}>{({Released:"Lançado","Returning Series":"Em exibição",Ended:"Encerrada",Canceled:"Cancelada","In Production":"Em produção",Planned:"Planejado","Post Production":"Pós-produção"})[detail.status] || detail.status}</Text> : null}
             </View>
           )}
@@ -2794,7 +3182,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </Pressable>
           )}
           {detail.watch?.length ? <>
-            <Text style={s.h2}>Onde assistir (Portugal)</Text>
+            <Text style={s.h2}>Onde assistir ({({PT:"Portugal",BR:"Brasil",US:"EUA",GB:"Reino Unido",ES:"Espanha"})[prefs.region] || prefs.region})</Text>
             <View style={s.row}>{detail.watch.map((w) => {
               const pr = PROVIDERS.find((x) => w.toLowerCase().includes(x.name.toLowerCase().split(" ")[0]));
               return (<Pressable key={w} onPress={() => pr && Linking.openURL(pr.url + encodeURIComponent(title))}>
@@ -2854,7 +3242,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 </Pressable>
                 <Pressable style={[s.seasonMarkBtn, seasonComplete && s.actionOn]}
                   onPress={()=>toggleSeasonWatched(season)}>
-                  <Text style={[s.smallBtnText, seasonComplete && {color:"#e8c07a"}]}>
+                  <Text style={[s.smallBtnText, seasonComplete && {color:C.amberLight}]}>
                     {seasonComplete
                       ? "✓ Temporada assistida — toque para desfazer"
                       : "✓ Marcar temporada como assistida"}
@@ -2908,7 +3296,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                              {text:"Marcar anteriores",onPress:()=>apply(true)}]);
                         } else apply(false);
                       }}>
-                      <Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text>
+                      <Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text>
                     </Pressable>
                   </View>);
               })}
@@ -2974,13 +3362,28 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             const mine = myState[detail.media_type + "-" + detail.id] || {};
             return (<>
               <Text style={s.h2}>Sua classificação</Text>
-              <View style={s.row}>
-                {[1,2,3,4,5].map((n) => (
-                  <Pressable key={n} style={s.starBtn} onPress={() => updateMy(detail, { rating: mine.rating === n ? 0 : n, watched: true })}>
-                    <Text style={[s.star, (mine.rating || 0) >= n && s.starOn]}>★</Text>
-                  </Pressable>
-                ))}
-                {mine.rating ? <Text style={s.amber}>{mine.rating}/5</Text> : null}
+              <View style={[s.row,{alignItems:"center"}]}>
+                {Array.from({ length: prefs.ratingScale }, (_, i) => i + 1).map((n) => {
+                  const filled = prefs.ratingScale === 10
+                    ? (mine.rating || 0) * 2 >= n : (mine.rating || 0) >= n;
+                  const value = prefs.ratingScale === 10 ? Math.ceil(n / 2) : n;
+                  const isCurrent = prefs.ratingScale === 10
+                    ? n === (mine.rating || 0) * 2 : n === mine.rating;
+                  return (
+                  <Pressable key={n}
+                    style={[s.starBtn, prefs.ratingScale === 10 &&
+                      { width: 30, height: 40, borderRadius: 15, marginRight: 2 }]}
+                    onPress={() => updateMy(detail,
+                      { rating: isCurrent ? 0 : value, watched: true })}>
+                    <Text style={[s.star, filled && s.starOn,
+                      prefs.ratingScale === 10 && { fontSize: 17 }]}>
+                      {prefs.ratingSymbol === "heart" ? (filled ? "♥" : "♡") : "★"}
+                    </Text>
+                  </Pressable>);
+                })}
+                {mine.rating ? <Text style={s.amber}>
+                  {prefs.ratingScale === 10 ? mine.rating * 2 : mine.rating}/{prefs.ratingScale}
+                </Text> : null}
               </View>
               <Text style={s.h2}>Comentários</Text>
 {(mine.comments || []).map((c, i) => (
@@ -3023,7 +3426,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? <Text style={s.body}>Ninguém comentou ainda. Seja o primeiro — com conta logada, seu comentário aparece para todos.</Text>
                 : community.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                   <View key={i} style={s.card}>
-                    {c.spoiler && !revealed[i]
+                    {c.spoiler && prefs.hideSpoilers && !revealed[i]
                       ? <Pressable onPress={()=>setRevealed({...revealed,[i]:true})}>
                           <Text style={s.amber}>⚠️ Spoiler — toque para revelar</Text></Pressable>
                       : (/^https?:\/\/\S+\.(gif|png|jpe?g|webp)/i.test(c.body)
@@ -3082,27 +3485,77 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   { favorite: !isFavorite(myState[detail.media_type + "-" + detail.id] || {}) })}
                 accessibilityLabel="Favoritar">
                 <Glass style={s.glassRound}>
-                  <Text style={[s.roundText, { color: "#e8c07a" }]}>
+                  <Text style={[s.roundText, { color: C.amberLight }]}>
                     {isFavorite(myState[detail.media_type + "-" + detail.id] || {}) ? "★" : "☆"}
                   </Text>
                 </Glass>
               </Pressable>
             </View>)}
         </View>
-        {renderShareCard()}
+        {sectionPage && (
+        <View style={s.episodeOverlay}>
+          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,paddingBottom:110,gap:10}}
+            showsVerticalScrollIndicator={false}>
+            <View style={s.sectionHead}>
+              <Pressable onPress={() => setSectionPage(null)} accessibilityLabel="Voltar">
+                <Glass style={s.glassRound}><Text style={s.roundText}>‹</Text></Glass>
+              </Pressable>
+              <Text style={[s.h1,{flex:1}]}>{sectionPage.title}</Text>
+              <View style={{width:46}} />
+            </View>
+            <Text style={[s.sub,{textAlign:"center"}]}>
+              {sectionPage.title.startsWith("Estreia")
+                ? "Da estreia mais próxima para a mais distante"
+                : "Dos mais recentes aos mais antigos"} · {(sectionPage.allItems || []).length} títulos
+            </Text>
+            {(sectionPage.allItems || []).map((x) => {
+              const d = x.release_date || x.first_air_date || "";
+              const mmYyyy = d ? d.slice(5,7) + "/" + d.slice(0,4) : "";
+              const genre = GENRE_NAMES[(x.genre_ids || [])[0]] || "";
+              const countryCode = (x.origin_country || [])[0] || x.original_language || "";
+              const country = COUNTRY_NAMES[countryCode] || countryCode.toUpperCase();
+              const watched = !!(myState[x.media_type + "-" + x.id] || {}).watched ||
+                (x.media_type === "tv" && watchedEpisodeCount(x.id) > 0);
+              return (
+                <Pressable key={"all"+x.id} style={s.calRow}
+                  onPress={() => { setSectionPage(null); openDetail(x); }}>
+                  {x.poster_path
+                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
+                        style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                          borderColor:C.border,borderWidth:1}} />
+                    : <View style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                        alignItems:"center",justifyContent:"center"}}>
+                        <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
+                  <View style={{flex:1}}>
+                    <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
+                      {displayTitle(x)}</Text>
+                    <Text style={s.amber}>★ {(x.vote_average || 0).toFixed(1)}</Text>
+                    <Text style={s.sub}>
+                      {[mmYyyy, genre, country].filter(Boolean).join(" · ")}
+                    </Text>
+                    {watched ? <Text style={s.amber}>✓ Assistido</Text> : null}
+                  </View>
+                  <Text style={s.amber}>›</Text>
+                </Pressable>);
+            })}
+          </ScrollView>
+        </View>
+      )}
+      {renderSettings()}
+      {renderShareCard()}
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={s.root}>
-      <StatusBar style="light" />
+      <StatusBar style={C.dark ? "light" : "dark"} />
       <View pointerEvents="none" style={s.glow} />
       <Animated.View style={{ flex: 1, opacity: tabAnim,
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:05</Text>
+        <Text style={s.brand}>● Binge Theory · v14:23</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -3171,7 +3624,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       </Pressable>
                       <Pressable style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color: isMarking ? "#1c1408" : "#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
+                        <Text style={{color: isMarking ? C.onAmber : C.amber,fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
                     </View>);})}
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
                 </>); })()}
@@ -3320,7 +3773,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             <Pressable style={[s.checkBtn,done&&s.checkOn]} onPress={async()=>{
                               const next={...myState,[id]:{...(myState[id]||{}),watched:!done}};
                               setMyState(next); await AsyncStorage.setItem("binge_my_state",JSON.stringify(next)); pushState(next);
-                            }}><Text style={{color:done?"#1c1408":"#c9974f",fontWeight:"800"}}>✓</Text></Pressable>
+                            }}><Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text></Pressable>
                             <Pressable style={[s.checkBtn,pick&&s.checkOn]} onPress={async()=>{
                               const next={...myState};
                               cat.items.forEach(t=>{const k="award-"+a.name+"-"+cat.name+"-"+t;
@@ -3406,8 +3859,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     `🎬 ${profile.name} no Binge Theory — minha maratona, minhas regras.` })}>
                   <Glass style={s.glassRound}><Text style={s.roundText}>↗</Text></Glass>
                 </Pressable>
-                <Pressable accessibilityLabel="Configurações do perfil"
-                  onPress={() => setEditingProfile(!editingProfile)}>
+                <Pressable accessibilityLabel="Configurações"
+                  onPress={() => setSettingsPage("menu")}>
                   <Glass style={s.glassRound}><Text style={s.roundText}>⚙</Text></Glass>
                 </Pressable>
               </View>
@@ -3438,15 +3891,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 const topRated = library.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
-{profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:"#141210"}]} />}
+{profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:C.slate}]} />}
                   <Pressable style={s.avatarRing} onPress={pickProfilePhoto}
                     accessibilityLabel="Trocar foto de perfil">
                     {profile.photo
                       ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
                       : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
                     <View style={{position:"absolute",right:-2,bottom:-2,width:34,height:34,
-                      borderRadius:17,backgroundColor:"#c9974f",alignItems:"center",
-                      justifyContent:"center",borderWidth:2,borderColor:"#050508"}}>
+                      borderRadius:17,backgroundColor:C.amber,alignItems:"center",
+                      justifyContent:"center",borderWidth:2,borderColor:C.coal}}>
                       <Text style={{fontSize:16}}>📷</Text>
                     </View>
                   </Pressable>
@@ -3755,18 +4208,72 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           showsVerticalScrollIndicator={false}>
           {sections.map((sec) => (
             <View key={sec.title} style={{marginBottom:22}}>
-              <Text style={s.h2}>{sec.title}</Text>
+              <View style={s.sectionHead}>
+                <Text style={[s.h2,{marginTop:6,marginBottom:6}]}>{sec.title}</Text>
+                <Pressable onPress={() => setSectionPage(sec)}
+                  accessibilityLabel={`Ver todos: ${sec.title}`}>
+                  <Text style={s.amber}>Ver todos ›</Text>
+                </Pressable>
+              </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {sec.items.map((x) => (
                   <Pressable key={sec.title+x.id} style={s.castCard} onPress={() => openDetail(x)}>
                     {x.poster_path
                       ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
-                      : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
-                    <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
+                      : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{displayTitle(x)}</Text></View>}
+                    <Text style={s.tileTitle} numberOfLines={2}>{displayTitle(x)}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Pressable>))}
               </ScrollView>
             </View>))}
+          {trailers.length ? (<>
+            <Text style={s.h2}>Trailers populares</Text>
+            <Text style={[s.sub,{textAlign:"center"}]}>Os trailers mais vistos do momento</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+              decelerationRate="fast" snapToInterval={292}>
+              {trailers.map(({ item, key }) => (
+                <Pressable key={"tr"+item.id} style={{width:280,marginRight:12}}
+                  onPress={() => Linking.openURL(`https://www.youtube.com/watch?v=${key}`)}
+                  accessibilityLabel={`Assistir ao trailer de ${displayTitle(item)}`}>
+                  <View>
+                    <Image source={{ uri: `https://image.tmdb.org/t/p/w780${item.backdrop_path}` }}
+                      style={{width:280,height:158,borderRadius:18,backgroundColor:C.petrol,
+                        borderColor:C.border,borderWidth:1}} />
+                    <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,
+                      alignItems:"center",justifyContent:"center"}}>
+                      <View style={{width:56,height:56,borderRadius:28,
+                        backgroundColor:"rgba(0,0,0,0.55)",borderColor:"rgba(255,255,255,0.7)",
+                        borderWidth:1.5,alignItems:"center",justifyContent:"center"}}>
+                        <Text style={{color:"#fff",fontSize:22,marginLeft:3}}>▶</Text>
+                      </View>
+                    </View>
+                  </View>
+                  <Text style={[s.tileTitle,{textAlign:"center"}]} numberOfLines={1}>{displayTitle(item)}</Text>
+                </Pressable>))}
+            </ScrollView>
+          </>) : null}
+          {newsItems.length ? (<>
+            <Text style={s.h2}>Últimas notícias</Text>
+            <Text style={[s.sub,{textAlign:"center"}]}>
+              Estreias e anúncios do catálogo TMDB
+            </Text>
+            {newsItems.map(({ item, kind, date }) => (
+              <Pressable key={"news"+item.id} style={s.calRow} onPress={() => openDetail(item)}>
+                {item.backdrop_path || item.poster_path
+                  ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${item.backdrop_path || item.poster_path}` }}
+                      style={{width:104,height:64,borderRadius:12,backgroundColor:C.petrol}} />
+                  : <View style={[s.libraryIcon,{width:104,height:64,borderRadius:12}]}>
+                      <Text style={s.shortcutIcon}>🎬</Text></View>}
+                <View style={{flex:1}}>
+                  <Text style={s.amber}>{kind}{date ? " · " + date.split("-").reverse().join("/") : ""}</Text>
+                  <Text style={[s.body,{fontWeight:"800",marginVertical:2}]} numberOfLines={1}>
+                    {displayTitle(item)}</Text>
+                  {item.overview
+                    ? <Text style={s.sub} numberOfLines={2}>{item.overview}</Text> : null}
+                </View>
+                <Text style={s.amber}>›</Text>
+              </Pressable>))}
+          </>) : null}
         </ScrollView>
       )}
       {tab === "Buscar" && (!!query || genreFilter) && (() => {
@@ -3779,7 +4286,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           x.media_type !== "person" && x.media_type !== discoverType);
         const peopleHits = items.filter((x) => x.media_type === "person");
         const Tile = ({ item }) => {
-          const title = item.title || item.name;
+          const title = item.media_type === "person" ? item.name : displayTitle(item);
           const img = item.poster_path || item.profile_path;
           const exact = isExact(item);
           return (
@@ -3839,7 +4346,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Pressable>
               <Text style={s.h1}>T{episodeDetail.ep.season_number}E{episodeDetail.ep.episode_number}: {episodeDetail.ep.name}</Text>
               <Text style={s.body}>{episodeDetail.ep.air_date||""}{episodeDetail.ep.runtime?` · ${episodeDetail.ep.runtime}min`:""} · ★ {(episodeDetail.ep.vote_average||0).toFixed(1)}</Text>
-              {episodeDetail.ep.overview ? <Text style={s.body}>{episodeDetail.ep.overview}</Text> : null}
+              {episodeDetail.ep.overview
+                ? (prefs.hideSpoilers &&
+                    !(myState[`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`] || {}).watched
+                  ? <Text style={s.sub}>Sinopse oculta para não dar spoiler — marque o episódio como assistido ou desative em Configurações → Aparência.</Text>
+                  : <Text style={s.body}>{episodeDetail.ep.overview}</Text>)
+                : null}
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
                 const save=async(patch)=>{ const next={...myState,[eid]:{...st,...patch,
@@ -3866,7 +4378,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <View style={s.row}>
                     {[1,2,3,4,5,6,7,8,9,10].map(n=>(
                       <Pressable key={n} onPress={()=>save({rating:n,watched:true})}>
-                        <Text style={{fontSize:24,color:(st.rating||0)>=n?"#c9974f":"#5a4a33"}}>♥</Text>
+                        <Text style={{fontSize:24,color:(st.rating||0)>=n?C.amber:"#5a4a33"}}>♥</Text>
                       </Pressable>))}
                   </View>
                   <Text style={s.h2}>Como isso fez você se sentir?</Text>
@@ -3881,7 +4393,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     : epComments.filter(c=>!blocked.includes(c.user_id) && !reported.includes("comment:"+c.id)).map((c,i)=>(
                       <View key={i} style={s.libraryRow}>
                         <Text style={[s.body,{flex:1}]}>
-                          {c.spoiler && !revealedEp[i]
+                          {c.spoiler && prefs.hideSpoilers && !revealedEp[i]
                             ? <Text onPress={()=>setRevealedEp({...revealedEp,[i]:true})}>⚠️ Spoiler — toque para revelar</Text>
                             : c.body}
                         </Text>
@@ -3981,7 +4493,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <View style={{flexDirection:"row",justifyContent:"center",gap:8,marginVertical:8}}>
                 {slides.map((_,i)=>(
                   <View key={i} style={{width:i===onboardStep?22:8,height:8,borderRadius:4,
-                    backgroundColor:i===onboardStep?"#c9974f":"#3a2f22"}} />
+                    backgroundColor:i===onboardStep?C.amber:"#3a2f22"}} />
                 ))}
               </View>
               <Pressable style={s.bigPrimary}
@@ -4118,10 +4630,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   );
 }
 
-const s = StyleSheet.create({
+function makeStyles(C) { return StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   glow: { position: "absolute", top: -140, right: -90, width: 320, height: 320,
-    borderRadius: 160, backgroundColor: "rgba(201,151,79,0.13)" },
+    borderRadius: 160, backgroundColor: C.glow },
   glassRound: { width: 46, height: 46, borderRadius: 23,
     alignItems: "center", justifyContent: "center",
     shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12,
@@ -4136,7 +4648,7 @@ const s = StyleSheet.create({
   body: { color: C.bone, fontSize: 14, lineHeight: 20, marginVertical: 6 },
   amber: { color: C.amber, fontSize: 13, fontWeight: "700" },
   search: {
-    backgroundColor: "#ffffff0d", borderColor: "#c9974f66", borderWidth: 1,
+    backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
     borderRadius: 999, color: C.bone, fontSize: 16, minHeight: 56,
     paddingHorizontal: 22, marginVertical: 10,
   },
@@ -4150,20 +4662,20 @@ const s = StyleSheet.create({
   searchClear: { color: C.muted, fontSize: 17, fontWeight: "700", padding: 6 },
   grid: { paddingHorizontal: 14, paddingBottom: 130 },
   resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
-  tileExact: { borderColor: "#c9974f", borderWidth: 1.5, borderRadius: 18,
-    padding: 4, backgroundColor: "rgba(201,151,79,0.10)" },
-  exactBadge: { color: "#e8c07a", fontSize: 11, fontWeight: "900",
+  tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 18,
+    padding: 4, backgroundColor: C.actionOn },
+  exactBadge: { color: C.amberLight, fontSize: 11, fontWeight: "900",
     marginTop: 6, letterSpacing: 0.3 },
   tile: { width: "31%", margin: "1.1%" },
-  poster: { width: "100%", height: 150, borderRadius: 16, backgroundColor: C.petrol, borderColor: "#ffffff1f", borderWidth: 1 },
+  poster: { width: "100%", height: 150, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   posterFallback: { justifyContent: "flex-end", padding: 8 },
   posterText: { color: "#fff", fontWeight: "800" },
   tileTitle: { color: C.bone, fontWeight: "700", marginTop: 8 },
   hero: { width: "100%", height: 200, borderRadius: 26, marginVertical: 14 },
   row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   pill: {
-    color: C.bone, backgroundColor: "rgba(255,255,255,0.07)",
-    borderColor: "rgba(255,235,200,0.28)", borderWidth: 1,
+    color: C.bone, backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, overflow: "hidden",
     fontWeight: "700", fontSize: 13,
   },
@@ -4171,10 +4683,10 @@ const s = StyleSheet.create({
     backgroundColor: C.amber, borderRadius: 999, minHeight: 56,
     alignItems: "center", justifyContent: "center", marginTop: 20, paddingHorizontal: 22,
   },
-  bigPrimaryText: { color: "#1c1408", fontSize: 17, fontWeight: "800" },
+  bigPrimaryText: { color: C.onAmber, fontSize: 17, fontWeight: "800" },
   bigGhost: {
-    backgroundColor: "rgba(255,255,255,0.06)",
-    borderColor: "rgba(255,235,200,0.24)", borderWidth: 1, borderRadius: 999,
+    backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1, borderRadius: 999,
     shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 }, elevation: 4,
     minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
@@ -4183,8 +4695,8 @@ const s = StyleSheet.create({
   bigGhostText: { color: C.bone, fontSize: 16, fontWeight: "700", flex: 1 },
   round: {
     width: 48, height: 48, borderRadius: 24,
-    borderColor: "rgba(255,235,200,0.3)", borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    borderColor: C.border, borderWidth: 1,
+    backgroundColor: C.card,
     alignItems: "center", justifyContent: "center",
   },
   roundText: { color: C.bone, fontSize: 20 },
@@ -4199,127 +4711,127 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
   tab: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: "center",
     justifyContent: "center", paddingHorizontal: 1, gap: 1 },
-  tabOn: { backgroundColor: "rgba(201,151,79,0.22)",
-    borderColor: "rgba(232,192,122,0.75)", borderWidth: 1 },
-  tabIcon: { color: "#e8c07a", fontSize: 17, fontWeight: "700", lineHeight: 20 },
+  tabOn: { backgroundColor: C.actionOn,
+    borderColor: C.amber, borderWidth: 1 },
+  tabIcon: { color: C.amberLight, fontSize: 17, fontWeight: "700", lineHeight: 20 },
   tabText: { color: C.muted, fontWeight: "700", fontSize: 10, lineHeight: 13 },
   tabTextOn: { color: C.bone },
   castCard: { width: 110, marginRight: 12 },
-  castPhoto: { width: 110, height: 140, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  actionPill: { borderColor: "rgba(255,235,200,0.28)", borderWidth: 1, borderRadius: 999,
+  castPhoto: { width: 110, height: 140, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  actionPill: { borderColor: C.border, borderWidth: 1, borderRadius: 999,
     paddingHorizontal: 16, paddingVertical: 10, marginTop: 12, marginRight: 8,
-    backgroundColor: "#ffffff08" },
-  actionOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
-  actionText: { color: "#e8e0d0", fontWeight: "800", fontSize: 16,
+    backgroundColor: C.card },
+  actionOn: { backgroundColor: C.actionOn, borderColor: C.amber },
+  actionText: { color: C.bone, fontWeight: "800", fontSize: 16,
     lineHeight: 21, includeFontPadding: false },
   starBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
-    backgroundColor: "#ffffff10", marginRight: 8 },
-  star: { color: "#5a5348", fontSize: 24 },
-  starOn: { color: "#c9974f" },
+    backgroundColor: C.card, marginRight: 8 },
+  star: { color: C.muted, fontSize: 24 },
+  starOn: { color: C.amber },
   cover: { width: "100%", height: 210, borderRadius: 28 },
   avatarRing: { width: 118, height: 118, borderRadius: 59, alignSelf: "center",
-    marginTop: -59, backgroundColor: "#141210", borderColor: "#c9974f", borderWidth: 3,
+    marginTop: -59, backgroundColor: C.slate, borderColor: C.amber, borderWidth: 3,
     alignItems: "center", justifyContent: "center" },
-  levelCard: { backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.22)", borderWidth: 1,
+  levelCard: { backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1,
     borderRadius: 24, padding: 18, marginVertical: 10 },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginVertical: 8 },
-  statBox: { width: "31%", backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1, borderRadius: 18,
+  statBox: { width: "31%", backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1, borderRadius: 18,
     paddingVertical: 14, alignItems: "center" },
-  statNum: { color: "#e8e0d0", fontSize: 20, fontWeight: "800" },
+  statNum: { color: C.bone, fontSize: 20, fontWeight: "800" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   posterCard: { width: 128, marginRight: 12 },
-  posterBig: { width: 128, height: 188, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  progressTrack: { height: 5, borderRadius: 3, backgroundColor: "#ffffff22", marginTop: 8, overflow: "hidden" },
-  progressFill: { height: 5, borderRadius: 3, backgroundColor: "#c9974f" },
+  posterBig: { width: 128, height: 188, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  progressTrack: { height: 5, borderRadius: 3, backgroundColor: C.border, marginTop: 8, overflow: "hidden" },
+  progressFill: { height: 5, borderRadius: 3, backgroundColor: C.amber },
   libraryRow: { flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1,
-    borderLeftColor: "#c9974f", borderLeftWidth: 3,
+    backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1,
+    borderLeftColor: C.amber, borderLeftWidth: 3,
     borderRadius: 20, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
-  libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: "#2a2118",
+  libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.petrol,
     alignItems: "center", justifyContent: "center" },
-  libraryCount: { color: "#e8e0d0", fontSize: 18, fontWeight: "800" },
-  shortcutIcon: { color: "#c9974f", fontSize: 22, fontWeight: "800" },
+  libraryCount: { color: C.bone, fontSize: 18, fontWeight: "800" },
+  shortcutIcon: { color: C.amber, fontSize: 22, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
   commentImage: { width: "100%", height: 220, borderRadius: 18 },
-  editBtn: { backgroundColor: "#2a2118", borderColor: "#c9974f", borderWidth: 1,
+  editBtn: { backgroundColor: C.petrol, borderColor: C.amber, borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginLeft: 12 },
   imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   imageCell: { width: "48%" },
-  imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: "#2a2118" },
+  imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: C.petrol },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
-  episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: "#2a2118" },
-  checkBtn: { width: 50, height: 50, borderRadius: 25, borderColor: "#c9974f", borderWidth: 2, backgroundColor: "#171310",
+  episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: C.petrol },
+  checkBtn: { width: 50, height: 50, borderRadius: 25, borderColor: C.amber, borderWidth: 2, backgroundColor: C.slate,
     alignItems: "center", justifyContent: "center" },
-  checkOn: { backgroundColor: "#c9974f" },
+  checkOn: { backgroundColor: C.amber },
   watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 6,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.2)", borderWidth: 1, borderRadius: 20,
+    backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1, borderRadius: 20,
     padding: 12, overflow: "hidden", position: "relative" },
-  sweep: { position: "absolute", top: 0, left: 0, bottom: 0, backgroundColor: "#c9974f" },
+  sweep: { position: "absolute", top: 0, left: 0, bottom: 0, backgroundColor: C.amber },
   markCheck: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     alignItems: "center", justifyContent: "center" },
-  markCheckText: { color: "#1c1408", backgroundColor: "#e8c07a", fontSize: 34, fontWeight: "900",
+  markCheckText: { color: C.onAmber, backgroundColor: C.amberLight, fontSize: 34, fontWeight: "900",
     width: 64, height: 64, borderRadius: 32, textAlign: "center", lineHeight: 64, overflow: "hidden" },
-  watchPoster: { width: 76, height: 114, borderRadius: 12, backgroundColor: "#2a2118", borderColor: "#ffffff24", borderWidth: 1 },
-  progressTrack: { height: 6, borderRadius: 3, backgroundColor: "#2a2118", marginTop: 8 },
-  progressFill: { height: 6, borderRadius: 3, backgroundColor: "#c9974f" },
+  watchPoster: { width: 76, height: 114, borderRadius: 12, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  progressTrack: { height: 6, borderRadius: 3, backgroundColor: C.petrol, marginTop: 8 },
+  progressFill: { height: 6, borderRadius: 3, backgroundColor: C.amber },
   soonCard: { width: 120, marginRight: 14 },
-  soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  catBox: { backgroundColor: "#0d0b09", borderColor: "#ffffff14", borderWidth: 1,
+  soonPoster: { width: 120, height: 180, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  catBox: { backgroundColor: C.slate, borderColor: C.border, borderWidth: 1,
     borderRadius: 16, padding: 12, marginVertical: 5 },
-  awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: "#2a2118" },
-  pillOn: { backgroundColor: "#3a2a16", borderColor: "#c9974f" },
+  awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: C.petrol },
+  pillOn: { backgroundColor: C.actionOn, borderColor: C.amber },
   genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 42,
     justifyContent: "center",
-    borderColor: "rgba(255,235,200,0.3)", borderWidth: 1,
+    borderColor: C.border, borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 16, paddingVertical: 9, marginRight: 8,
-    backgroundColor: "rgba(255,255,255,0.07)" },
-  chipText: { color: "#e8e0d0", fontWeight: "800", fontSize: 15,
+    backgroundColor: C.card },
+  chipText: { color: C.bone, fontWeight: "800", fontSize: 15,
     lineHeight: 20, includeFontPadding: false },
   seasonPoster: { width: 46, height: 69, borderRadius: 10,
-    backgroundColor: "#2a2118", borderColor: "rgba(255,235,200,0.25)",
+    backgroundColor: C.petrol, borderColor: C.border,
     borderWidth: 1 },
   seasonMarkBtn: { alignSelf: "flex-end", minHeight: 40, borderRadius: 999,
-    borderColor: "rgba(201,151,79,0.55)", borderWidth: 1,
-    backgroundColor: "rgba(201,151,79,0.10)",
+    borderColor: C.borderAccent, borderWidth: 1,
+    backgroundColor: C.actionOn,
     alignItems: "center", justifyContent: "center",
     paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8 },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-    backgroundColor: "#050508", zIndex: 50 },
-  backdrop: { width: "100%", height: 240, backgroundColor: "#2a2118" },
-  shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: "#ffffff2b",
-    borderWidth: 1, backgroundColor: "#ffffff10", alignItems: "center", justifyContent: "center" },
-  sharePreview: { width: "100%", borderRadius: 20, overflow: "hidden", backgroundColor: "#141210" },
+    backgroundColor: C.coal, zIndex: 50 },
+  backdrop: { width: "100%", height: 240, backgroundColor: C.petrol },
+  shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: C.border,
+    borderWidth: 1, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
+  sharePreview: { width: "100%", borderRadius: 20, overflow: "hidden", backgroundColor: C.slate },
   shareImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   shareShade: { flex: 1, justifyContent: "flex-end", padding: 18, gap: 6,
     backgroundColor: "rgba(5,5,8,0.45)" },
   smallBtn: { flex: 1, minHeight: 44, borderRadius: 999,
-    borderColor: "rgba(255,235,200,0.28)",
-    borderWidth: 1, backgroundColor: "rgba(255,255,255,0.07)",
+    borderColor: C.border,
+    borderWidth: 1, backgroundColor: C.card,
     alignItems: "center", justifyContent: "center",
     paddingHorizontal: 6 },
-  smallBtnText: { color: "#e8e0d0", fontWeight: "800", fontSize: 13, textAlign: "center" },
+  smallBtnText: { color: C.bone, fontWeight: "800", fontSize: 13, textAlign: "center" },
   calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
   calendarCell: { width: "30%", flexGrow: 1, maxWidth: "32%" },
-  calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: "#2a2118", borderColor: "#ffffff1f", borderWidth: 1 },
-  card: { backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1,
+  calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: 14, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  card: { backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1,
     borderRadius: 20, padding: 16, marginVertical: 6 },
-  emptyCard: { backgroundColor: "#100d0a", borderColor: "#c9974f40", borderWidth: 1,
+  emptyCard: { backgroundColor: C.slate, borderColor: C.borderAccent, borderWidth: 1,
     borderRadius: 20, padding: 22, marginVertical: 6, alignItems: "center", gap: 10 },
-  emptyBadge: { width: 52, height: 52, borderRadius: 26, borderColor: "#c9974f", borderWidth: 1.5,
-    backgroundColor: "#2e2113", alignItems: "center", justifyContent: "center" },
-  emptyBadgeText: { color: "#e8c07a", fontSize: 24, fontWeight: "900" },
+  emptyBadge: { width: 52, height: 52, borderRadius: 26, borderColor: C.amber, borderWidth: 1.5,
+    backgroundColor: C.actionOn, alignItems: "center", justifyContent: "center" },
+  emptyBadgeText: { color: C.amberLight, fontSize: 24, fontWeight: "900" },
   calRow: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 5,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderColor: "rgba(255,235,200,0.18)", borderWidth: 1, borderRadius: 18,
+    backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1, borderRadius: 18,
     padding: 10 },
-  calPoster: { width: 58, height: 87, borderRadius: 10, backgroundColor: "#2a2118",
-    borderColor: "#ffffff24", borderWidth: 1 },
+  calPoster: { width: 58, height: 87, borderRadius: 10, backgroundColor: C.petrol,
+    borderColor: C.border, borderWidth: 1 },
   finaleBadge: { position: "absolute", top: 6, left: 6, backgroundColor: "#050508d9",
-    borderColor: "#c9974f", borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
-  finaleText: { color: "#e8c07a", fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
-});
+    borderColor: C.amber, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  finaleText: { color: C.amberLight, fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
+}); }
