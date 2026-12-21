@@ -348,7 +348,7 @@ function ThemeBackground() {
   );
 }
 const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
-const TABS = ["Hoje", "Buscar", "Prêmios", "Social", "Perfil"];
+const TABS = ["Hoje", "Buscar", "Premiações", "Social", "Perfil"];
 const PROVIDERS = [
   { name: "Netflix", id: 8, url: "https://www.netflix.com/search?q=" },
   { name: "Prime Video", id: 119, url: "https://www.primevideo.com/search/ref=atv_nb_sr?phrase=" },
@@ -1591,6 +1591,35 @@ const AWARDS = [
   }
 ];
 
+// Logos sociais desenhados no app (glifos limpos, sem imagem de terceiros):
+// Instagram = quadrado arredondado + círculo + ponto; X = letra 𝕏.
+function SocialButtons({ instagram, x, colors }) {
+  const clean = (h) => String(h || "").replace("@", "").trim();
+  const btn = { width: 46, height: 46, borderRadius: 23, alignItems: "center",
+    justifyContent: "center", backgroundColor: colors.card,
+    borderColor: colors.border, borderWidth: 1 };
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "center", gap: 12, marginVertical: 6 }}>
+      {clean(instagram) ? (
+        <Pressable style={btn} accessibilityLabel={"Abrir Instagram de @" + clean(instagram)}
+          onPress={() => Linking.openURL("https://instagram.com/" + clean(instagram))}>
+          <View style={{ width: 24, height: 24, borderRadius: 7, borderWidth: 2.2,
+            borderColor: colors.bone, alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: 11, height: 11, borderRadius: 6, borderWidth: 2.2,
+              borderColor: colors.bone }} />
+            <View style={{ position: "absolute", top: 2.5, right: 2.5, width: 3.5,
+              height: 3.5, borderRadius: 2, backgroundColor: colors.bone }} />
+          </View>
+        </Pressable>) : null}
+      {clean(x) ? (
+        <Pressable style={btn} accessibilityLabel={"Abrir X de @" + clean(x)}
+          onPress={() => Linking.openURL("https://x.com/" + clean(x))}>
+          <Text style={{ color: colors.bone, fontSize: 22, fontWeight: "900",
+            lineHeight: 26 }}>𝕏</Text>
+        </Pressable>) : null}
+    </View>);
+}
+
 export default function App() {
   const [tab, setTab] = useState("Buscar");
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
@@ -1814,12 +1843,90 @@ export default function App() {
     }
     return [...map.values()];
   }
-  // Episódios regulares (temporada > 0) já marcados como assistidos.
+  // Episódios assistidos VÁLIDOS. A contagem antiga somava toda chave
+  // "ep-" do estado — inclusive episódios-fantasma gravados quando marcar
+  // temporada usava a lista de episódios de outra série (loadSeasonEpisodes
+  // filtrava só pelo nº da temporada): episódio além do tamanho da
+  // temporada ou de temporada inexistente inflava episódios/XP/nível.
+  // Aqui: temporada > 0, sem duplicar, dentro do tamanho real da
+  // temporada (quando conhecido) e no máximo os já lançados por série.
+  function seasonCountsFor(id) {
+    const seasons = releasedInfo[id]?.seasons ||
+      titleMeta["tv-" + id]?.seasons || null;
+    if (!seasons || !seasons.length) return null;
+    const map = {};
+    seasons.forEach((sn) => { if (sn.count > 0) map[sn.n] = sn.count; });
+    return Object.keys(map).length ? map : null;
+  }
+  function validEpisodeEntries(state) {
+    const st = state || myStateRef.current;
+    const seen = new Set();
+    const bySeries = {};
+    for (const [k, v] of Object.entries(st)) {
+      const m = k.match(/^ep-(\d+)-(\d+)-(\d+)$/);
+      if (!m || !v.watched) continue;
+      const id = Number(m[1]), season = Number(m[2]), ep = Number(m[3]);
+      if (season === 0 || ep === 0) continue;
+      const norm = id + "-" + season + "-" + ep;
+      if (seen.has(norm)) continue;
+      seen.add(norm);
+      const counts = seasonCountsFor(id);
+      if (counts && (!counts[season] || ep > counts[season])) continue;
+      const last = releasedInfo[id]?.last;
+      if (last && last.season_number > 0 &&
+          (season > last.season_number ||
+           (season === last.season_number && ep > last.episode_number))) continue;
+      (bySeries[id] = bySeries[id] || []).push([k, v, season, ep]);
+    }
+    const out = [];
+    for (const [id, list] of Object.entries(bySeries)) {
+      list.sort((a, b) => a[2] - b[2] || a[3] - b[3]);
+      const released = releasedInfo[id]?.releasedCount;
+      const capped = released > 0 ? list.slice(0, released) : list;
+      capped.forEach(([k, v]) => out.push([k, v]));
+    }
+    return out;
+  }
+  // Limpeza única dos episódios-fantasma: quando os metadados da série
+  // chegam, remove do estado (e sincroniza) as chaves impossíveis.
+  // Progresso real não é tocado.
+  function prunePhantomEpisodes() {
+    const st = myStateRef.current;
+    const bad = Object.keys(st).filter((k) => {
+      const m = k.match(/^ep-(\d+)-(\d+)-(\d+)$/);
+      if (!m || Number(m[2]) === 0) return false;
+      const counts = seasonCountsFor(Number(m[1]));
+      return counts && (!counts[Number(m[2])] ||
+        Number(m[3]) > counts[Number(m[2])]);
+    });
+    if (!bad.length) return;
+    const next = { ...st };
+    bad.forEach((k) => delete next[k]);
+    myStateRef.current = next;
+    setMyState(next);
+    AsyncStorage.setItem("binge_my_state", JSON.stringify(next)).catch(() => {});
+    pushState(next);
+  }
   function watchedEpisodeCount(id) {
-    return Object.keys(myState).filter((k) => {
-      const m = k.match(/^ep-(\d+)-(\d+)-\d+$/);
-      return m && Number(m[1]) === Number(id) && Number(m[2]) > 0 && myState[k].watched;
-    }).length;
+    return validEpisodeEntries().filter(([k]) =>
+      Number(k.split("-")[1]) === Number(id)).length;
+  }
+  // Quero ver lógico: começou a ver (filme assistido, série assistida ou
+  // qualquer episódio marcado), sai do Quero ver automaticamente. O
+  // registro continua guardado: desmarcar tudo faz voltar ao Quero ver.
+  function hasStarted(x) {
+    if (!x || typeof x === "string") return false;
+    if (myStateRef.current[x.media_type + "-" + x.id]?.watched) return true;
+    if (x.media_type !== "tv") return false;
+    return Object.keys(myStateRef.current).some((k) => {
+      const m = k.match(/^ep-(\d+)-\d+-\d+$/);
+      return m && Number(m[1]) === Number(x.id) &&
+        myStateRef.current[k].watched;
+    });
+  }
+  function wantToWatchList() {
+    return savedRef.current.filter((x) =>
+      typeof x !== "string" && !hasStarted(x));
   }
   // Regra do "Assistindo · Próximo": a série só fica em cima se tiver
   // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
@@ -2310,7 +2417,7 @@ export default function App() {
         setMyState(stateNext);
         await AsyncStorage.setItem("binge_my_state", JSON.stringify(stateNext));
       }
-      setAuthMsg(`Sincronizado: ${merged.length} em Quero ver e sua biblioteca atualizada.`);
+      setAuthMsg(`Sincronizado: ${merged.filter((x) => !hasStarted(x)).length} em Quero ver e sua biblioteca atualizada.`);
     } catch (e) { setAuthMsg("Login feito, mas a sincronização falhou: " + e.message); }
   }
 
@@ -2641,7 +2748,7 @@ export default function App() {
         myStateRef.current[k].watched;
     }).length;
     const cached = nextEpRef.current[seriesId];
-    if (cached && cached.done === done) return cached;
+    if (cached && cached.done === done && cached.name) return cached;
     if (releasedCount && done >= releasedCount) {
       if (cached) updateNextEpisode(seriesId, null);
       return null;
@@ -2715,8 +2822,11 @@ export default function App() {
         } catch(e) {}
       }));
     }
-    if (Object.keys(infoBatch).length)
+    if (Object.keys(infoBatch).length) {
       setReleasedInfo(m => ({ ...m, ...infoBatch }));
+      // Com as temporadas reais em mãos, limpa episódios-fantasma.
+      setTimeout(prunePhantomEpisodes, 0);
+    }
     // Filmes da biblioteca/Quero ver com estreia de hoje em diante.
     const today = new Date().toISOString().slice(0, 10);
     const movies = libraryTitles().filter(x=>x.media_type==="movie" &&
@@ -2813,6 +2923,7 @@ export default function App() {
     }
     const finishFx = () => setTimeout(() => setMarking(null),
       prefs.animations ? 460 : 0);
+    setTimeout(() => setMarking((m) => (m && m.id === series.id ? null : m)), 3000);
     const applyMark = (ep, runtime) => {
       const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
       const base = myStateRef.current;
@@ -2826,15 +2937,30 @@ export default function App() {
       postActivity("watched", { ...series, media_type: "tv" },
         { season: ep.season_number, episode: ep.episode_number,
           ep_name: ep.name || nextEpRef.current[series.id]?.name || "" });
-      updateNextEpisode(series.id, null);
+      // Próximo episódio na hora (T/E no card), sem recarregar tudo:
+      // mesmo temporada se houver, senão o primeiro da próxima.
+      const doneNow = doneBefore + 1;
+      if (doneNow >= total) {
+        updateNextEpisode(series.id, null);
+      } else {
+        const counts = seasonCountsFor(series.id) || {};
+        const nextEp = counts[ep.season_number] &&
+            ep.episode_number < counts[ep.season_number]
+          ? { season: ep.season_number, episode: ep.episode_number + 1 }
+          : { season: ep.season_number + 1, episode: 1 };
+        updateNextEpisode(series.id,
+          { ...nextEp, name: "", done: doneNow });
+        // Nome do episódio em segundo plano, só desta série.
+        resolveNextEpisode(series.id, null, total).catch(() => {});
+      }
       finishFx();
-      loadCalendar(true);
       return true;
     };
     try {
       // Caminho rápido: o card já sabe qual é o próximo episódio.
       const known = nextEpRef.current[series.id];
-      if (known && known.done === doneBefore) {
+      if (known && known.done === doneBefore &&
+          !myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.watched) {
         applyMark({ season_number: known.season, episode_number: known.episode },
           myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.runtime || 45);
         return;
@@ -3153,7 +3279,7 @@ export default function App() {
   // Números reais que alimentam as Conquistas.
   function achievementStats() {
     const entries = Object.entries(myState);
-    const epWatched = entries.filter(([k, v]) => k.startsWith("ep-") && v.watched);
+    const epWatched = validEpisodeEntries(myState);
     const movieWatched = entries.filter(([k, v]) => k.startsWith("movie-") && v.watched);
     const epSeries = new Set(epWatched.map(([k]) => k.split("-")[1]));
     const seriesWhole = entries.filter(([k, v]) => k.startsWith("tv-") && v.watched &&
@@ -3441,12 +3567,20 @@ export default function App() {
   }
   // Episódios de uma temporada (carrega do TMDB se ainda não estiverem aqui).
   async function loadSeasonEpisodes(seriesId, seasonNumber) {
-    const have = episodes.filter((ep) => ep.season_number === seasonNumber);
+    // A lista "episodes" é da série aberta; sem conferir a série, marcar
+    // temporada gravava episódios de outra série sob este id (fantasmas
+    // que inflavam a contagem). Cache por série+temporada resolve.
+    const cacheKey = seriesId + "-" + seasonNumber;
+    const cached = seasonCacheRef.current[cacheKey];
+    if (cached && cached.length) return cached;
+    const have = detail && Number(detail.id) === Number(seriesId)
+      ? episodes.filter((ep) => ep.season_number === seasonNumber) : [];
     if (have.length) return have;
     setSeasonLoading(seasonNumber);
     try {
       const sd = await tmdb(`/tv/${seriesId}/season/${seasonNumber}`);
       const eps = sd.episodes || [];
+      seasonCacheRef.current[cacheKey] = eps;
       setEpisodes((prev) => {
         const keys = new Set(prev.map((e) => e.season_number + "-" + e.episode_number));
         return [...prev, ...eps.filter((e) => !keys.has(e.season_number + "-" + e.episode_number))];
@@ -3523,7 +3657,7 @@ export default function App() {
     const type = item.media_type;
     const otherType = type === "tv" ? "movie" : "tv";
     const [d, credits, providers, videos, similar, recommended, images] = await Promise.all([
-      tmdb(`/${type}/${item.id}?append_to_response=keywords`), tmdb(`/${type}/${item.id}/credits`),
+      tmdb(`/${type}/${item.id}?append_to_response=keywords,release_dates`), tmdb(`/${type}/${item.id}/credits`),
       tmdb(`/${type}/${item.id}/watch/providers`),
       tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/similar`).catch(() => ({ results: [] })),
@@ -4022,9 +4156,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Pressable style={s.bigGhost} onPress={async () => {
                 setAwardMedia({});
                 await AsyncStorage.removeItem("binge_award_media").catch(() => {});
-                Alert.alert("Cache limpo", "Os pôsteres de Prêmios serão buscados de novo ao abrir a aba.");
+                Alert.alert("Cache limpo", "Os pôsteres de Premiações serão buscados de novo ao abrir a aba.");
               }}>
-              <Text style={s.bigGhostText}>Limpar cache de pôsteres (Prêmios)</Text>
+              <Text style={s.bigGhostText}>Limpar cache de pôsteres (Premiações)</Text>
               <Text style={s.amber}>›</Text>
             </Pressable>
             {session ? (
@@ -4223,10 +4357,16 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             const mine = myState[detail.media_type + "-" + detail.id] || {};
             return (<>
 <View style={[s.row,{flexWrap:"nowrap"}]}>
-                <Pressable style={[s.smallBtn, savedIds.includes(detail.media_type + "-" + detail.id) && s.actionOn]}
-                  onPress={() => toggleSaved(detail)}>
-                  <Text style={s.smallBtnText}>{savedIds.includes(detail.media_type + "-" + detail.id) ? "✓ Quero ver" : "＋ Quero ver"}</Text>
-                </Pressable>
+                {(() => { const started = hasStarted(detail);
+                  const inWant = savedIds.includes(detail.media_type + "-" + detail.id) && !started;
+                  return (
+                <Pressable style={[s.smallBtn, inWant && s.actionOn]}
+                  onPress={() => started
+                    ? Alert.alert("Já saiu do Quero ver 🎬",
+                        "Como você já começou, este título saiu do Quero ver automaticamente. Se desmarcar tudo, ele volta para lá.")
+                    : toggleSaved(detail)}>
+                  <Text style={s.smallBtnText}>{started ? "▶ Começou" : inWant ? "✓ Quero ver" : "＋ Quero ver"}</Text>
+                </Pressable>); })()}
                 <Pressable style={[s.smallBtn, mine.watched && s.actionOn]}
                   onPress={() => updateMy(detail, { watched: !mine.watched })}>
                   <Text style={s.smallBtnText}>{mine.watched ? "✓ Assistido" : "Assistido"}</Text>
@@ -4284,7 +4424,56 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={[s.sub,{textAlign:"center"}]}>
               Toque num logo para abrir a busca do título no streaming.
             </Text>
-          </> : null}
+          </> : (!detail.person ? (() => {
+            const regionName = ({PT:"Portugal",BR:"Brasil",US:"EUA",GB:"Reino Unido",ES:"Espanha"})[prefs.region] || prefs.region;
+            const today = new Date().toISOString().slice(0, 10);
+            const fmt = (d) => d.split("-").reverse().join("/");
+            const daysTo = (d) => Math.ceil(
+              (new Date(d + "T12:00:00") - new Date(today + "T12:00:00")) / 86400000);
+            let title2 = null, body2 = null;
+            if (detail.media_type === "movie") {
+              const rel = (detail.release_dates?.results || [])
+                .find((r) => r.iso_3166_1 === prefs.region);
+              const dates = (rel?.release_dates || [])
+                .map((r) => ({ type: r.type, date: String(r.release_date || "").slice(0, 10) }))
+                .filter((r) => r.date).sort((a, b) => a.date.localeCompare(b.date));
+              const theatrical = dates.filter((r) => r.type === 2 || r.type === 3);
+              const digital = dates.filter((r) => r.type === 4 || r.type === 5 || r.type === 6);
+              const release = detail.release_date || theatrical[0]?.date || "";
+              if (release && release > today) {
+                title2 = "🎬 Estreia nos cinemas";
+                body2 = `Estreia em ${fmt(release)}` +
+                  (daysTo(release) > 0 ? ` · em ${daysTo(release)} dia(s)` : "") +
+                  `. Ainda não está em streaming em ${regionName}.`;
+              } else if (theatrical.length &&
+                  !digital.some((r) => r.date <= today)) {
+                title2 = "🍿 Em cartaz nos cinemas";
+                body2 = `Por enquanto só no cinema em ${regionName} — ainda não chegou ao streaming.`;
+              } else if (release && daysTo(release) >= -120) {
+                title2 = "🍿 Em cartaz nos cinemas";
+                body2 = `Lançado em ${fmt(release)} e ainda sem streaming em ${regionName} — deve estar em cartaz nos cinemas.`;
+              } else {
+                title2 = "Onde assistir";
+                body2 = `Sem streaming em ${regionName} por enquanto.`;
+              }
+            } else {
+              const first = detail.first_air_date || "";
+              const next = detail.next_episode_to_air;
+              if (first && first > today) {
+                title2 = "🎬 Ainda vai estrear";
+                body2 = `Estreia em ${fmt(first)}` +
+                  (daysTo(first) > 0 ? ` · em ${daysTo(first)} dia(s)` : "") + ".";
+              } else {
+                title2 = "Onde assistir";
+                body2 = `Sem streaming em ${regionName} por enquanto.` +
+                  (next?.air_date ? ` Próximo episódio: T${next.season_number} E${next.episode_number} em ${fmt(next.air_date)}.` : "");
+              }
+            }
+            return (<>
+              <Text style={s.h2}>{title2}</Text>
+              <Text style={[s.body, { textAlign: "center" }]}>{body2}</Text>
+            </>);
+          })() : null)}
           {detail.images?.length ? <>
             <Text style={s.h2}>Imagens ({detail.images.length})</Text>
             <Text style={s.sub}>Toque numa imagem para usar como fundo do perfil. Segure para abrir e salvar no telefone.</Text>
@@ -4613,7 +4802,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v19:12</Text>
+        <Text style={s.brand}>● Binge Theory · v19:35</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -4649,7 +4838,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             {tab === "Hoje" && (<>
               <Text style={s.sub}>Sua maratona, suas regras.</Text>
               <View style={s.row}>
-                <Text style={s.pill}>{saved.length} em Quero ver</Text>
+                <Text style={s.pill}>{wantToWatchList().length} em Quero ver</Text>
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="tv").length} séries</Text>
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
@@ -4713,8 +4902,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 if(pool.length) openDetail(pool[Math.floor(Math.random()*pool.length)]);
               }}><Text style={s.bigPrimaryText}>✨ O que assistir agora?</Text></Pressable>
               <Text style={s.h2}>Filmes — Para ver</Text>
-              {(()=>{ const toWatch = saved.filter(x=>typeof x!=="string" &&
-                  x.media_type==="movie" && !(myState["movie-"+x.id]||{}).watched);
+              {(()=>{ const toWatch = wantToWatchList().filter(x=>x.media_type==="movie");
                 if (toWatch.length===0) return (
                   <View style={s.emptyCard}>
                     <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>✓</Text></View>
@@ -4787,7 +4975,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           </Pressable>))}
                       </View>)); })()}
             </>)}
-            {tab === "Prêmios" && (<>
+            {tab === "Premiações" && (<>
               <Text style={s.sub}>Toque numa premiação para abrir as categorias. Marque o que já viu e faça seu bolão de quem vai ganhar.</Text>
               {AWARDS.map((a) => (
                 <View key={a.name} style={s.card}>
@@ -4927,7 +5115,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </View>
               {(() => {
                 const watchedEntries = Object.entries(myState).filter(([k,v]) => v.watched && !k.startsWith("award-"));
-                const epWatched = watchedEntries.filter(([k]) => k.startsWith("ep-"));
+                const epWatched = validEpisodeEntries(myState);
                 const movieWatched = watchedEntries.filter(([k]) => k.startsWith("movie-"));
                 const seriesWatched = watchedEntries.filter(([k]) => k.startsWith("tv-") &&
                   !epWatched.some(([ek]) => ek.startsWith("ep-" + k.slice(3) + "-")));
@@ -4974,10 +5162,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <Text style={s.actionText}>{editingProfile?"Fechar edição":"✏️ Editar perfil"}</Text>
                   </Pressable>
                   {profile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{profile.bio}</Text> : null}
-                  <View style={[s.row,{justifyContent:"center"}]}>
-                    {profile.instagram ? <Pressable onPress={()=>Linking.openURL("https://instagram.com/"+profile.instagram.replace("@",""))}><Text style={s.pill}>Instagram ↗</Text></Pressable> : null}
-                    {profile.x ? <Pressable onPress={()=>Linking.openURL("https://x.com/"+profile.x.replace("@",""))}><Text style={s.pill}>X ↗</Text></Pressable> : null}
-                  </View>
+                  <SocialButtons instagram={profile.instagram} x={profile.x} colors={C} />
                   <View style={s.levelCard}>
                     <View style={[s.row,{flexWrap:"nowrap",alignItems:"center"}]}>
                       <View style={{width:54,height:54,borderRadius:27,
@@ -5796,14 +5981,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 {vp.display_name || vp.username}</Text>
               <Text style={[s.sub, { textAlign: "center" }]}>@{vp.username}</Text>
               {vp.bio ? <Text style={[s.body, { textAlign: "center" }]}>{vp.bio}</Text> : null}
-              <View style={[s.row, { justifyContent: "center" }]}>
-                {vp.instagram_handle
-                  ? <Pressable onPress={() => Linking.openURL("https://instagram.com/" + vp.instagram_handle.replace("@", ""))}>
-                      <Text style={s.pill}>Instagram ↗</Text></Pressable> : null}
-                {vp.x_handle
-                  ? <Pressable onPress={() => Linking.openURL("https://x.com/" + vp.x_handle.replace("@", ""))}>
-                      <Text style={s.pill}>X ↗</Text></Pressable> : null}
-              </View>
+              <SocialButtons instagram={vp.instagram_handle} x={vp.x_handle} colors={C} />
               {session?.user?.id !== vp.id ? (
                 <Pressable style={s.bigPrimary} onPress={() => toggleFollow(vp)}>
                   <Text style={s.bigPrimaryText}>
@@ -5919,9 +6097,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               onPress={() => goTab(t)} accessibilityLabel={t}>
               <Text style={s.tabIcon}>
                 {{ "Hoje": "⌂", "Calendário": "▦", "Buscar": "⌕",
-                   "Prêmios": "★", "Social": "◎", "Perfil": "◉" }[t]}
+                   "Premiações": "★", "Social": "◎", "Perfil": "◉" }[t]}
               </Text>
-              <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1}>{t}</Text>
+              <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
             </Pressable>
           ))}
         </Glass>
@@ -6010,12 +6188,12 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
   tabbar: { flex: 1, flexDirection: "row", borderRadius: L.dock, padding: 6,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  tab: { flex: 1, minHeight: 52, borderRadius: L.dock >= 999 ? 999 : Math.max(8, L.dock - 6), alignItems: "center",
+  tab: { flex: 1, minHeight: 60, borderRadius: L.dock >= 999 ? 999 : Math.max(8, L.dock - 6), alignItems: "center",
     justifyContent: "center", paddingHorizontal: 1, gap: 1 },
   tabOn: { backgroundColor: C.actionOn,
     borderColor: C.amber, borderWidth: 1 },
-  tabIcon: { color: C.amberLight, fontSize: 17, fontWeight: "700", lineHeight: 20 },
-  tabText: { color: C.muted, fontWeight: "700", fontSize: 10, lineHeight: 13 },
+  tabIcon: { color: C.amberLight, fontSize: 22, fontWeight: "700", lineHeight: 25 },
+  tabText: { color: C.muted, fontWeight: "800", fontSize: 11.5, lineHeight: 15 },
   tabTextOn: { color: C.bone },
   castCard: { width: 110, marginRight: 12 },
   castPhoto: { width: 110, height: 140, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
