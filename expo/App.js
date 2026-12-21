@@ -1307,6 +1307,21 @@ export default function App() {
     }
     return [...map.values()];
   }
+  // Episódios regulares (temporada > 0) já marcados como assistidos.
+  function watchedEpisodeCount(id) {
+    return Object.keys(myState).filter((k) => {
+      const m = k.match(/^ep-(\d+)-(\d+)-\d+$/);
+      return m && Number(m[1]) === Number(id) && Number(m[2]) > 0 && myState[k].watched;
+    }).length;
+  }
+  // Regra do "Assistindo · Próximo": a série só fica em cima se tiver
+  // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
+  // ela sai daí e fica só no "Em breve" com o próximo a lançar.
+  function hasPendingReleasedEpisode(x) {
+    const info = releasedInfo[x.id];
+    if (!info || !info.releasedCount) return false;
+    return watchedEpisodeCount(x.id) < info.releasedCount;
+  }
 
   useEffect(() => {
     AsyncStorage.multiGet(["binge_sb_key","binge_session","binge_my_state","binge_lists","binge_profile","binge_guest","binge_blocked","binge_reported"]).then((pairs) => {
@@ -1943,8 +1958,23 @@ export default function App() {
     const out = [];
     for (const x of tvs) {
 try { const d = await tmdb(`/tv/${x.id}`);
-        setReleasedInfo(m=>({...m,[x.id]:{released:!!d.last_episode_to_air,
-          total:d.number_of_episodes||0,last:d.last_episode_to_air,next:d.next_episode_to_air}}));
+        // Quantos episódios já foram lançados de verdade. O
+        // number_of_episodes inclui episódio futuro (ex.: Nocturne 10 no
+        // total, mas só 9 lançados e o T1E10 ainda por sair), então o
+        // lançado sai das temporadas + último episódio que foi ao ar.
+        const last = d.last_episode_to_air;
+        const next = d.next_episode_to_air;
+        const fullSeasonsBefore = (seasonNumber) => (d.seasons || [])
+          .filter((sn) => sn.season_number > 0 && sn.season_number < seasonNumber)
+          .reduce((acc, sn) => acc + (sn.episode_count || 0), 0);
+        let releasedCount = 0;
+        if (last && last.season_number > 0) {
+          releasedCount = fullSeasonsBefore(last.season_number) + (last.episode_number || 0);
+        } else if (next && next.season_number > 0) {
+          releasedCount = fullSeasonsBefore(next.season_number) + Math.max(0, (next.episode_number || 1) - 1);
+        }
+        setReleasedInfo(m=>({...m,[x.id]:{released:releasedCount>0,releasedCount,
+          total:d.number_of_episodes||0,last,next}}));
         if (d.next_episode_to_air) out.push({ id: x.id, media_type: "tv", title: d.name, poster_path: d.poster_path,
           season_number: d.next_episode_to_air.season_number,
           episode_number: d.next_episode_to_air.episode_number,
@@ -2809,8 +2839,8 @@ onPress={async()=>{
   return (
     <SafeAreaView style={s.root}>
       <StatusBar style="light" />
-      <View style={s.pad}>
-        <Text style={s.brand}>● Binge Theory · v22:19</Text>
+      <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
+        <Text style={s.brand}>● Binge Theory · v12:01</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -2820,7 +2850,7 @@ onPress={async()=>{
             <View style={s.row}>
               {[["movie","Filmes"],["tv","Séries"]].map(([v,label]) => (
                 <Pressable key={v} style={[s.genreChip, discoverType===v && s.pillOn]}
-                  onPress={() => setDiscoverType(v)}>
+                  onPress={() => { setDiscoverType(v); setGenreFilter(null); }}>
                   <Text style={s.actionText}>{label}</Text>
                 </Pressable>))}
             </View>
@@ -2836,14 +2866,16 @@ onPress={async()=>{
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
               <Text style={s.h2}>Assistindo · Próximo</Text>
-              {libraryTitles().filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).length===0
-                ? <Text style={s.body}>Salve uma série e marque episódios para continuar de onde parou aqui.</Text>
-                : libraryTitles().filter(x=>x.media_type==="tv" && releasedInfo[x.id]?.released).map(x=>{
-                    const done=Object.keys(myState).filter(k=>k.startsWith(`ep-${x.id}-`)&&myState[k].watched).length;
-                    const total=releasedInfo[x.id]?.total||done+1;
+              {(()=>{ const watching=libraryTitles().filter(x=>x.media_type==="tv" && hasPendingReleasedEpisode(x));
+                if (watching.length===0) return (
+                  <Text style={[s.body,{textAlign:"center"}]}>Nenhum episódio lançado esperando por você. Quando sair um novo das suas séries, ele aparece aqui.</Text>);
+                return (<>
+                  {watching.map(x=>{
+                    const done=watchedEpisodeCount(x.id);
+                    const total=releasedInfo[x.id]?.releasedCount||done+1;
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
                     return (<View key={"watch"+x.id} style={s.watchCard}>
-<Pressable onPress={()=>key&&openDetail(x)}>
+                      <Pressable onPress={()=>key&&openDetail(x)}>
                         {x.poster_path
                           ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
                           : <View style={[s.watchPoster,s.posterFallback]} />}
@@ -2851,14 +2883,15 @@ onPress={async()=>{
                       <Pressable style={{flex:1}} onPress={()=>key&&openDetail(x)}>
                         <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{x.title}</Text>
                         <Text style={s.body}>Próximo episódio para assistir</Text>
-                        <Text style={s.amber}>{done}/{total} episódios</Text>
-<View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                        <Text style={s.amber}>{done}/{total} episódios lançados</Text>
+                        <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </Pressable>
                       <Pressable style={s.checkBtn} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
                         <Text style={{color:"#c9974f",fontWeight:"800",fontSize:20}}>✓</Text></Pressable>
                     </View>);})}
-              <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
+                  <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.</Text>
+                </>); })()}
               <Text style={s.h2}>Em breve</Text>
               {calendar.length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
@@ -3350,24 +3383,25 @@ onPress={async()=>{
           </ScrollView>
         )}
       </View>
-      {tab === "Buscar" && !query && (<>
-      <View style={{flexDirection:"row",flexWrap:"wrap",paddingHorizontal:16,gap:8}}>
-        {(discoverType==="tv"
-          ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Romance",10749],["Animação",16]]
-          : [["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]]
-        ).map(([label,id])=>(
-          <Pressable key={label} style={[s.genreChip,genreFilter===id&&s.pillOn]}
-            onPress={async()=>{ setGenreFilter(id);
-              if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
-                setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
-              else if(key) loadTrending();
-}}><Text style={s.actionText}>{label}</Text></Pressable>))}
-      </View>
-      </>)}
+      {tab === "Buscar" && !query && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{flexDirection:"row",paddingHorizontal:16,gap:8,paddingVertical:6}}>
+          {(discoverType==="tv"
+            ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Romance",10749],["Animação",16]]
+            : [["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]]
+          ).map(([label,id])=>(
+            <Pressable key={label} style={[s.genreChip,{marginRight:0},genreFilter===id&&s.pillOn]}
+              onPress={async()=>{ setGenreFilter(id); setSearchHasMore(false);
+                if(id&&key){ const r=await tmdb(`/discover/${discoverType==="movie"?"movie":"tv"}?with_genres=${id}&sort_by=popularity.desc`);
+                  setItems((r.results||[]).map(x=>({...x,media_type:discoverType}))); }
+                else if(key) loadTrending();
+              }}><Text style={s.actionText}>{label}</Text></Pressable>))}
+        </ScrollView>
+      )}
       {tab === "Buscar" && !query && !genreFilter && (
-        <ScrollView contentContainerStyle={s.pad}>
+        <ScrollView contentContainerStyle={[s.pad,{paddingTop:6}]}>
           {sections.map((sec) => (
-            <View key={sec.title}>
+            <View key={sec.title} style={{marginBottom:22}}>
               <Text style={s.h2}>{sec.title}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {sec.items.map((x) => (
@@ -3382,12 +3416,14 @@ onPress={async()=>{
             </View>))}
         </ScrollView>
       )}
-      {tab === "Buscar" && !!query && (
+      {tab === "Buscar" && (!!query || genreFilter) && (
         <FlatList data={items} keyExtractor={(x) => x.media_type + x.id} numColumns={3}
             contentContainerStyle={s.grid}
             ListEmptyComponent={loading
               ? <ActivityIndicator color={C.amber} size="large" />
-              : <Text style={[s.body,{textAlign:"center"}]}>Nada encontrado para "{query}". Confira a grafia ou tente o título original em inglês.</Text>}
+              : <Text style={[s.body,{textAlign:"center"}]}>{query
+                  ? `Nada encontrado para "${query}". Confira a grafia ou tente o título original em inglês.`
+                  : "Nada neste gênero por aqui. Toque em Todos para voltar."}</Text>}
             ListFooterComponent={searchHasMore ? (
               <Pressable style={s.bigGhost} onPress={loadMoreSearch}>
                 <Text style={[s.bigGhostText,{textAlign:"center"}]}>{loading ? "Carregando…" : "Carregar mais resultados"}</Text>
