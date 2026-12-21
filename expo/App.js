@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, Platform, Pressable, SafeAreaView, Share,
+  ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, PanResponder, Platform, Pressable, SafeAreaView, Share,
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -99,20 +99,54 @@ const THEMES = {
 const DEFAULT_PREFS = { theme: "ambar", ratingScale: 5, ratingSymbol: "star",
   animations: true, hideSpoilers: true, originalTitles: false,
   region: "PT", notifications: false };
+// Níveis 1 a 100 do Perfil, calculados pelo que foi assistido:
+// episódio = 10 XP, filme = 25 XP (dura ~2,5 episódios), série marcada
+// inteira sem episódios individuais = 100 XP. A curva é longa de
+// propósito: o XP acumulado para o nível L é 90*(L-1) + 4*(L-1)^2,2.
+// Nível 100 pede ~107 mil XP (~10.700 episódios ou ~4.300 filmes);
+// quem tem ~1.600 episódios fica por volta do nível 39, não em 100%.
+const LEVEL_BANDS = [
+  "Figurante Dedicado",            // 1–10
+  "Caçador de Trailers",           // 11–20
+  "Maratonista do Sofá",           // 21–30
+  "Crítico de Boteco",             // 31–40
+  "Diretor de Maratonas",          // 41–50
+  "Mestre da Pipoca",              // 51–60
+  "Lenda da Sessão da Meia-Noite", // 61–70
+  "Imperador do Streaming",        // 71–80
+  "Oráculo da Sétima Arte",        // 81–90
+  "Divindade do Cinema",           // 91–100
+];
+function xpForLevel(level) {
+  const n = Math.max(0, Math.min(100, level) - 1);
+  return Math.round(90 * n + 4 * Math.pow(n, 2.2));
+}
+function levelFromXp(xp) {
+  let level = 1;
+  while (level < 100 && xp >= xpForLevel(level + 1)) level += 1;
+  const current = xpForLevel(level);
+  const next = level >= 100 ? current : xpForLevel(level + 1);
+  const progress = level >= 100 ? 1
+    : Math.max(0, Math.min(1, (xp - current) / Math.max(1, next - current)));
+  return { level, band: LEVEL_BANDS[Math.floor((level - 1) / 10)],
+    current, next, progress, remaining: Math.max(0, next - xp) };
+}
 let CURRENT_THEME = THEMES.ambar;
 const C = THEMES.ambar;
 // Liquid Glass: superfície translúcida com blur real (expo-blur) e borda
 // luminosa. Sem o módulo (ex.: Expo Go antigo), cai para vidro fosco sólido.
-function Glass({ style, children, intensity = 55 }) {
+function Glass({ style, children, intensity = 55, pointerEvents }) {
   const T = CURRENT_THEME;
   const glassStyle = [{ overflow: "hidden",
     backgroundColor: T.glass,
     borderColor: T.glassBorder, borderWidth: 1 }, style];
   if (BlurView) {
-    return (<BlurView intensity={intensity} tint={T.dark ? "dark" : "light"} style={glassStyle}>
+    return (<BlurView intensity={intensity} tint={T.dark ? "dark" : "light"}
+      style={glassStyle} pointerEvents={pointerEvents}>
       {children}</BlurView>);
   }
-  return (<View style={[glassStyle, { backgroundColor: T.glassSolid }]}>
+  return (<View style={[glassStyle, { backgroundColor: T.glassSolid }]}
+    pointerEvents={pointerEvents}>
     {children}</View>);
 }
 const TMDB_PROXY = "https://dogowonjwimyvlhriqts.supabase.co/functions/v1/tmdb";
@@ -1392,6 +1426,24 @@ export default function App() {
   const detailAnim = useRef(new Animated.Value(1)).current;
   const prevTabRef = useRef(tab);
   const tabDirRef = useRef(1);
+  const swipeX = useRef(new Animated.Value(0)).current;
+  // Voltar arrastando da borda esquerda para a direita (swipe-back).
+  // Só captura gesto horizontal que começa na borda (x < 28), para não
+  // brigar com a rolagem vertical nem com os carrosséis horizontais.
+  function swipeBack(onBack, follow) {
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (e, g) =>
+        e.nativeEvent.pageX - g.dx < 28 && g.dx > 22 &&
+        Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+      onPanResponderMove: (e, g) => { if (follow) swipeX.setValue(Math.max(0, g.dx)); },
+      onPanResponderRelease: (e, g) => {
+        if (g.dx > 72 || g.vx > 0.55) { swipeX.setValue(0); onBack(); }
+        else Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start();
+      },
+      onPanResponderTerminate: () =>
+        Animated.spring(swipeX, { toValue: 0, useNativeDriver: true }).start(),
+    });
+  }
   // Transição suave entre abas: fade + deslize na direção da troca.
   useEffect(() => {
     const prev = prevTabRef.current;
@@ -1404,16 +1456,13 @@ export default function App() {
       easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [tab]);
   useEffect(() => {
+    swipeX.setValue(0);
     if (!detail) return;
     detailAnim.setValue(prefs.animations ? 0 : 1);
     Animated.timing(detailAnim, { toValue: 1, duration: prefs.animations ? 300 : 0,
       easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [detail?.id, detail?.media_type, detail?.person]);
   function goTab(t) { setTab(t); }
-  function focusSearch() {
-    setTab("Buscar");
-    setTimeout(() => { try { searchInputRef.current?.focus(); } catch (e) {} }, 320);
-  }
   useEffect(() => { myStateRef.current = myState; }, [myState]);
   useEffect(() => { savedRef.current = saved; }, [saved]);
   useEffect(() => { profileRef.current = profile; }, [profile]);
@@ -2712,13 +2761,35 @@ try { const d = await tmdb(`/tv/${x.id}`);
       return;
     }
     const type = item.media_type;
-    const [d, credits, providers, videos, similar, images] = await Promise.all([
+    const [d, credits, providers, videos, similar, recommended, images] = await Promise.all([
       tmdb(`/${type}/${item.id}`), tmdb(`/${type}/${item.id}/credits`),
       tmdb(`/${type}/${item.id}/watch/providers`),
       tmdb(`/${type}/${item.id}/videos`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/similar`).catch(() => ({ results: [] })),
+      tmdb(`/${type}/${item.id}/recommendations`).catch(() => ({ results: [] })),
       tmdb(`/${type}/${item.id}/images?include_image_language=pt,en,null`).catch(() => ({ backdrops: [], posters: [] })),
     ]);
+    // Semelhantes: junta similar + recommendations do TMDB, tira ruído
+    // (sem pôster, sem nota, o próprio título) e ordena por gênero em
+    // comum + popularidade + recência — recentes e populares primeiro.
+    const genreIds = new Set((d.genres || []).map((g) => g.id));
+    const similarSeen = new Map();
+    [...(recommended.results || []), ...(similar.results || [])].forEach((x) => {
+      if (x.id !== item.id && x.poster_path && (x.vote_average || 0) > 0 &&
+          !similarSeen.has(x.id)) similarSeen.set(x.id, x);
+    });
+    const similarScore = (x) => {
+      const shared = (x.genre_ids || []).filter((g) => genreIds.has(g)).length;
+      const date = x.release_date || x.first_air_date || "";
+      const ageDays = date
+        ? (Date.now() - new Date(date + "T00:00:00").getTime()) / 864e5 : 9999;
+      const recency = ageDays < 0 ? 25 : Math.max(0, 30 * (1 - ageDays / 1825));
+      return shared * 18 + Math.min(60, x.popularity || 0) + recency +
+        (x.vote_average || 0) * 2;
+    };
+    const similarRanked = [...similarSeen.values()]
+      .sort((a, b) => similarScore(b) - similarScore(a))
+      .slice(0, 12).map((x) => ({ ...x, media_type: type }));
     const trailer = (videos.results || []).find((v) => v.site === "YouTube" && v.type === "Trailer")
       || (videos.results || []).find((v) => v.site === "YouTube");
     const pt = (providers.results || {})[prefs.region] || {};
@@ -2726,7 +2797,7 @@ try { const d = await tmdb(`/tv/${x.id}`);
       ...(pt.flatrate || []).map((p) => p.provider_name + " · assinatura"),
       ...(pt.rent || []).map((p) => p.provider_name + " · alugar"),
       ...(pt.buy || []).map((p) => p.provider_name + " · comprar")])];
-    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: (similar.results||[]).slice(0,12).map(x=>({...x,media_type:type})),
+    setDetail({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: similarRanked,
 images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
     setShowAllImages(false); setCommunity([]);
@@ -2750,6 +2821,63 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     }
   }
 
+
+  // Lista completa de uma seção do Buscar ("Ver todos"). Renderizada
+  // na tela principal E na página do título — antes só existia no
+  // detalhe, então o botão não abria nada a partir do Buscar.
+  function renderSectionPage() {
+    if (!sectionPage) return null;
+    return (
+
+        <View style={s.episodeOverlay} {...swipeBack(() => setSectionPage(null)).panHandlers}>
+          <ScrollView contentContainerStyle={{padding:20,paddingTop:104,paddingBottom:110,gap:10}}
+            showsVerticalScrollIndicator={false}>
+            <View style={s.sectionHead}>
+              <Pressable onPress={() => setSectionPage(null)} accessibilityLabel="Voltar">
+                <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>‹</Text></Glass>
+              </Pressable>
+              <Text style={[s.h1,{flex:1}]}>{sectionPage.title}</Text>
+              <View style={{width:46}} />
+            </View>
+            <Text style={[s.sub,{textAlign:"center"}]}>
+              {sectionPage.title.startsWith("Estreia")
+                ? "Da estreia mais próxima para a mais distante"
+                : "Dos mais recentes aos mais antigos"} · {(sectionPage.allItems || []).length} títulos
+            </Text>
+            {(sectionPage.allItems || []).map((x) => {
+              const d = x.release_date || x.first_air_date || "";
+              const mmYyyy = d ? d.slice(5,7) + "/" + d.slice(0,4) : "";
+              const genre = GENRE_NAMES[(x.genre_ids || [])[0]] || "";
+              const countryCode = (x.origin_country || [])[0] || x.original_language || "";
+              const country = COUNTRY_NAMES[countryCode] || countryCode.toUpperCase();
+              const watched = !!(myState[x.media_type + "-" + x.id] || {}).watched ||
+                (x.media_type === "tv" && watchedEpisodeCount(x.id) > 0);
+              return (
+                <Pressable key={"all"+x.id} style={s.calRow}
+                  onPress={() => { setSectionPage(null); openDetail(x); }}>
+                  {x.poster_path
+                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
+                        style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                          borderColor:C.border,borderWidth:1}} />
+                    : <View style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                        alignItems:"center",justifyContent:"center"}}>
+                        <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
+                  <View style={{flex:1}}>
+                    <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
+                      {displayTitle(x)}</Text>
+                    <Text style={s.amber}>★ {(x.vote_average || 0).toFixed(1)}</Text>
+                    <Text style={s.sub}>
+                      {[mmYyyy, genre, country].filter(Boolean).join(" · ")}
+                    </Text>
+                    {watched ? <Text style={s.amber}>✓ Assistido</Text> : null}
+                  </View>
+                  <Text style={s.amber}>›</Text>
+                </Pressable>);
+            })}
+          </ScrollView>
+        </View>
+    );
+  }
 
   // Configurações (⚙ no Perfil): só itens reais do Binge Theory.
   function renderSettings() {
@@ -2791,18 +2919,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       aparencia: "Aparência", notificacoes: "Notificações",
       streaming: "Streaming e região", dados: "Dados", ajuda: "Ajuda e regras" };
     return (
-      <View style={s.episodeOverlay}>
-        <ScrollView contentContainerStyle={{padding:20,paddingTop:64,paddingBottom:110,gap:8}}
+      <View style={s.episodeOverlay}
+        {...swipeBack(() => setSettingsPage(settingsPage === "menu" ? null : "menu")).panHandlers}>
+        <ScrollView contentContainerStyle={{padding:20,paddingTop:104,paddingBottom:110,gap:8}}
           showsVerticalScrollIndicator={false}>
           <View style={s.sectionHead}>
             <Pressable accessibilityLabel="Voltar"
               onPress={() => setSettingsPage(settingsPage === "menu" ? null : "menu")}>
-              <Glass style={s.glassRound}><Text style={s.roundText}>‹</Text></Glass>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>‹</Text></Glass>
             </Pressable>
             <Text style={[s.h1,{flex:1}]}>{titles[settingsPage]}</Text>
             <Pressable accessibilityLabel="Fechar configurações"
               onPress={() => setSettingsPage(null)}>
-              <Glass style={s.glassRound}><Text style={s.roundText}>✕</Text></Glass>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>✕</Text></Glass>
             </Pressable>
           </View>
 
@@ -2992,7 +3121,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     if (!shareCard) return null;
     return (
         <View style={s.episodeOverlay}>
-          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,gap:14}}>
+          <ScrollView contentContainerStyle={{padding:20,paddingTop:104,gap:14}}>
             <View style={s.sectionHead}>
               <Text style={s.h1}>Compartilhe este título</Text>
               <Pressable onPress={()=>setShareCard(null)}><Text style={{color:C.bone,fontSize:24}}>✕</Text></Pressable>
@@ -3120,10 +3249,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       <SafeAreaView style={s.root}>
         <StatusBar style={C.dark ? "light" : "dark"} />
         <View pointerEvents="none" style={s.glow} />
-        <Animated.View style={{ flex: 1, opacity: detailAnim,
-          transform: [{ translateX: detailAnim.interpolate(
-            { inputRange: [0, 1], outputRange: [28, 0] }) }] }}>
-        <ScrollView contentContainerStyle={[s.pad, { paddingTop: 76 }]}
+        <Animated.View {...swipeBack(() => setDetail(null), true).panHandlers}
+          style={{ flex: 1, opacity: detailAnim,
+          transform: [{ translateX: Animated.add(
+            detailAnim.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }),
+            swipeX) }] }}>
+        <ScrollView contentContainerStyle={[s.pad, { paddingTop: 124 }]}
           decelerationRate="normal" scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           {img ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${img}` }} style={s.hero} /> : null}
@@ -3221,33 +3352,43 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? releasedEps.every(ep=>myState[`ep-${detail.id}-${ep.season_number}-${ep.episode_number}`]?.watched)
                 : (season.episode_count>0 && watchedInSeason>=season.episode_count);
               const isOpen = openSeason===season.season_number;
+              const seasonPartial = !seasonComplete && watchedInSeason > 0;
               return (
               <View key={season.id}>
-                <Pressable style={s.libraryRow}
-                  onPress={async()=>{
-                    setOpenSeason(isOpen?null:season.season_number);
-                    if(!isOpen) loadSeasonEpisodes(detail.id, season.season_number);
-                  }}>
-                  {season.poster_path
-                    ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${season.poster_path}`}} style={s.seasonPoster} />
-                    : <View style={[s.seasonPoster,s.posterFallback]}>
-                        <Text style={s.posterText}>T{season.season_number}</Text></View>}
-                  <View style={{flex:1}}>
-                    <Text style={[s.body,{fontWeight:"800"}]}>Temporada {season.season_number}</Text>
-                    <Text style={s.sub}>{season.episode_count} episódios
-                      {season.air_date ? " · " + season.air_date.split("-").reverse().join("/") : ""}
-                      {watchedInSeason ? ` · ${watchedInSeason} assistido(s)` : ""}</Text>
-                  </View>
-                  <Text style={s.amber}>{isOpen?"↑":"↓"}</Text>
-                </Pressable>
-                <Pressable style={[s.seasonMarkBtn, seasonComplete && s.actionOn]}
-                  onPress={()=>toggleSeasonWatched(season)}>
-                  <Text style={[s.smallBtnText, seasonComplete && {color:C.amberLight}]}>
-                    {seasonComplete
-                      ? "✓ Temporada assistida — toque para desfazer"
-                      : "✓ Marcar temporada como assistida"}
-                  </Text>
-                </Pressable>
+                <View style={s.libraryRow}>
+                  <Pressable style={{flex:1,flexDirection:"row",alignItems:"center",gap:14}}
+                    onPress={async()=>{
+                      setOpenSeason(isOpen?null:season.season_number);
+                      if(!isOpen) loadSeasonEpisodes(detail.id, season.season_number);
+                    }}>
+                    {season.poster_path
+                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${season.poster_path}`}} style={s.seasonPoster} />
+                      : <View style={[s.seasonPoster,s.posterFallback]}>
+                          <Text style={s.posterText}>T{season.season_number}</Text></View>}
+                    <View style={{flex:1}}>
+                      <Text style={[s.body,{fontWeight:"800"}]}>Temporada {season.season_number}</Text>
+                      <Text style={s.sub}>{season.episode_count} episódios
+                        {season.air_date ? " · " + season.air_date.split("-").reverse().join("/") : ""}
+                        {watchedInSeason ? ` · ${watchedInSeason} assistido(s)` : ""}</Text>
+                      {season.episode_count ? (
+                        <View style={s.progressTrack}><View style={[s.progressFill,
+                          {width: Math.min(100, Math.round(watchedInSeason/season.episode_count*100))+"%"}]} /></View>
+                      ) : null}
+                    </View>
+                    <Text style={s.amber}>{isOpen?"↑":"↓"}</Text>
+                  </Pressable>
+                  <Pressable onPress={()=>toggleSeasonWatched(season)}
+                    accessibilityLabel={seasonComplete
+                      ? `Temporada ${season.season_number} assistida — toque para desfazer`
+                      : `Marcar temporada ${season.season_number} como assistida`}
+                    style={[s.seasonCheck,
+                      seasonComplete && {backgroundColor:C.amber,borderColor:C.amber},
+                      seasonPartial && {backgroundColor:C.actionOn,borderColor:C.amber}]}>
+                    <Text style={{fontSize:20,fontWeight:"900",
+                      color: seasonComplete ? C.onAmber
+                        : seasonPartial ? C.amberLight : C.muted}}>✓</Text>
+                  </Pressable>
+                </View>
                 {isOpen && (seasonLoading===season.season_number && seasonEps.length===0
                   ? <Text style={[s.body,{textAlign:"center"}]}>Carregando episódios…</Text>
                   : seasonEps.length===0
@@ -3321,19 +3462,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={s.h2}>Equipe</Text>
             {detail.crew.map((c,i)=><Text key={i} style={s.body}>{c.name} — {c.job}</Text>)}
           </> : null}
-          {detail.similar?.length ? <>
-            <Text style={s.h2}>Semelhantes</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-              {detail.similar.map((x) => (
-                <Pressable key={x.id} style={s.castCard} onPress={() => openDetail(x)}>
-                  {x.poster_path
-                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
-                    : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
-                  <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
-                  <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
-                </Pressable>))}
-            </ScrollView>
-          </> : null}
           {detail.cast?.length ? <>
             <Text style={s.h2}>Elenco principal</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -3347,6 +3475,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.amber} numberOfLines={1}>{c.character}</Text>
                 </Pressable>
               ))}
+            </ScrollView>
+          </> : null}
+          {detail.similar?.length ? <>
+            <Text style={s.h2}>Semelhantes</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {detail.similar.map((x) => (
+                <Pressable key={x.id} style={s.castCard} onPress={() => openDetail(x)}>
+                  {x.poster_path
+                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }} style={s.castPhoto} />
+                    : <View style={[s.castPhoto, s.posterFallback]}><Text style={s.posterText}>{x.title||x.name}</Text></View>}
+                  <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
+                  <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
+                </Pressable>))}
             </ScrollView>
           </> : null}
           {detail.credits?.length ? <>
@@ -3472,19 +3613,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </Animated.View>
         <View style={s.detailTopBar}>
           <Pressable onPress={() => setDetail(null)} accessibilityLabel="Voltar">
-            <Glass style={s.glassRound}><Text style={s.roundText}>←</Text></Glass>
+            <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>←</Text></Glass>
           </Pressable>
           <View style={{ flex: 1 }} />
           {!detail.person && (
             <View style={[s.row, { flexWrap: "nowrap" }]}>
               <Pressable onPress={() => setShareCard(detail)}
                 accessibilityLabel="Compartilhar">
-                <Glass style={s.glassRound}><Text style={s.roundText}>↗</Text></Glass>
+                <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>↗</Text></Glass>
               </Pressable>
               <Pressable onPress={() => updateMy(detail,
                   { favorite: !isFavorite(myState[detail.media_type + "-" + detail.id] || {}) })}
                 accessibilityLabel="Favoritar">
-                <Glass style={s.glassRound}>
+                <Glass style={s.glassRound} pointerEvents="none">
                   <Text style={[s.roundText, { color: C.amberLight }]}>
                     {isFavorite(myState[detail.media_type + "-" + detail.id] || {}) ? "★" : "☆"}
                   </Text>
@@ -3492,55 +3633,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Pressable>
             </View>)}
         </View>
-        {sectionPage && (
-        <View style={s.episodeOverlay}>
-          <ScrollView contentContainerStyle={{padding:20,paddingTop:64,paddingBottom:110,gap:10}}
-            showsVerticalScrollIndicator={false}>
-            <View style={s.sectionHead}>
-              <Pressable onPress={() => setSectionPage(null)} accessibilityLabel="Voltar">
-                <Glass style={s.glassRound}><Text style={s.roundText}>‹</Text></Glass>
-              </Pressable>
-              <Text style={[s.h1,{flex:1}]}>{sectionPage.title}</Text>
-              <View style={{width:46}} />
-            </View>
-            <Text style={[s.sub,{textAlign:"center"}]}>
-              {sectionPage.title.startsWith("Estreia")
-                ? "Da estreia mais próxima para a mais distante"
-                : "Dos mais recentes aos mais antigos"} · {(sectionPage.allItems || []).length} títulos
-            </Text>
-            {(sectionPage.allItems || []).map((x) => {
-              const d = x.release_date || x.first_air_date || "";
-              const mmYyyy = d ? d.slice(5,7) + "/" + d.slice(0,4) : "";
-              const genre = GENRE_NAMES[(x.genre_ids || [])[0]] || "";
-              const countryCode = (x.origin_country || [])[0] || x.original_language || "";
-              const country = COUNTRY_NAMES[countryCode] || countryCode.toUpperCase();
-              const watched = !!(myState[x.media_type + "-" + x.id] || {}).watched ||
-                (x.media_type === "tv" && watchedEpisodeCount(x.id) > 0);
-              return (
-                <Pressable key={"all"+x.id} style={s.calRow}
-                  onPress={() => { setSectionPage(null); openDetail(x); }}>
-                  {x.poster_path
-                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
-                        style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
-                          borderColor:C.border,borderWidth:1}} />
-                    : <View style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
-                        alignItems:"center",justifyContent:"center"}}>
-                        <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
-                  <View style={{flex:1}}>
-                    <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
-                      {displayTitle(x)}</Text>
-                    <Text style={s.amber}>★ {(x.vote_average || 0).toFixed(1)}</Text>
-                    <Text style={s.sub}>
-                      {[mmYyyy, genre, country].filter(Boolean).join(" · ")}
-                    </Text>
-                    {watched ? <Text style={s.amber}>✓ Assistido</Text> : null}
-                  </View>
-                  <Text style={s.amber}>›</Text>
-                </Pressable>);
-            })}
-          </ScrollView>
-        </View>
-      )}
+        {renderSectionPage()}
       {renderSettings()}
       {renderShareCard()}
       </SafeAreaView>
@@ -3555,7 +3648,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:23</Text>
+        <Text style={s.brand}>● Binge Theory · v15:19</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -3566,7 +3659,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 placeholderTextColor={C.muted} value={query} onChangeText={search}
                 returnKeyType="search" autoCorrect={false} />
               {query ? (
-                <Pressable onPress={() => search("")} accessibilityLabel="Limpar pesquisa">
+                <Pressable onPress={() => search("")} accessibilityLabel="Apagar pesquisa"
+                  hitSlop={10} style={s.searchClearBtn}>
                   <Text style={s.searchClear}>✕</Text>
                 </Pressable>) : null}
             </Glass>
@@ -3857,11 +3951,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Pressable accessibilityLabel="Compartilhar perfil"
                   onPress={() => Share.share({ message:
                     `🎬 ${profile.name} no Binge Theory — minha maratona, minhas regras.` })}>
-                  <Glass style={s.glassRound}><Text style={s.roundText}>↗</Text></Glass>
+                  <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>↗</Text></Glass>
                 </Pressable>
                 <Pressable accessibilityLabel="Configurações"
                   onPress={() => setSettingsPage("menu")}>
-                  <Glass style={s.glassRound}><Text style={s.roundText}>⚙</Text></Glass>
+                  <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>⚙</Text></Glass>
                 </Pressable>
               </View>
               <View style={s.row}>
@@ -3877,9 +3971,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 const watchedCount = epWatched.length + movieWatched.length + seriesWatched.length;
                 const comments = Object.values(myState).reduce((n,v)=>n+((v.comments||[]).length),0);
                 const ratings = Object.values(myState).filter(v=>v.rating).length;
-                const points = watchedCount*10 + comments*5 + ratings*3 + saved.length*2;
-                const level = points>=1000?"Cineasta Master":points>=500?"Diretor":points>=250?"Crítico":points>=100?"Cinéfilo":points>=30?"Espectador":"Iniciante";
-                const nextAt = points>=1000?1000:points>=500?1000:points>=250?500:points>=100?250:points>=30?100:30;
+                // XP só pelo que foi assistido: episódio 10, filme 25,
+                // série inteira sem episódios individuais 100.
+                const xp = epWatched.length*10 + movieWatched.length*25 +
+                  seriesWatched.length*100;
+                const lvl = levelFromXp(xp);
+                const level = lvl.band;
                 const library = libraryTitles();
                 const films = library.filter(x=>x.media_type==="movie");
                 const series = library.filter(x=>x.media_type==="tv");
@@ -3917,9 +4014,27 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     {profile.x ? <Pressable onPress={()=>Linking.openURL("https://x.com/"+profile.x.replace("@",""))}><Text style={s.pill}>X ↗</Text></Pressable> : null}
                   </View>
                   <View style={s.levelCard}>
-                    <Text style={s.body}>🎬 <Text style={{fontWeight:"800"}}>{level}</Text></Text>
-                    <View style={s.progressTrack}><View style={[s.progressFill,{width: Math.min(100,Math.round(points/nextAt*100))+"%"}]} /></View>
-                    <Text style={s.amber}>{points} / {nextAt} pontos · {Math.min(100,Math.round(points/nextAt*100))}%</Text>
+                    <View style={[s.row,{flexWrap:"nowrap",alignItems:"center"}]}>
+                      <View style={{width:54,height:54,borderRadius:27,
+                        backgroundColor:C.actionOn,borderColor:C.amber,borderWidth:1.5,
+                        alignItems:"center",justifyContent:"center"}}>
+                        <Text style={{color:C.amberLight,fontSize:20,fontWeight:"900"}}>{lvl.level}</Text>
+                      </View>
+                      <View style={{flex:1}}>
+                        <Text style={[s.body,{fontWeight:"800",fontSize:16,marginVertical:0}]}>
+                          Nível {lvl.level} · {lvl.band}</Text>
+                        <Text style={[s.sub,{marginBottom:0}]}>
+                          {xp.toLocaleString("pt-PT")} XP · {epWatched.length} episódios · {movieWatched.length} filmes assistidos</Text>
+                      </View>
+                    </View>
+                    <View style={s.progressTrack}><View style={[s.progressFill,
+                      {width: Math.round(lvl.progress*100)+"%"}]} /></View>
+                    <Text style={s.amber}>{lvl.level >= 100
+                      ? "Nível máximo — o cinema se curva. 👑"
+                      : `Faltam ${lvl.remaining.toLocaleString("pt-PT")} XP para o nível ${lvl.level + 1}` +
+                        ((lvl.level + 1) % 10 === 1
+                          ? ` e a faixa ${LEVEL_BANDS[Math.floor(lvl.level / 10)]}`
+                          : "")}</Text>
                   </View>
                   <View style={s.statsGrid}>
                     {[[watchedCount,"Assistidos"],[movieWatched.length,"Filmes"],[hours+"h","Tempo total"],
@@ -4074,13 +4189,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     placeholderTextColor={C.muted} value={profile.instagram}
                     onChangeText={(t)=>saveProfile({instagram:t})} autoCapitalize="none" />
                   <Pressable style={s.bigPrimary} onPress={()=>Share.share({
-                    message:`🎬 No Binge Theory sou nível ${level}, com ${points} pontos, ${watchedCount} títulos/episódios assistidos e ${hours}h de cinema! ${profile.instagram?"@"+profile.instagram.replace("@",""):""}`})}>
+                    message:`🎬 No Binge Theory sou nível ${lvl.level} (${level}), com ${xp.toLocaleString("pt-PT")} XP, ${watchedCount} títulos/episódios assistidos e ${hours}h de cinema! ${profile.instagram?"@"+profile.instagram.replace("@",""):""}`})}>
                     <Text style={s.bigPrimaryText}>Compartilhar minha classificação</Text>
                   </Pressable>
                   <Text style={s.sub}>Abre a folha de compartilhamento — escolha Instagram para postar ou mandar para os stories.</Text>
                   <Text style={s.h2}>Review do ano</Text>
                   <View style={s.card}>
-                    <Text style={s.body}>Seu {new Date().getFullYear()} até agora: {watchedCount} títulos/episódios assistidos, {hours}h de tela, {ratings} avaliações, {comments} comentários, nível {level}.</Text>
+                    <Text style={s.body}>Seu {new Date().getFullYear()} até agora: {watchedCount} títulos/episódios assistidos, {hours}h de tela, {ratings} avaliações, {comments} comentários, nível {lvl.level} ({level}).</Text>
                     <Text style={s.sub}>Em dezembro, o review completo do ano aparece aqui.</Text>
                   </View>
                 </>);
@@ -4207,12 +4322,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           decelerationRate="normal" scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           {sections.map((sec) => (
-            <View key={sec.title} style={{marginBottom:22}}>
-              <View style={s.sectionHead}>
-                <Text style={[s.h2,{marginTop:6,marginBottom:6}]}>{sec.title}</Text>
-                <Pressable onPress={() => setSectionPage(sec)}
+            <View key={sec.title} style={{marginBottom:30}}>
+              <View style={[s.sectionHead,{marginTop:14,marginBottom:16}]}>
+                <Text style={[s.h2,{marginTop:0,marginBottom:0}]}>{sec.title}</Text>
+                <Pressable onPress={() => setSectionPage(sec)} hitSlop={12}
+                  style={{paddingVertical:8,paddingLeft:16}}
                   accessibilityLabel={`Ver todos: ${sec.title}`}>
-                  <Text style={s.amber}>Ver todos ›</Text>
+                  <Text style={[s.amber,{fontSize:14}]}>Ver todos ›</Text>
                 </Pressable>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -4332,7 +4448,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       })()}
       </Animated.View>
       {episodeDetail && (
-        <View style={s.episodeOverlay}>
+        <View style={s.episodeOverlay}
+          {...swipeBack(() => setEpisodeDetail(null)).panHandlers}>
           <ScrollView>
             {episodeDetail.ep.still_path
               ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
@@ -4438,7 +4555,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {collectionDetail && (
         <View style={s.episodeOverlay}>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={{padding:20,paddingTop:64,gap:10}}>
+            <View style={{padding:20,paddingTop:104,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setCollectionDetail(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               {collectionDetail.backdrop_path
@@ -4511,7 +4628,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {openList && (
         <View style={s.episodeOverlay}>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={{padding:20,paddingTop:64,gap:10}}>
+            <View style={{padding:20,paddingTop:104,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setOpenList(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               <Text style={s.h1}>{openList.name}</Text>
@@ -4546,7 +4663,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {visitProfile && (
         <View style={s.episodeOverlay}>
           <ScrollView showsVerticalScrollIndicator={false}>
-            <View style={{padding:20,paddingTop:64,gap:10}}>
+            <View style={{padding:20,paddingTop:104,gap:10}}>
               <Pressable style={s.genreChip} onPress={()=>setVisitProfile(null)}>
                 <Text style={s.actionText}>✕ Fechar</Text></Pressable>
               {visitProfile.bg_url
@@ -4606,6 +4723,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </ScrollView>
         </View>
       )}
+      {renderSectionPage()}
+      {renderSettings()}
       {renderShareCard()}
       <View style={s.dockWrap}>
         <Glass style={s.tabbar} intensity={65}>
@@ -4620,11 +4739,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </Pressable>
           ))}
         </Glass>
-        <Pressable onPress={focusSearch} accessibilityLabel="Pesquisar">
-          <Glass style={s.dockSearch} intensity={65}>
-            <Text style={{ fontSize: 20 }}>🔍</Text>
-          </Glass>
-        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -4638,7 +4752,7 @@ function makeStyles(C) { return StyleSheet.create({
     alignItems: "center", justifyContent: "center",
     shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  detailTopBar: { position: "absolute", top: 10, left: 16, right: 16,
+  detailTopBar: { position: "absolute", top: 58, left: 16, right: 16,
     flexDirection: "row", alignItems: "center", zIndex: 40 },
   pad: { padding: 20, paddingBottom: 130 },
   brand: { color: C.bone, fontSize: 20, fontWeight: "800", textAlign: "center", letterSpacing: 0.4 },
@@ -4659,7 +4773,10 @@ function makeStyles(C) { return StyleSheet.create({
   searchIcon: { fontSize: 18 },
   searchInput: { flex: 1, color: C.bone, fontSize: 16, minHeight: 54,
     paddingVertical: 0 },
-  searchClear: { color: C.muted, fontSize: 17, fontWeight: "700", padding: 6 },
+  searchClearBtn: { width: 34, height: 34, borderRadius: 17,
+    backgroundColor: C.actionOn, borderColor: C.borderAccent, borderWidth: 1,
+    alignItems: "center", justifyContent: "center" },
+  searchClear: { color: C.bone, fontSize: 16, fontWeight: "900", lineHeight: 19 },
   grid: { paddingHorizontal: 14, paddingBottom: 130 },
   resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
   tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 18,
@@ -4700,13 +4817,9 @@ function makeStyles(C) { return StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   roundText: { color: C.bone, fontSize: 20 },
-  dockWrap: { position: "absolute", bottom: 16, left: 12, right: 12,
-    flexDirection: "row", alignItems: "stretch", gap: 8, zIndex: 30 },
+  dockWrap: { position: "absolute", bottom: 16, left: 16, right: 16,
+    flexDirection: "row", alignItems: "stretch", zIndex: 30 },
   tabbar: { flex: 1, flexDirection: "row", borderRadius: 999, padding: 6,
-    shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
-    shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  dockSearch: { width: 62, borderRadius: 999, alignItems: "center",
-    justifyContent: "center",
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
   tab: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: "center",
@@ -4794,11 +4907,9 @@ function makeStyles(C) { return StyleSheet.create({
   seasonPoster: { width: 46, height: 69, borderRadius: 10,
     backgroundColor: C.petrol, borderColor: C.border,
     borderWidth: 1 },
-  seasonMarkBtn: { alignSelf: "flex-end", minHeight: 40, borderRadius: 999,
-    borderColor: C.borderAccent, borderWidth: 1,
-    backgroundColor: C.actionOn,
-    alignItems: "center", justifyContent: "center",
-    paddingHorizontal: 16, paddingVertical: 8, marginBottom: 8 },
+  seasonCheck: { width: 44, height: 44, borderRadius: 22,
+    borderColor: C.border, borderWidth: 2, backgroundColor: "transparent",
+    alignItems: "center", justifyContent: "center" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: C.coal, zIndex: 50 },
   backdrop: { width: "100%", height: 240, backgroundColor: C.petrol },
