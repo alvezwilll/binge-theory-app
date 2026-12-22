@@ -4,6 +4,8 @@ import {
   ScrollView, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+let fflate = null;
+try { fflate = require("fflate"); } catch (err) {}
 import { StatusBar } from "expo-status-bar";
 // Recursos nativos do app instalável (não existem no Expo Go):
 // notificações push, detecção de print e foto da galeria.
@@ -17,7 +19,8 @@ let AppleAuth = null;
 try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
 let BlurView = null;
 try { BlurView = require("expo-blur").BlurView; } catch (err) {}
-let Sharing = null, FileSystem = null, ViewShot = null;
+let Sharing = null, FileSystem = null, ViewShot = null, DocumentPicker = null;
+try { DocumentPicker = require("expo-document-picker"); } catch (err) {}
 try { ViewShot = require("react-native-view-shot"); } catch (err) {}
 try { Sharing = require("expo-sharing"); } catch (err) {}
 try { FileSystem = require("expo-file-system/legacy"); } catch (err) {
@@ -297,7 +300,8 @@ function buildAchievements(st) {
 // nova temporada), concluidas (encerrada e tudo assistido — inclusive
 // cancelada que ele zerou), comecar (nenhum episódio assistido) e
 // canceladas (cancelada e não zerada).
-function classifySeriesState(info, watchedEps, wholeWatched, wholeCount) {
+function classifySeriesState(info, watchedEps, wholeWatched, wholeCount, paused) {
+  if (paused) return "pausadas";
   const status = info?.status || "";
   const released = info?.releasedCount || 0;
   // Série marcada inteira: se saiu episódio novo depois da marcação
@@ -1896,6 +1900,19 @@ function Tap({ style, children, ...rest }) {
       {children}
     </Pressable>);
 }
+// Pôster com fallback de verdade: se a imagem falhar ao carregar
+// (URL morta/sem rede), mostra o título em vez de retângulo em branco.
+function PosterImage({ uri, style, title, textStyle }) {
+  const [failed, setFailed] = useState(false);
+  if (!uri || failed) return (
+    <View style={[style, { justifyContent: "flex-end", padding: 8,
+      backgroundColor: CURRENT_THEME.petrol }]}>
+      <Text style={textStyle || { color: CURRENT_THEME.bone, fontSize: 12,
+        fontWeight: "800" }} numberOfLines={3}>{title || "🎬"}</Text>
+    </View>);
+  return <Image source={{ uri }} style={style} fadeDuration={0}
+    onError={() => setFailed(true)} />;
+}
 
 // ===== Núcleo de sincronização/contagem (correção 21/12) =====
 // Causa da contagem inflada: o estado pessoal é um blob JSON; a mescla
@@ -2083,6 +2100,349 @@ const AWARD_ALIASES = {
   "Uma Batalha Após a Outra": "One Battle After Another",
 };
 
+// ===== Rodada 22/12: reparo da contagem + importador (puros) =====
+// Diagnóstico da contagem: a poda por metadados não separa marcação
+// real de marcação gerada em massa DENTRO dos limites (12.884 eps).
+// O que separa é o rastro de criação: milhares de chaves ep- com _ts
+// idêntico/colado, de dezenas de séries, sem atividade, sem nota e
+// sem sentimento. Marcação real (uma a uma, temporada, importação e
+// reconstrução — estas carimbadas com source) fica fora do lote.
+// NADA é apagado aqui: isto só classifica para a prévia; quem apaga
+// é o reparo, depois da confirmação explícita na tela.
+function diagnoseEpisodeState(state, activityEpKeys, nowMs) {
+  const now = nowMs || Date.now();
+  const act = activityEpKeys || new Set();
+  const entries = [];
+  for (const [k, v] of Object.entries(state || {})) {
+    const e = epParse(k);
+    if (!e || !v?.watched || e.season === 0 || e.ep === 0) continue;
+    entries.push({ k, v, e, ts: v._ts || 0 });
+  }
+  const protectedKey = (x) =>
+    !!(x.v.rating || x.v.feeling || x.v.favChar || x.v.rewatch ||
+       x.v.source || act.has(x.e.id + "-" + x.e.season + "-" + x.e.ep));
+  // Agrupa por _ts exato e cola grupos vizinhos (gap <= 2 min): uma
+  // geração em massa que commitou série a série vira um lote só.
+  const byTs = new Map();
+  const noTs = [];
+  for (const x of entries) {
+    if (!x.ts) { noTs.push(x); continue; }
+    if (!byTs.has(x.ts)) byTs.set(x.ts, []);
+    byTs.get(x.ts).push(x);
+  }
+  const stamps = [...byTs.keys()].sort((a, b) => a - b);
+  const clusters = [];
+  for (const ts of stamps) {
+    const last = clusters[clusters.length - 1];
+    if (last && ts - last.end <= 120000) {
+      last.end = ts; last.items.push(...byTs.get(ts));
+    } else clusters.push({ start: ts, end: ts, items: [...byTs.get(ts)] });
+  }
+  const describe = (items, start, end) => {
+    const series = new Set(items.map((x) => x.e.id));
+    const prot = items.filter(protectedKey);
+    const removable = items.filter((x) => !protectedKey(x));
+    const actHits = items.filter((x) =>
+      act.has(x.e.id + "-" + x.e.season + "-" + x.e.ep)).length;
+    return { start, end, total: items.length, series: series.size,
+      seriesIds: [...series], protectedCount: prot.length,
+      activityHits: actHits, removableKeys: removable.map((x) => x.k),
+      removableSeries: [...new Set(removable.map((x) => x.e.id))] };
+  };
+  const lots = clusters.map((c) => {
+    const d = describe(c.items, c.start, c.end);
+    // Suspeito = massa de verdade: muitas chaves, muitas séries,
+    // quase nenhuma com rastro pessoal/atividade. Temporada marcada
+    // à mão (1 série) e maratona de um dia (poucas séries) não entram.
+    d.suspicious = d.removableKeys.length >= 200 && d.series >= 10 &&
+      d.activityHits / Math.max(1, d.total) < 0.02 &&
+      d.protectedCount / Math.max(1, d.total) < 0.05;
+    d.recent = now - d.end < 48 * 3600 * 1000;
+    if (d.recent) d.suspicious = false; // lote de hoje: só manual
+    return d;
+  }).sort((a, b) => b.total - a.total);
+  const noTsLot = noTs.length ? describe(noTs, 0, 0) : null;
+  if (noTsLot) { noTsLot.suspicious = false; noTsLot.noTs = true; }
+  return { total: entries.length, lots, noTsLot,
+    suspiciousLots: lots.filter((l) => l.suspicious) };
+}
+// Aplica o reparo SOMENTE nas chaves escolhidas na prévia: tombstone
+// por chave (não ressuscita no sync) e, nas séries cuja marcação
+// inteira nasceu no mesmo lote, limpa watched/wholeCount mantendo
+// tracked/meta/nota/favorito. Devolve estado novo + resumo.
+function applyCountRepair(state, removableKeys, lotWindow) {
+  const next = { ...(state || {}) };
+  const now = Date.now();
+  const removedSeries = new Set();
+  let removed = 0;
+  // Tombstones em lote: copiar o estado inteiro por chave (12 mil
+  // vezes) travaria o aparelho; aqui é uma passada só.
+  const deleted = { ...(next.__deleted || {}) };
+  for (const k of removableKeys || []) {
+    const e = epParse(k);
+    if (!e || !next[k]?.watched) continue;
+    if (next[k].rating || next[k].feeling || next[k].favChar ||
+        next[k].source) continue; // proteção final, mesmo se listado
+    deleted[k] = Math.max(now, (next[k]._ts || 0) + 1, deleted[k] || 0);
+    delete next[k];
+    removedSeries.add(e.id);
+    removed += 1;
+  }
+  next.__deleted = deleted;
+  let wholeCleared = 0;
+  if (lotWindow) {
+    const remainingBySeries = new Set();
+    for (const k of Object.keys(next)) {
+      const e = epParse(k);
+      if (e && next[k]?.watched) remainingBySeries.add(e.id);
+    }
+    for (const id of removedSeries) {
+      const sk = "tv-" + id;
+      const st = next[sk];
+      if (!st?.watched) continue;
+      const ts = st._ts || 0;
+      const stillHasEps = remainingBySeries.has(id);
+      if (!stillHasEps && ts >= lotWindow.start - 120000 &&
+          ts <= lotWindow.end + 120000) {
+        const clean = { ...st, tracked: true };
+        delete clean.watched; delete clean.wholeCount;
+        next[sk] = { ...clean, _ts: now };
+        wholeCleared += 1;
+      }
+    }
+  }
+  return { state: next, removed, wholeCleared,
+    seriesAffected: removedSeries.size };
+}
+// ----- Importador: CSV tolerante (RFC-4180) + formatos conhecidos -----
+function parseCsvText(text) {
+  const src = String(text || "").replace(/^\uFEFF/, "");
+  if (!src.trim()) return [];
+  const firstLine = src.split(/\r?\n/)[0] || "";
+  const delim = ["\t", ";", ","].sort((a, b) =>
+    firstLine.split(b).length - firstLine.split(a).length)[0];
+  const rows = [];
+  let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += ch;
+    } else if (ch === '"') inQuotes = true;
+    else if (ch === delim) { row.push(field); field = ""; }
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      row.push(field); field = "";
+      if (row.some((c) => String(c).trim() !== "")) rows.push(row);
+      row = [];
+    } else field += ch;
+  }
+  row.push(field);
+  if (row.some((c) => String(c).trim() !== "")) rows.push(row);
+  if (rows.length < 2) return [];
+  const headers = rows[0].map((h) => String(h).trim().toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
+  return rows.slice(1).map((r) => {
+    const o = {};
+    headers.forEach((h, i) => { if (h) o[h] = (r[i] ?? "").trim(); });
+    return o;
+  });
+}
+function importPick(row, aliases) {
+  for (const a of aliases) {
+    const v = row[a];
+    if (v !== undefined && v !== "" && v !== "<nil>" && v !== "null")
+      return v;
+  }
+  return "";
+}
+function importBool(v) {
+  return /^(true|1|yes|sim)$/i.test(String(v || "").trim());
+}
+function importNum(v) {
+  if (v === "" || v === null || v === undefined) return null;
+  const n = Number(String(v).replace(",", "."));
+  return Number.isFinite(n) ? Math.round(n) : null;
+}
+function importYear(v) {
+  const m = String(v || "").match(/(19|20)\d{2}/);
+  const y = m ? Number(m[0]) : null;
+  return y && y > 1900 ? y : null;
+}
+// Normaliza arquivos conhecidos (TV Time GDPR, Letterboxd, Trakt e
+// CSV/JSON genérico) para registros únicos. Arquivos sensíveis do
+// export (tokens, IP, sessão) nunca entram: a allowlist é por nome
+// conhecido + cabeçalho, e o resto é ignorado sem ser lido a fundo.
+const IMPORT_SENSITIVE = /(access_token|refresh_token|ip_address|user_session|device_data|user_personal|auth-prod|ad_identifier|password)/i;
+function normalizeImportFiles(files) {
+  // files: [{ name, text }] -> { series: Map, movies: Map, notes }
+  const series = new Map(), movies = new Map(), notes = [];
+  const getSeries = (key, title) => {
+    if (!series.has(key)) series.set(key, { key, title: title || "",
+      tvdbId: null, tmdbId: null, episodes: new Map(), want: false,
+      favorite: false, rating: null, archived: false, paused: false,
+      nbSeen: null });
+    const s = series.get(key);
+    if (title && !s.title) s.title = title;
+    return s;
+  };
+  const getMovie = (key, title) => {
+    if (!movies.has(key)) movies.set(key, { key, title: title || "",
+      year: null, tmdbId: null, watched: false, want: false,
+      favorite: false, rating: null, rewatch: 0 });
+    const m = movies.get(key);
+    if (title && !m.title) m.title = title;
+    return m;
+  };
+  for (const file of files || []) {
+    const base = String(file.name || "").split("/").pop().toLowerCase();
+    if (IMPORT_SENSITIVE.test(base)) continue;
+    let rows = [];
+    const text = String(file.text || "");
+    if (/\.json$/i.test(base) || /^\s*[[{]/.test(text)) {
+      try {
+        const parsed = JSON.parse(text);
+        rows = Array.isArray(parsed) ? parsed
+          : (parsed.items || parsed.history || parsed.watched || []);
+        rows = rows.map((r) => {
+          const o = {};
+          Object.entries(r || {}).forEach(([k, v]) => {
+            o[k.toLowerCase().replace(/[^a-z0-9]+/g, "_")] =
+              v === null || v === undefined ? "" : String(v);
+          });
+          return o;
+        });
+      } catch (e) { notes.push(base + ": JSON ilegível, pulado."); continue; }
+    } else rows = parseCsvText(text);
+    if (!rows.length) continue;
+    for (const row of rows) {
+      const key = importPick(row, ["key"]);
+      const type = importPick(row, ["type", "entity_type", "action"]).toLowerCase();
+      // TV Time v2: episódios e metadados de série
+      if (/^(watch|rewatch)-episode-/.test(key) ||
+          (base.includes("tracking-prod-records-v2") && key.startsWith("watch-"))) {
+        const title = importPick(row, ["series_name", "tv_show_name", "show_name", "title", "name"]);
+        const sId = importPick(row, ["s_id", "tv_show_id", "show_id", "tvdb_id"]);
+        const sn = importNum(importPick(row, ["season_number", "s_no", "episode_season_number", "season"]));
+        const en = importNum(importPick(row, ["episode_number", "ep_no", "episode"]));
+        if ((title || sId) && sn !== null && en !== null) {
+          const s = getSeries(sId ? "tvdb:" + sId : "name:" + title.toLowerCase(), title);
+          if (sId) s.tvdbId = importNum(sId);
+          const ek = sn + "-" + en;
+          const prev = s.episodes.get(ek) || { season: sn, episode: en, rewatch: 0 };
+          if (key.startsWith("rewatch-")) prev.rewatch += 1;
+          s.episodes.set(ek, prev);
+        }
+        continue;
+      }
+      if (key.startsWith("user-series-")) {
+        const title = importPick(row, ["series_name", "tv_show_name", "title", "name"]);
+        const sId = importPick(row, ["s_id", "tv_show_id", "show_id", "tvdb_id"]);
+        if (!title && !sId) continue;
+        const s = getSeries(sId ? "tvdb:" + sId : "name:" + title.toLowerCase(), title);
+        if (sId) s.tvdbId = importNum(sId);
+        if (importBool(importPick(row, ["is_for_later", "for_later"]))) s.want = true;
+        if (importBool(importPick(row, ["is_archived", "archived"]))) {
+          s.archived = true;
+          if (s.episodes.size) s.paused = true;
+        }
+        continue;
+      }
+      // TV Time v1 / filmes: várias linhas por uuid, watch vence
+      if (base.includes("tracking-prod-records") &&
+          (importPick(row, ["movie_name"]) || type === "movie")) {
+        const title = importPick(row, ["movie_name", "title", "name"]);
+        const uuid = importPick(row, ["uuid"]) || title.toLowerCase();
+        if (!title) continue;
+        const m = getMovie("uuid:" + uuid, title);
+        m.year = m.year || importYear(importPick(row, ["release_date", "year"]));
+        if (/^(watch|rewatch)/.test(key) || type === "watch") m.watched = true;
+        if (key.startsWith("rewatch-") || type === "rewatch") m.rewatch += 1;
+        if ((key.startsWith("towatch-") || type === "towatch") && !m.watched)
+          m.want = true;
+        continue;
+      }
+      // seen_episode_*: log compacto de episódios
+      if (/seen_episode/.test(base)) {
+        const title = importPick(row, ["tv_show_name", "series_name", "show_name", "title", "name"]);
+        const sn = importNum(importPick(row, ["episode_season_number", "season_number", "season"]));
+        const en = importNum(importPick(row, ["episode_number", "episode"]));
+        if (title && sn !== null && en !== null) {
+          const s = getSeries("name:" + title.toLowerCase(), title);
+          s.episodes.set(sn + "-" + en, { season: sn, episode: en, rewatch: 0 });
+        }
+        continue;
+      }
+      if (base === "followed_tv_show.csv" || base === "user_tv_show_data.csv" ||
+          base === "user_show_special_status.csv" || base === "tv_show_rate.csv") {
+        const title = importPick(row, ["tv_show_name", "series_name", "show_name", "name", "title"]);
+        const sId = importPick(row, ["tv_show_id", "s_id", "show_id", "tvdb_id", "id"]);
+        if (!title && !sId) continue;
+        const s = getSeries(sId ? "tvdb:" + sId : "name:" + title.toLowerCase(), title);
+        if (sId) s.tvdbId = importNum(sId);
+        if (importBool(importPick(row, ["archived", "is_archived"]))) s.archived = true;
+        if (importBool(importPick(row, ["is_favorited", "favorite", "favourite"])))
+          s.favorite = true;
+        const nb = importNum(importPick(row, ["nb_episodes_seen"]));
+        if (nb !== null) s.nbSeen = nb;
+        const rating = Number(importPick(row, ["rating"]));
+        if (rating > 0 && rating <= 5) s.rating = rating;
+        if (base === "user_show_special_status.csv") s.want = true;
+        continue;
+      }
+      // Letterboxd / Trakt / genérico
+      const title = importPick(row, ["title", "name", "movie_name", "series_name", "show_name"]);
+      if (!title) continue;
+      const tmdbId = importNum(importPick(row, ["tmdbid", "tmdb_id", "tmdb"]));
+      const year = importYear(importPick(row, ["year", "release_date", "first_air_date"]));
+      const sn = importNum(importPick(row, ["season", "season_number"]));
+      const en = importNum(importPick(row, ["episode", "episode_number"]));
+      const isShow = /show|series|tv/.test(type) || (sn !== null && en !== null);
+      const ratingRaw = Number(String(importPick(row, ["rating", "rating10", "score"])).replace(",", "."));
+      const rating = ratingRaw > 5 && ratingRaw <= 10 ? ratingRaw / 2
+        : ratingRaw > 0 && ratingRaw <= 5 ? ratingRaw : null;
+      const want = /watchlist|towatch|want/.test(type) ||
+        /watchlist/.test(base);
+      if (isShow) {
+        const s = getSeries(tmdbId ? "tmdb:" + tmdbId : "name:" + title.toLowerCase(), title);
+        if (tmdbId) s.tmdbId = tmdbId;
+        if (sn !== null && en !== null)
+          s.episodes.set(sn + "-" + en, { season: sn, episode: en, rewatch: 0 });
+        else if (want) s.want = true;
+        if (rating) s.rating = rating;
+        if (importBool(importPick(row, ["favorite", "favourite", "liked"])))
+          s.favorite = true;
+      } else {
+        const m = getMovie(tmdbId ? "tmdb:" + tmdbId
+          : "name:" + title.toLowerCase() + "|" + (year || ""), title);
+        if (tmdbId) m.tmdbId = tmdbId;
+        m.year = m.year || year;
+        if (want && !m.watched) m.want = true; else m.watched = true;
+        if (rating) m.rating = rating;
+        if (importBool(importPick(row, ["favorite", "favourite", "liked"])))
+          m.favorite = true;
+        if (importBool(importPick(row, ["rewatch"]))) m.rewatch += 1;
+      }
+    }
+  }
+  // Série seguida sem episódio = quero ver; arquivada sem episódio some
+  for (const [k, s] of [...series.entries()]) {
+    if (s.archived && s.episodes.size === 0 && !s.favorite) series.delete(k);
+    else if (s.episodes.size === 0 && !s.rating) s.want = true;
+    if (s.episodes.size) s.want = false;
+  }
+  for (const m of movies.values()) if (m.watched) m.want = false;
+  return { series: [...series.values()], movies: [...movies.values()], notes };
+}
+function normTitleKey(t) {
+  return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/\s*\(\d{4}\)\s*$/, "")
+    .replace(/[^a-z0-9]+/g, " ").trim();
+}
+
 export default function App() {
   const [tab, setTab] = useState("Buscar");
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
@@ -2143,6 +2503,7 @@ export default function App() {
   const [genreFilter, setGenreFilter] = useState(null);
   const [community, setCommunity] = useState([]);
   const [epComments, setEpComments] = useState([]);
+  const [epCast, setEpCast] = useState([]);
   const [epComment, setEpComment] = useState("");
   const [epSpoilerOn, setEpSpoilerOn] = useState(false);
   const [revealedEp, setRevealedEp] = useState({});
@@ -2504,6 +2865,7 @@ export default function App() {
     const info = releasedInfoRef.current[x.id] || releasedInfo[x.id];
     if (!info || !info.releasedCount) return false;
     const st = myStateRef.current["tv-" + x.id] || {};
+    if (st.paused) return false; // pausada sai do Assistindo, progresso fica
     const idx = epIndexRef.current;
     const done = idx.countBySeries[String(x.id)] || 0;
     const started = idx.started.has(String(x.id)) ||
@@ -3304,7 +3666,15 @@ export default function App() {
       setMyState(stateNext);
       await AsyncStorage.setItem("binge_my_state", JSON.stringify(stateNext));
     }
-    setAuthMsg(`Sincronizado: ${merged.filter((x) => !hasStarted(x)).length} em Quero ver e sua biblioteca atualizada.`);
+    const seenWant = new Set();
+    const wantCount = merged.filter((x) => {
+      if (typeof x === "string" || x.media_type === "person") return false;
+      const k = x.media_type + "-" + x.id;
+      if (seenWant.has(k)) return false;
+      seenWant.add(k);
+      return !hasStarted(x);
+    }).length;
+    setAuthMsg(`Sincronizado: ${wantCount} em Quero ver e sua biblioteca atualizada.`);
   }
   // Listas: só as MINHAS (user_id=eq.eu), identidade por id do servidor
   // (nome é só rótulo), tombstones para excluir/remover não ressuscitar.
@@ -4461,6 +4831,19 @@ export default function App() {
           "-" + cur.ep.episode_number : "";
         if (Array.isArray(d) && curKey === epKey) setEpComments(d);
       }).catch(() => {});
+    // Personagem favorito: elenco da série (o proxy não libera os
+    // créditos do episódio; o elenco principal é a lista do voto).
+    setEpCast([]);
+    tmdb(`/tv/${series.id}/credits`).then((d) => {
+      const cur = episodeDetailRef.current;
+      const curKey = cur ? cur.series.id + "-" +
+        cur.ep.season_number + "-" + cur.ep.episode_number : "";
+      if (curKey !== epKey) return;
+      const cast = (d.cast || []).slice(0, 14).map((c) => ({
+        id: c.id, name: c.name, character: c.character || "",
+        profile_path: c.profile_path || null }));
+      setEpCast(cast);
+    }).catch(() => {});
   }, [episodeDetail]);
   useEffect(() => {
     if (!ScreenCapture) return;
@@ -5248,13 +5631,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               return (
                 <Tap key={"all"+x.media_type+x.id} style={s.calRow}
                   onPress={() => openDetail(x)}>
-                  {x.poster_path
-                    ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
-                        style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
-                          borderColor:C.border,borderWidth:1}} />
-                    : <View style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
-                        alignItems:"center",justifyContent:"center"}}>
-                        <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
+                  <PosterImage
+                    uri={x.poster_path ? `https://image.tmdb.org/t/p/w185${x.poster_path}` : null}
+                    title={displayTitle(x)} textStyle={s.posterText}
+                    style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                      borderColor:C.border,borderWidth:1}} />
                   <View style={{flex:1}}>
                     <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
                       {displayTitle(x)}</Text>
@@ -5441,7 +5822,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     if (!seriesPageOpen) return null;
     const series = libraryTitles().filter((x) => x.media_type === "tv");
     const groups = { assistindo: [], atualizadas: [], comecar: [],
-      concluidas: [], canceladas: [] };
+      concluidas: [], canceladas: [], pausadas: [] };
     series.forEach((x) => {
       const meta = titleMeta["tv-" + x.id];
       const info = releasedInfo[x.id] || (meta
@@ -5451,10 +5832,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         : null);
       groups[classifySeriesState(info, watchedEpisodeCount(x.id),
         !!(myState["tv-" + x.id] || {}).watched,
-        (myState["tv-" + x.id] || {}).wholeCount)].push(x);
+        (myState["tv-" + x.id] || {}).wholeCount,
+        !!(myState["tv-" + x.id] || {}).paused)].push(x);
     });
     const labels = [["assistindo","▶ Ainda assistindo"],
       ["atualizadas","⏳ Atualizadas"],["comecar","🌱 Ainda vai começar"],
+      ["pausadas","⏸ Pausadas"],
       ["concluidas","🏁 Concluídas"],["canceladas","🚫 Canceladas"]];
     const data = groups[seriesTab] || [];
     return (
@@ -5598,6 +5981,577 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       </View>
     );
   }
+  // ===== Dados: reparo da contagem, importador e reconstrução =====
+  const [dataTool, setDataTool] = useState(null);
+  const [repairDiag, setRepairDiag] = useState(null);
+  const [repairSel, setRepairSel] = useState({});
+  const [dataBusy, setDataBusy] = useState("");
+  const [dataMsg, setDataMsg] = useState("");
+  const [importPaste, setImportPaste] = useState("");
+  const [importPreview, setImportPreview] = useState(null);
+  const [rebuildQuery, setRebuildQuery] = useState("");
+  const [rebuildType, setRebuildType] = useState("tv");
+  const [rebuildResults, setRebuildResults] = useState([]);
+  const [rebuildPick, setRebuildPick] = useState(null);
+  async function loadOwnActivityEpKeys() {
+    const sess = sessionRef.current;
+    const keys = new Set();
+    if (!sess?.access_token) return keys;
+    try {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/activity?select=tmdb_id,payload&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000`,
+        { headers: sbHeaders(sess) });
+      const rows = r.ok ? await r.json().catch(() => []) : [];
+      (Array.isArray(rows) ? rows : []).forEach((a) => {
+        const p = a.payload || {};
+        if (p.season && p.episode)
+          keys.add(a.tmdb_id + "-" + p.season + "-" + p.episode);
+      });
+    } catch (e) {}
+    return keys;
+  }
+  async function runCountDiagnosis() {
+    setDataBusy("Analisando suas marcações…"); setDataMsg("");
+    try {
+      const actKeys = await loadOwnActivityEpKeys();
+      const diag = diagnoseEpisodeState(myStateRef.current, actKeys);
+      const sel = {};
+      diag.lots.forEach((lot, i) => { if (lot.suspicious) sel[i] = true; });
+      setRepairDiag({ ...diag, activityCount: actKeys.size });
+      setRepairSel(sel);
+      if (!diag.suspiciousLots.length)
+        setDataMsg("Nenhum lote em massa suspeito encontrado. Se a contagem " +
+          "parece errada, confira os lotes abaixo e marque manualmente o que reconhecer como gerado.");
+    } catch (e) {
+      setDataMsg("Não consegui analisar agora. Confira a conexão e tente de novo.");
+    } finally { setDataBusy(""); }
+  }
+  function selectedRepairLots() {
+    if (!repairDiag) return [];
+    return repairDiag.lots.filter((lot, i) => repairSel[i]);
+  }
+  async function confirmCountRepair() {
+    const lots = selectedRepairLots();
+    const keys = lots.flatMap((l) => l.removableKeys);
+    if (!keys.length) return;
+    const remaining = repairDiag.total - keys.length;
+    Alert.alert("Remover marcações em massa?",
+      `${keys.length.toLocaleString("pt-BR")} episódios serão removidos ` +
+      `(tombstone + sincronização confirmada). Ficam ${remaining.toLocaleString("pt-BR")} ` +
+      `episódios marcados, incluindo tudo que tem nota, sentimento, voto, ` +
+      `atividade ou veio de importação/reconstrução. Isso não apaga suas séries, ` +
+      `notas nem favoritos.`,
+      [{ text: "Cancelar", style: "cancel" },
+       { text: "Remover e sincronizar", style: "destructive",
+         onPress: async () => {
+           setDataBusy("Removendo e sincronizando…");
+           try {
+             const window = { start: Math.min(...lots.map((l) => l.start)),
+               end: Math.max(...lots.map((l) => l.end)) };
+             const res = applyCountRepair(myStateRef.current, keys, window);
+             myStateRef.current = res.state;
+             setMyState(res.state);
+             await AsyncStorage.setItem("binge_my_state",
+               JSON.stringify(res.state)).catch(() => {});
+             const ok = await pushState(res.state);
+             persistValidSnapshot();
+             if (ok) await reconcileAchievementsAfterCleanup();
+             setRepairDiag(null); setRepairSel({});
+             setDataMsg(ok
+               ? `Pronto: ${res.removed.toLocaleString("pt-BR")} marcações em massa removidas ` +
+                 `de ${res.seriesAffected} séries e sincronização confirmada no servidor. ` +
+                 `Confira o Perfil — a contagem agora é a das suas marcações reais.`
+               : `Removido neste aparelho (${res.removed.toLocaleString("pt-BR")}), mas o servidor ` +
+                 `não confirmou ainda. As deleções ficaram registradas e sobem no próximo sync — ` +
+                 `não voltam atrás.`);
+             loadCalendar(true);
+           } catch (e) {
+             setDataMsg("O reparo falhou no meio. Nada foi apagado sem registro; tente de novo.");
+           } finally { setDataBusy(""); }
+         } }]);
+  }
+  function base64ToBytes(b64) {
+    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const clean = String(b64 || "").replace(/[^A-Za-z0-9+/=]/g, "");
+    const bytes = [];
+    for (let i = 0; i < clean.length; i += 4) {
+      const a = chars.indexOf(clean[i]), b = chars.indexOf(clean[i + 1]);
+      const c = clean[i + 2] === "=" ? 0 : chars.indexOf(clean[i + 2]);
+      const d = clean[i + 3] === "=" ? 0 : chars.indexOf(clean[i + 3]);
+      bytes.push((a << 2) | (b >> 4));
+      if (clean[i + 2] !== "=") bytes.push(((b & 15) << 4) | (c >> 2));
+      if (clean[i + 3] !== "=") bytes.push(((c & 3) << 6) | d);
+    }
+    return new Uint8Array(bytes);
+  }
+  async function readImportFiles(assets) {
+    const files = [];
+    for (const asset of assets || []) {
+      const name = asset.name || "arquivo";
+      if (/\.zip$/i.test(name)) {
+        if (!fflate?.unzipSync || !FileSystem?.readAsStringAsync)
+          throw new Error("ZIP não suportado neste aparelho — descompacte e escolha os CSVs.");
+        const b64 = await FileSystem.readAsStringAsync(asset.uri,
+          { encoding: FileSystem.EncodingType?.Base64 || "base64" });
+        const unzipped = fflate.unzipSync(base64ToBytes(b64));
+        for (const [path, data] of Object.entries(unzipped)) {
+          const base = path.split("/").pop().toLowerCase();
+          if (!/\.(csv|json)$/i.test(base) || IMPORT_SENSITIVE.test(base))
+            continue; // só allowlist; token/IP/sessão nunca são lidos
+          files.push({ name: base, text: fflate.strFromU8(data) });
+        }
+      } else if (/\.(csv|json|txt)$/i.test(name)) {
+        const text = await FileSystem.readAsStringAsync(asset.uri,
+          { encoding: FileSystem.EncodingType?.UTF8 || "utf8" });
+        files.push({ name, text });
+      }
+    }
+    return files;
+  }
+  async function pickImportFiles() {
+    if (!DocumentPicker?.getDocumentAsync) {
+      setDataMsg("Seletor de arquivos indisponível aqui — cole o conteúdo do CSV abaixo.");
+      return;
+    }
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        multiple: true, copyToCacheDirectory: true,
+        type: ["application/zip", "text/csv", "application/json", "text/plain", "*/*"] });
+      if (res.canceled || !res.assets?.length) return;
+      setDataBusy("Lendo arquivo(s)…"); setDataMsg("");
+      const files = await readImportFiles(res.assets);
+      if (!files.length) {
+        setDataMsg("Não achei CSV/JSON conhecido nesse arquivo. Se for o ZIP do " +
+          "export, confira se é o gdpr-data.zip sem senha (o de e-mail tem senha: " +
+          "descompacte no Arquivos e escolha os CSVs tracking-*).");
+        return;
+      }
+      await prepareImportPreview(files);
+    } catch (e) {
+      setDataMsg("Não consegui ler o arquivo: " + (e.message || e));
+    } finally { setDataBusy(""); }
+  }
+  async function resolveImportTitle(title, type, year, tmdbId) {
+    if (tmdbId) {
+      try {
+        const d = await tmdb(`/${type}/${tmdbId}`);
+        return { id: d.id, media_type: type, title: d.title || d.name || title,
+          poster_path: d.poster_path || null,
+          vote_average: d.vote_average || 0,
+          release_date: d.release_date || null,
+          first_air_date: d.first_air_date || null,
+          seasons: (d.seasons || []).filter((sn) => sn.season_number > 0)
+            .map((sn) => ({ n: sn.season_number, count: sn.episode_count || 0 })) };
+      } catch (e) { return null; }
+    }
+    if (!title) return null;
+    try {
+      const d = await tmdb(`/search/${type}?query=${encodeURIComponent(title)}`);
+      const wanted = normTitleKey(title);
+      const results = d.results || [];
+      const exact = results.filter((x) =>
+        [x.title, x.name, x.original_title, x.original_name]
+          .some((t) => normTitleKey(t) === wanted));
+      let pool = exact.length ? exact : results.slice(0, 3);
+      if (year && pool.length > 1) {
+        const byYear = pool.filter((x) =>
+          Number(String(x.release_date || x.first_air_date || "").slice(0, 4)) === year);
+        if (byYear.length) pool = byYear;
+      }
+      const hit = pool[0];
+      if (!hit || (!exact.length && normTitleKey(hit.title || hit.name) !== wanted))
+        return null; // sem casamento seguro: fica na fila de não-casados
+      return { id: hit.id, media_type: type,
+        title: hit.title || hit.name || title,
+        poster_path: hit.poster_path || null,
+        vote_average: hit.vote_average || 0,
+        release_date: hit.release_date || null,
+        first_air_date: hit.first_air_date || null };
+    } catch (e) { return null; }
+  }
+  async function prepareImportPreview(files) {
+    const raw = normalizeImportFiles(files);
+    const totalTitles = raw.series.length + raw.movies.length;
+    if (!totalTitles) {
+      setDataMsg("Li o arquivo, mas não reconheci séries/filmes nele. " +
+        "Confira se é o export (TV Time/Letterboxd/Trakt) ou um CSV com título, tipo e episódio.");
+      return;
+    }
+    setDataBusy(`Casando ${totalTitles} títulos com o catálogo…`);
+    const cap = 400;
+    const series = [], movies = [], unmatched = [];
+    let done = 0;
+    for (const s of raw.series) {
+      if (done >= cap) { unmatched.push(s.title + " (limite da rodada)"); continue; }
+      done += 1;
+      if (done % 25 === 0) setDataBusy(`Casando títulos… ${done}/${Math.min(totalTitles, cap)}`);
+      const hit = await resolveImportTitle(s.title, "tv", null, s.tmdbId);
+      if (hit) series.push({ ...s, hit });
+      else unmatched.push(s.title || ("TVDB " + s.tvdbId));
+    }
+    for (const m of raw.movies) {
+      if (done >= cap) { unmatched.push(m.title + " (limite da rodada)"); continue; }
+      done += 1;
+      if (done % 25 === 0) setDataBusy(`Casando títulos… ${done}/${Math.min(totalTitles, cap)}`);
+      const hit = await resolveImportTitle(m.title, "movie", m.year, m.tmdbId);
+      if (hit) movies.push({ ...m, hit });
+      else unmatched.push(m.title);
+    }
+    const epCount = series.reduce((n, s) => n + s.episodes.size, 0);
+    setImportPreview({ series, movies, unmatched, notes: raw.notes, epCount });
+    setDataMsg("");
+  }
+  async function applyImport() {
+    if (!importPreview) return;
+    setDataBusy("Importando para sua biblioteca…");
+    try {
+      let next = { ...myStateRef.current };
+      const changed = [];
+      const wantAdds = [];
+      const now = Date.now();
+      for (const s of importPreview.series) {
+        const sk = "tv-" + s.hit.id;
+        const prev = next[sk] || {};
+        next[sk] = { ...prev, tracked: true, source: prev.source || "import",
+          ...(s.favorite ? { favorite: true } : {}),
+          ...(s.rating ? { rating: s.rating } : {}),
+          ...(s.paused ? { paused: true } : {}),
+          meta: { id: s.hit.id, media_type: "tv", title: s.hit.title,
+            poster_path: s.hit.poster_path, vote_average: s.hit.vote_average } };
+        changed.push(sk);
+        for (const ep of s.episodes.values()) {
+          if (ep.season === 0) continue; // especiais fora da contagem
+          const k = `ep-${s.hit.id}-${ep.season}-${ep.episode}`;
+          if (!next[k]?.watched) {
+            next[k] = { ...(next[k] || {}), watched: true, source: "import",
+              ...(ep.rewatch ? { rewatch: ep.rewatch } : {}) };
+            changed.push(k);
+          }
+        }
+        if (s.want && s.episodes.size === 0) wantAdds.push(s.hit);
+      }
+      for (const m of importPreview.movies) {
+        const mk = "movie-" + m.hit.id;
+        const prev = next[mk] || {};
+        next[mk] = { ...prev, source: prev.source || "import",
+          ...(m.watched ? { watched: true } : {}),
+          ...(m.favorite ? { favorite: true } : {}),
+          ...(m.rating ? { rating: m.rating } : {}),
+          ...(m.rewatch ? { rewatch: m.rewatch } : {}),
+          meta: { id: m.hit.id, media_type: "movie", title: m.hit.title,
+            poster_path: m.hit.poster_path, vote_average: m.hit.vote_average } };
+        changed.push(mk);
+        if (m.want && !m.watched) wantAdds.push(m.hit);
+      }
+      // Quero ver importado entra na lista salva (sync sobe depois).
+      if (wantAdds.length) {
+        const cur = savedRef.current;
+        const have = new Set(cur.filter((x) => typeof x !== "string")
+          .map((x) => x.media_type + "-" + x.id));
+        const merged = [...cur, ...wantAdds.filter((x) =>
+          !have.has(x.media_type + "-" + x.id)).map((x) => ({
+            id: x.id, media_type: x.media_type, title: x.title,
+            poster_path: x.poster_path, vote_average: x.vote_average,
+            release_date: x.release_date, first_air_date: x.first_air_date }))];
+        savedRef.current = merged; setSaved(merged);
+        await AsyncStorage.setItem("binge_saved", JSON.stringify(merged)).catch(() => {});
+      }
+      const stamped = commitState(next, changed);
+      const ok = await pushState(stamped);
+      setDataMsg(`Importação feita: ${importPreview.series.length} séries, ` +
+        `${importPreview.epCount.toLocaleString("pt-BR")} episódios e ` +
+        `${importPreview.movies.length} filmes` +
+        (importPreview.unmatched.length
+          ? `; ${importPreview.unmatched.length} título(s) sem casamento seguro ficaram de fora (nada foi inventado).`
+          : ".") +
+        (ok ? " Sincronização confirmada." : " Sobe no próximo sync."));
+      setImportPreview(null);
+      loadCalendar(true);
+    } catch (e) {
+      setDataMsg("A importação falhou no meio; o que já existia não foi apagado. Tente de novo.");
+    } finally { setDataBusy(""); }
+  }
+  async function runRebuildSearch() {
+    const q = rebuildQuery.trim();
+    if (q.length < 2) return;
+    setDataBusy("Buscando…"); setRebuildPick(null);
+    try {
+      const d = await tmdb(`/search/${rebuildType}?query=${encodeURIComponent(q)}`);
+      setRebuildResults((d.results || []).slice(0, 12)
+        .map((x) => ({ ...x, media_type: rebuildType })));
+    } catch (e) { setDataMsg("Sem conexão para buscar agora."); }
+    finally { setDataBusy(""); }
+  }
+  async function pickRebuild(item) {
+    setDataBusy("Carregando temporadas…");
+    try {
+      const d = await tmdb(`/${item.media_type}/${item.id}`);
+      setRebuildPick({ ...item, title: d.title || d.name || item.title || item.name,
+        poster_path: d.poster_path || item.poster_path,
+        vote_average: d.vote_average || 0,
+        seasons: (d.seasons || []).filter((sn) => sn.season_number > 0) });
+    } catch (e) { setDataMsg("Não consegui carregar esse título agora."); }
+    finally { setDataBusy(""); }
+  }
+  async function rebuildMarkUntil(seasonNumber) {
+    const item = rebuildPick;
+    if (!item) return;
+    setDataBusy(`Marcando até a temporada ${seasonNumber}…`);
+    try {
+      const today = todayLocal();
+      let next = { ...myStateRef.current };
+      const changed = [];
+      let count = 0;
+      for (const sn of item.seasons.filter((x) => x.season_number <= seasonNumber)) {
+        const eps = await loadSeasonEpisodes(item.id, sn.season_number);
+        for (const ep of eps) {
+          if (!ep.air_date || ep.air_date > today) continue;
+          const k = `ep-${item.id}-${ep.season_number}-${ep.episode_number}`;
+          if (!next[k]?.watched) count += 1;
+          next[k] = { ...(next[k] || {}), watched: true, source: "rebuild",
+            runtime: ep.runtime || next[k]?.runtime || 45 };
+          changed.push(k);
+        }
+      }
+      const sk = "tv-" + item.id;
+      next[sk] = { ...(next[sk] || {}), tracked: true, paused: false,
+        source: next[sk]?.source || "rebuild",
+        meta: { id: item.id, media_type: "tv", title: item.title,
+          poster_path: item.poster_path, vote_average: item.vote_average } };
+      changed.push(sk);
+      commitState(next, changed);
+      updateNextEpisode(item.id, null);
+      setDataMsg(`${item.title}: ${count} episódio(s) novos marcados até a ` +
+        `temporada ${seasonNumber}. Busque a próxima série para continuar.`);
+      setRebuildPick(null); setRebuildResults([]); setRebuildQuery("");
+      loadCalendar(true);
+    } catch (e) { setDataMsg("Não consegui marcar agora. Confira a conexão."); }
+    finally { setDataBusy(""); }
+  }
+  function renderDataTools() {
+    if (!dataTool) return null;
+    const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("pt-BR") : "sem carimbo";
+    const lots = selectedRepairLots();
+    const removeCount = lots.reduce((n, l) => n + l.removableKeys.length, 0);
+    return (
+      <View style={s.episodeOverlay} {...swipeBack(() => setDataTool(null)).panHandlers}>
+        <ThemeBackground />
+        <ScrollView contentContainerStyle={{padding:20,paddingTop:104,paddingBottom:110,gap:8}}
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={s.sectionHead}>
+            <Tap accessibilityLabel="Voltar" onPress={() => setDataTool(null)}>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>‹</Text></Glass>
+            </Tap>
+            <Text style={[s.h1,{flex:1}]}>
+              {dataTool === "repair" ? "Reparar contagem"
+                : dataTool === "import" ? "Importar histórico" : "Reconstruir histórico"}
+            </Text>
+            <Tap accessibilityLabel="Fechar" onPress={() => setDataTool(null)}>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>✕</Text></Glass>
+            </Tap>
+          </View>
+          {dataBusy ? <><ActivityIndicator color={C.amber} size="large" />
+            <Text style={[s.body,{textAlign:"center"}]}>{dataBusy}</Text></> : null}
+          {dataMsg ? <Text style={s.body}>{dataMsg}</Text> : null}
+
+          {dataTool === "repair" && (<>
+            <Text style={s.body}>
+              Se a contagem de episódios parece inflada, o diagnóstico agrupa
+              suas marcações pelo momento em que nasceram. Lote em massa =
+              milhares de episódios de dezenas de séries criados no mesmo
+              instante, sem atividade, nota ou sentimento. Nada é apagado
+              sem você conferir a prévia e confirmar.
+            </Text>
+            <Tap style={s.bigPrimary} onPress={runCountDiagnosis}>
+              <Text style={s.bigPrimaryText}>Analisar minhas marcações</Text>
+            </Tap>
+            {repairDiag ? (<>
+              <Text style={s.h2}>Prévia</Text>
+              <Text style={s.body}>
+                {repairDiag.total.toLocaleString("pt-BR")} episódios marcados no total ·{" "}
+                {repairDiag.activityCount} com atividade registrada conferida.
+              </Text>
+              {repairDiag.lots.slice(0, 8).map((lot, i) => (
+                <Tap key={i} style={[s.libraryRow, repairSel[i] && s.actionOn]}
+                  onPress={() => setRepairSel({ ...repairSel, [i]: !repairSel[i] })}>
+                  <View style={{flex:1}}>
+                    <Text style={[s.body,{fontWeight:"800",marginVertical:0}]}>
+                      {repairSel[i] ? "☑" : "☐"} Lote de {fmtDate(lot.start)}
+                      {lot.suspicious ? " · suspeito" : ""}{lot.recent ? " · recente" : ""}
+                    </Text>
+                    <Text style={[s.sub,{marginBottom:0}]}>
+                      {lot.total.toLocaleString("pt-BR")} episódios · {lot.series} séries ·{" "}
+                      {lot.protectedCount} protegidos (nota/sentimento/atividade/importação) ·{" "}
+                      {lot.removableKeys.length.toLocaleString("pt-BR")} removíveis
+                    </Text>
+                  </View>
+                </Tap>))}
+              {repairDiag.noTsLot ? (
+                <Text style={s.sub}>
+                  + {repairDiag.noTsLot.total.toLocaleString("pt-BR")} marcações antigas sem
+                  carimbo de criação — ficam sempre, não dá para provar origem.
+                </Text>) : null}
+              {removeCount > 0 ? (<>
+                <Text style={s.body}>
+                  Removendo os lotes marcados: saem {removeCount.toLocaleString("pt-BR")},
+                  ficam {(repairDiag.total - removeCount).toLocaleString("pt-BR")} episódios.
+                  Conquistas, nível e snapshot são recalculados depois do push confirmado.
+                </Text>
+                <Tap style={s.bigGhost} onPress={() => {
+                    const backup = {};
+                    lots.forEach((l) => l.removableKeys.forEach((k) => {
+                      backup[k] = myStateRef.current[k]; }));
+                    Share.share({ message: "Cópia das marcações removidas no reparo Binge Theory\n" +
+                      JSON.stringify(backup) });
+                  }}>
+                  <Text style={s.bigGhostText}>Exportar cópia antes de remover</Text>
+                  <Text style={s.amber}>↗</Text>
+                </Tap>
+                <Tap style={s.bigPrimary} onPress={confirmCountRepair}>
+                  <Text style={s.bigPrimaryText}>
+                    Confirmar remoção de {removeCount.toLocaleString("pt-BR")} episódios
+                  </Text>
+                </Tap>
+              </>) : <Text style={s.body}>Marque um lote acima para ver a prévia de remoção.</Text>}
+            </>) : null}
+          </>)}
+
+          {dataTool === "import" && (<>
+            <Text style={s.body}>
+              Traga seu histórico de outro app: escolha o ZIP do export ou os
+              CSVs soltos (TV Time, Letterboxd, Trakt ou CSV/JSON genérico com
+              título, tipo, temporada/episódio e nota). Você confere a prévia
+              antes de qualquer gravação — título sem casamento seguro fica de
+              fora, nada é inventado e nada do que você já tem é apagado.
+            </Text>
+            <Tap style={s.bigPrimary} onPress={pickImportFiles}>
+              <Text style={s.bigPrimaryText}>Escolher arquivo (ZIP ou CSV)</Text>
+            </Tap>
+            <Text style={s.h2}>Ou cole o conteúdo do CSV</Text>
+            <TextInput style={[s.input,{minHeight:110,textAlignVertical:"top"}]}
+              placeholder={"title,type,season,episode,rating\nExemplo,tv,1,1,5"}
+              placeholderTextColor={C.muted} value={importPaste}
+              onChangeText={setImportPaste} multiline autoCapitalize="none" />
+            <Tap style={s.bigGhost} onPress={async () => {
+                if (!importPaste.trim()) return;
+                setDataBusy("Lendo texto colado…");
+                try { await prepareImportPreview([{ name: "colado.csv", text: importPaste }]); }
+                finally { setDataBusy(""); }
+              }}>
+              <Text style={s.bigGhostText}>Analisar texto colado</Text><Text style={s.amber}>›</Text>
+            </Tap>
+            {importPreview ? (<>
+              <Text style={s.h2}>Prévia da importação</Text>
+              <Text style={s.body}>
+                {importPreview.series.length} séries ·{" "}
+                {importPreview.epCount.toLocaleString("pt-BR")} episódios ·{" "}
+                {importPreview.movies.length} filmes casados com o catálogo.
+              </Text>
+              {importPreview.series.slice(0, 6).map((x, i) => (
+                <Text key={"is"+i} style={s.sub}>📺 {x.hit.title} — {x.episodes.size} eps
+                  {x.favorite ? " · ★ favorito" : ""}{x.rating ? ` · nota ${x.rating}` : ""}
+                  {x.want ? " · quero ver" : ""}</Text>))}
+              {importPreview.movies.slice(0, 6).map((x, i) => (
+                <Text key={"im"+i} style={s.sub}>🎬 {x.hit.title}
+                  {x.watched ? " · assistido" : " · quero ver"}
+                  {x.rating ? ` · nota ${x.rating}` : ""}</Text>))}
+              {importPreview.unmatched.length ? (
+                <Text style={s.sub}>
+                  Sem casamento seguro ({importPreview.unmatched.length}):{" "}
+                  {importPreview.unmatched.slice(0, 10).join(", ")}
+                  {importPreview.unmatched.length > 10 ? "…" : ""}
+                </Text>) : null}
+              <Tap style={s.bigPrimary} onPress={applyImport}>
+                <Text style={s.bigPrimaryText}>Confirmar importação</Text>
+              </Tap>
+              <Tap style={s.bigGhost} onPress={() => setImportPreview(null)}>
+                <Text style={s.bigGhostText}>Cancelar</Text><Text style={s.amber}>✕</Text>
+              </Tap>
+            </>) : null}
+          </>)}
+
+          {dataTool === "rebuild" && (<>
+            <Text style={s.body}>
+              Perdeu o histórico em outro app? Reconstrua em poucos toques:
+              busque a série, marque até a temporada que você já viu — ou
+              filme assistido/quero ver direto da lista.
+            </Text>
+            <View style={s.row}>
+              {[["tv","Séries"],["movie","Filmes"]].map(([v,label]) => (
+                <Tap key={v} style={[s.genreChip, rebuildType === v && s.pillOn]}
+                  onPress={() => { setRebuildType(v); setRebuildResults([]); setRebuildPick(null); }}>
+                  <Text style={s.chipText}>{label}</Text>
+                </Tap>))}
+            </View>
+            <TextInput style={s.input} placeholder="Buscar título…"
+              placeholderTextColor={C.muted} value={rebuildQuery}
+              onChangeText={setRebuildQuery} onSubmitEditing={runRebuildSearch}
+              returnKeyType="search" />
+            <Tap style={s.bigPrimary} onPress={runRebuildSearch}>
+              <Text style={s.bigPrimaryText}>Buscar</Text>
+            </Tap>
+            {!rebuildPick && rebuildResults.map((x) => (
+              <View key={x.media_type + x.id} style={s.libraryRow}>
+                <PosterImage uri={x.poster_path ? `https://image.tmdb.org/t/p/w185${x.poster_path}` : null}
+                  title={x.title || x.name} style={s.watchPoster} />
+                <View style={{flex:1}}>
+                  <Text style={[s.body,{fontWeight:"800",marginVertical:0}]} numberOfLines={2}>
+                    {x.title || x.name}</Text>
+                  <Text style={[s.sub,{marginBottom:0}]}>
+                    {String(x.release_date || x.first_air_date || "").slice(0,4)} · ★ {(x.vote_average || 0).toFixed(1)}
+                  </Text>
+                  <View style={[s.row,{marginTop:6}]}>
+                    {x.media_type === "tv" ? (
+                      <Tap style={s.genreChip} onPress={() => pickRebuild(x)}>
+                        <Text style={s.chipText}>Marcar temporadas ›</Text></Tap>
+                    ) : (<>
+                      <Tap style={s.genreChip} onPress={async () => {
+                          await updateMy(x, { watched: true, source: "rebuild" });
+                          setDataMsg(`${x.title || x.name} marcado como assistido.`);
+                        }}><Text style={s.chipText}>✓ Assistido</Text></Tap>
+                      <Tap style={s.genreChip} onPress={async () => {
+                          if (!savedIds.includes("movie-" + x.id)) await toggleSaved(x);
+                          setDataMsg(`${x.title || x.name} entrou no Quero ver.`);
+                        }}><Text style={s.chipText}>＋ Quero ver</Text></Tap>
+                    </>)}
+                  </View>
+                </View>
+              </View>))}
+            {rebuildPick ? (<>
+              <Text style={s.h2}>{rebuildPick.title}</Text>
+              <Text style={s.body}>Você já assistiu até onde?</Text>
+              <View style={s.row}>
+                {rebuildPick.seasons.map((sn) => (
+                  <Tap key={sn.season_number} style={s.genreChip}
+                    onPress={() => rebuildMarkUntil(sn.season_number)}>
+                    <Text style={s.chipText}>Até a T{sn.season_number}</Text>
+                  </Tap>))}
+              </View>
+              <Tap style={s.bigGhost} onPress={async () => {
+                  await updateMy(rebuildPick, { watched: true, source: "rebuild" });
+                  setDataMsg(`${rebuildPick.title} marcada como assistida inteira.`);
+                  setRebuildPick(null); setRebuildResults([]); setRebuildQuery("");
+                }}>
+                <Text style={s.bigGhostText}>Assisti a série inteira</Text><Text style={s.amber}>✓</Text>
+              </Tap>
+              <Tap style={s.bigGhost} onPress={async () => {
+                  if (!savedIds.includes("tv-" + rebuildPick.id))
+                    await toggleSaved(rebuildPick);
+                  setDataMsg(`${rebuildPick.title} entrou no Quero ver.`);
+                  setRebuildPick(null); setRebuildResults([]); setRebuildQuery("");
+                }}>
+                <Text style={s.bigGhostText}>Ainda quero ver</Text><Text style={s.amber}>＋</Text>
+              </Tap>
+              <Tap style={s.bigGhost} onPress={() => setRebuildPick(null)}>
+                <Text style={s.bigGhostText}>Voltar aos resultados</Text><Text style={s.amber}>‹</Text>
+              </Tap>
+            </>) : null}
+          </>)}
+        </ScrollView>
+      </View>
+    );
+  }
+
   function renderSettings() {
     if (!settingsPage) return null;
     const Card = ({ icon, title, desc, page }) => (
@@ -5797,6 +6751,23 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </>)}
 
           {settingsPage === "dados" && (<>
+            <Text style={s.body}>
+              Seu histórico é seu: importe de outro app, reconstrua o que
+              perdeu, exporte quando quiser — e repare a contagem se algum
+              lote em massa inflou seus episódios.
+            </Text>
+            <Tap style={s.bigGhost} onPress={() => { setDataMsg(""); setDataTool("repair"); }}>
+              <Text style={s.bigGhostText}>🔧 Reparar contagem de episódios</Text>
+              <Text style={s.amber}>›</Text>
+            </Tap>
+            <Tap style={s.bigGhost} onPress={() => { setDataMsg(""); setDataTool("import"); }}>
+              <Text style={s.bigGhostText}>📥 Importar histórico (TV Time, Letterboxd, Trakt, CSV)</Text>
+              <Text style={s.amber}>›</Text>
+            </Tap>
+            <Tap style={s.bigGhost} onPress={() => { setDataMsg(""); setDataTool("rebuild"); }}>
+              <Text style={s.bigGhostText}>🧱 Reconstruir histórico perdido</Text>
+              <Text style={s.amber}>›</Text>
+            </Tap>
             <Tap style={s.bigGhost} onPress={() => {
                 const lib = libraryTitles().map((x) => {
                   const st = myState[x.media_type + "-" + x.id] || {};
@@ -6066,6 +7037,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Text style={[s.sub,{textAlign:"center",marginTop:4}]}>
                 Curtir é gostar ♥ · Favoritar ★ fixa o título no seu perfil.
               </Text>
+              {detail.media_type === "tv" ? (
+                <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:8},
+                    mine.paused && s.actionOn]}
+                  onPress={() => updateMy(detail, { paused: !mine.paused, tracked: true })}>
+                  <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
+                    {mine.paused ? "▶ Retomar série (está pausada)"
+                      : "⏸ Pausar série — sai do Assistindo, progresso fica"}
+                  </Text>
+                </Tap>) : null}
             </>); })()}
 
           {!detail.person && detail.trailer && (
@@ -6537,6 +7517,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </View>
         {renderSectionPage()}
       {renderSettings()}
+      {renderDataTools()}
       {renderShareCard()}
       </SafeAreaView>
     );
@@ -6550,7 +7531,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v00:19</Text>
+        <Text style={s.brand}>● Binge Theory · v16:29</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -6952,9 +7933,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 {profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:C.slate}]} />}
                   <Tap style={s.avatarRing} onPress={pickProfilePhoto}
                     accessibilityLabel="Trocar foto de perfil">
+                    <Text style={{fontSize:52,position:"absolute"}}>{profile.avatar}</Text>
                     {profile.photo
-                      ? <Image source={{uri:profile.photo}} style={s.avatarPhoto} />
-                      : <Text style={{fontSize:52}}>{profile.avatar}</Text>}
+                      ? <Image source={{uri:profile.photo}} style={s.avatarPhoto}
+                          fadeDuration={0} />
+                      : null}
                     <View style={{position:"absolute",right:-2,bottom:-2,width:34,height:34,
                       borderRadius:17,backgroundColor:C.amber,alignItems:"center",
                       justifyContent:"center",borderWidth:2,borderColor:C.coal}}>
@@ -7079,7 +8062,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         </ScrollView>)}
                     </>);
                     const seriesGroups = { assistindo: [], atualizadas: [],
-                      comecar: [], concluidas: [], canceladas: [] };
+                      comecar: [], concluidas: [], canceladas: [], pausadas: [] };
                     series.forEach((x) => {
                       const meta = titleMeta["tv-" + x.id];
                       const info = releasedInfo[x.id] || (meta
@@ -7091,13 +8074,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       const state = classifySeriesState(info,
                         watchedEpisodeCount(x.id),
                         !!(myState["tv-" + x.id] || {}).watched,
-                        (myState["tv-" + x.id] || {}).wholeCount);
+                        (myState["tv-" + x.id] || {}).wholeCount,
+                        !!(myState["tv-" + x.id] || {}).paused);
                       seriesGroups[state].push(x);
                     });
                     const groupLabels = [
                       ["assistindo", "▶ Ainda assistindo"],
                       ["atualizadas", "⏳ Atualizadas"],
                       ["comecar", "🌱 Ainda vai começar"],
+                      ["pausadas", "⏸ Pausadas"],
                       ["concluidas", "🏁 Concluídas"],
                       ["canceladas", "🚫 Canceladas"]];
                     return (<>
@@ -7317,7 +8302,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   overflow:"hidden",backgroundColor:list.color,
                   borderColor:C.border,borderWidth:1}}>
                 {curatedPreviews[list.id]
-                  ? <Image source={{ uri: `https://image.tmdb.org/t/p/w500${curatedPreviews[list.id]}` }}
+                  ? <PosterImage uri={`https://image.tmdb.org/t/p/w500${curatedPreviews[list.id]}`}
+                      title={list.title}
                       style={{position:"absolute",top:0,left:0,right:0,bottom:0,opacity:0.55}} />
                   : null}
                 <View style={{flex:1,justifyContent:"flex-end",padding:14,gap:3,
@@ -7549,7 +8535,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
                 const save=async(patch)=>{
-                  if ((patch.watched || patch.rating || patch.feeling) &&
+                  if ((patch.watched || patch.rating || patch.feeling || patch.favChar || patch.rewatch) &&
                       (!episodeDetail.ep.air_date ||
                        episodeDetail.ep.air_date > todayLocal())) {
                     Alert.alert("Ainda não lançou",
@@ -7606,6 +8592,34 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Tap key={label} style={[s.genreChip,st.feeling===f&&s.pillOn]} onPress={()=>save({feeling:f})}>
                         <Text style={s.actionText}>{f} {label}</Text></Tap>))}
                   </View>
+                  {st.watched ? (
+                    <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:8}]}
+                      onPress={() => save({ rewatch: (st.rewatch || 0) + 1 })}>
+                      <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
+                        🔁 Reassisti este episódio{st.rewatch ? ` · ${st.rewatch}× reassistido` : ""}
+                      </Text>
+                    </Tap>) : null}
+                  <Text style={s.h2}>Personagem favorito do episódio</Text>
+                  {epCast.length === 0
+                    ? <Text style={s.body}>Carregando o elenco para você votar…</Text>
+                    : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                        {epCast.map((c) => {
+                          const chosen = st.favChar?.id === c.id;
+                          return (
+                            <Tap key={c.id} style={[s.castCard, chosen && s.actionOn]}
+                              accessibilityLabel={`Votar em ${c.character || c.name}`}
+                              onPress={() => save({ favChar: chosen ? null : c, watched: true })}>
+                              <PosterImage
+                                uri={c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : null}
+                                title={c.character || c.name} style={s.castPhoto} />
+                              <Text style={s.tileTitle} numberOfLines={1}>
+                                {chosen ? "★ " : ""}{c.character || c.name}</Text>
+                              <Text style={s.sub} numberOfLines={1}>{c.name}</Text>
+                            </Tap>);
+                        })}
+                      </ScrollView>}
+                  {st.favChar ? <Text style={s.sub}>
+                    Seu voto: ★ {st.favChar.character || st.favChar.name} — toque de novo para tirar.</Text> : null}
                   <Text style={s.h2}>Comentários do episódio ({epComments.length})</Text>
                   {epComments.length===0
                     ? <Text style={s.body}>Ninguém comentou este episódio ainda. Seja o primeiro — sem spoiler, ou marque o aviso.</Text>
