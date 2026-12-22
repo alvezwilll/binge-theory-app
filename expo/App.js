@@ -2100,116 +2100,119 @@ const AWARD_ALIASES = {
   "Uma Batalha Após a Outra": "One Battle After Another",
 };
 
-// ===== Rodada 22/12: reparo da contagem + importador (puros) =====
-// Diagnóstico da contagem: a poda por metadados não separa marcação
-// real de marcação gerada em massa DENTRO dos limites (12.884 eps).
-// O que separa é o rastro de criação: milhares de chaves ep- com _ts
-// idêntico/colado, de dezenas de séries, sem atividade, sem nota e
-// sem sentimento. Marcação real (uma a uma, temporada, importação e
-// reconstrução — estas carimbadas com source) fica fora do lote.
-// NADA é apagado aqui: isto só classifica para a prévia; quem apaga
-// é o reparo, depois da confirmação explícita na tela.
-function diagnoseEpisodeState(state, activityEpKeys, nowMs) {
-  const now = nowMs || Date.now();
-  const act = activityEpKeys || new Set();
-  const entries = [];
+// ===== Reparo da contagem por série (22/12, estado real) =====
+// Correção de rota: a hipótese do "lote com _ts idêntico" estava
+// errada para o estado real. O _ts só nasceu na v21:32 (21/12 à
+// noite, commitState carimbando só as chaves alteradas); TODA chave
+// anterior — real ou gerada — ficou sem carimbo, e a mescla preserva
+// a ausência. No aparelho: 12.880 sem _ts + 4 recentes com _ts.
+// Sem carimbo não há prova automática de origem. O que resta é a
+// assinatura por série: constar ZERADA (todos os lançados marcados)
+// sem nenhum rastro pessoal (atividade, nota, sentimento, voto,
+// favorito, importação/reconstrução). A decisão é do usuário, série
+// a série, na prévia — nada pré-marcado, nada apagado sem confirmar.
+// Protegido sempre: episódio com nota/sentimento/voto/reassistir/
+// source/atividade e qualquer marcação COM _ts (recente de verdade).
+function diagnoseSeriesRepair(state, activity, releasedInfo, titleMeta,
+    library) {
+  const actEps = activity?.epKeys || new Set();
+  const actSeries = activity?.seriesIds || new Set();
+  const libById = {};
+  (library || []).forEach((x) => {
+    if (x && x.media_type === "tv") libById[x.id] = x;
+  });
+  const bySeries = new Map();
+  let total = 0, noTsTotal = 0;
   for (const [k, v] of Object.entries(state || {})) {
     const e = epParse(k);
     if (!e || !v?.watched || e.season === 0 || e.ep === 0) continue;
-    entries.push({ k, v, e, ts: v._ts || 0 });
+    total += 1;
+    if (!v._ts) noTsTotal += 1;
+    if (!bySeries.has(e.id)) bySeries.set(e.id, []);
+    bySeries.get(e.id).push({ k, v, e });
   }
-  const protectedKey = (x) =>
-    !!(x.v.rating || x.v.feeling || x.v.favChar || x.v.rewatch ||
-       x.v.source || act.has(x.e.id + "-" + x.e.season + "-" + x.e.ep));
-  // Agrupa por _ts exato e cola grupos vizinhos (gap <= 2 min): uma
-  // geração em massa que commitou série a série vira um lote só.
-  const byTs = new Map();
-  const noTs = [];
-  for (const x of entries) {
-    if (!x.ts) { noTs.push(x); continue; }
-    if (!byTs.has(x.ts)) byTs.set(x.ts, []);
-    byTs.get(x.ts).push(x);
+  const series = [];
+  for (const [id, items] of bySeries.entries()) {
+    const st = (state || {})["tv-" + id] || {};
+    const info = (releasedInfo || {})[id] || null;
+    const meta = st.meta || (titleMeta || {})["tv-" + id] || libById[id] || {};
+    const released = info && typeof info.releasedCount === "number" &&
+      info.releasedKnown !== false ? info.releasedCount : null;
+    const isProtected = (x) => !!(x.v._ts || x.v.rating || x.v.feeling ||
+      x.v.favChar || x.v.rewatch || x.v.source ||
+      actEps.has(id + "-" + x.e.season + "-" + x.e.ep));
+    const removable = items.filter((x) => !isProtected(x));
+    const protectedCount = items.length - removable.length;
+    const hasActivity = actSeries.has(id) ||
+      items.some((x) => actEps.has(id + "-" + x.e.season + "-" + x.e.ep));
+    const personalTrace = !!(hasActivity || protectedCount > 0 ||
+      st.rating || st.favorite || st.liked || st.source);
+    const zerada = released !== null && released > 0 &&
+      items.length >= released;
+    // Grupo da assinatura: zerada, sem rastro, e quase tudo removível.
+    const suspicious = zerada && !personalTrace && removable.length > 0;
+    series.push({
+      id, title: meta.title || meta.name || ("Série " + id),
+      poster_path: meta.poster_path || null,
+      total: items.length, released, zerada, suspicious,
+      removableKeys: removable.map((x) => x.k),
+      removableCount: removable.length, protectedCount,
+      noTsCount: items.filter((x) => !x.v._ts).length,
+      hasActivity, personalTrace,
+      wholeWatched: !!st.watched,
+      wholeCount: typeof st.wholeCount === "number" ? st.wholeCount : null,
+      status: info?.status || null,
+    });
   }
-  const stamps = [...byTs.keys()].sort((a, b) => a - b);
-  const clusters = [];
-  for (const ts of stamps) {
-    const last = clusters[clusters.length - 1];
-    if (last && ts - last.end <= 120000) {
-      last.end = ts; last.items.push(...byTs.get(ts));
-    } else clusters.push({ start: ts, end: ts, items: [...byTs.get(ts)] });
-  }
-  const describe = (items, start, end) => {
-    const series = new Set(items.map((x) => x.e.id));
-    const prot = items.filter(protectedKey);
-    const removable = items.filter((x) => !protectedKey(x));
-    const actHits = items.filter((x) =>
-      act.has(x.e.id + "-" + x.e.season + "-" + x.e.ep)).length;
-    return { start, end, total: items.length, series: series.size,
-      seriesIds: [...series], protectedCount: prot.length,
-      activityHits: actHits, removableKeys: removable.map((x) => x.k),
-      removableSeries: [...new Set(removable.map((x) => x.e.id))] };
-  };
-  const lots = clusters.map((c) => {
-    const d = describe(c.items, c.start, c.end);
-    // Suspeito = massa de verdade: muitas chaves, muitas séries,
-    // quase nenhuma com rastro pessoal/atividade. Temporada marcada
-    // à mão (1 série) e maratona de um dia (poucas séries) não entram.
-    d.suspicious = d.removableKeys.length >= 200 && d.series >= 10 &&
-      d.activityHits / Math.max(1, d.total) < 0.02 &&
-      d.protectedCount / Math.max(1, d.total) < 0.05;
-    d.recent = now - d.end < 48 * 3600 * 1000;
-    if (d.recent) d.suspicious = false; // lote de hoje: só manual
-    return d;
-  }).sort((a, b) => b.total - a.total);
-  const noTsLot = noTs.length ? describe(noTs, 0, 0) : null;
-  if (noTsLot) { noTsLot.suspicious = false; noTsLot.noTs = true; }
-  return { total: entries.length, lots, noTsLot,
-    suspiciousLots: lots.filter((l) => l.suspicious) };
+  const byCount = (a, b) => b.removableCount - a.removableCount ||
+    a.title.localeCompare(b.title);
+  const suspiciousSeries = series.filter((x) => x.suspicious).sort(byCount);
+  const otherSeries = series.filter((x) => !x.suspicious &&
+    x.removableCount > 0).sort(byCount);
+  const protectedSeries = series.filter((x) => x.removableCount === 0)
+    .sort(byCount);
+  return { total, noTsTotal, series, suspiciousSeries, otherSeries,
+    protectedSeries,
+    suspiciousEps: suspiciousSeries.reduce((n, x) => n + x.removableCount, 0),
+    activityCount: actEps.size };
 }
-// Aplica o reparo SOMENTE nas chaves escolhidas na prévia: tombstone
-// por chave (não ressuscita no sync) e, nas séries cuja marcação
-// inteira nasceu no mesmo lote, limpa watched/wholeCount mantendo
-// tracked/meta/nota/favorito. Devolve estado novo + resumo.
-function applyCountRepair(state, removableKeys, lotWindow) {
+// Aplica o reparo SOMENTE nas chaves das séries escolhidas na prévia:
+// tombstone por chave (não ressuscita no sync) e, nas séries que
+// ficarem sem episódio marcado, limpa watched/wholeCount mantendo
+// tracked/meta/nota/favorito — a série continua na biblioteca, só
+// volta a um estado honesto. Proteção final repetida aqui.
+function applyCountRepair(state, removableKeys) {
   const next = { ...(state || {}) };
   const now = Date.now();
   const removedSeries = new Set();
   let removed = 0;
-  // Tombstones em lote: copiar o estado inteiro por chave (12 mil
-  // vezes) travaria o aparelho; aqui é uma passada só.
   const deleted = { ...(next.__deleted || {}) };
   for (const k of removableKeys || []) {
     const e = epParse(k);
     if (!e || !next[k]?.watched) continue;
-    if (next[k].rating || next[k].feeling || next[k].favChar ||
-        next[k].source) continue; // proteção final, mesmo se listado
-    deleted[k] = Math.max(now, (next[k]._ts || 0) + 1, deleted[k] || 0);
+    if (next[k]._ts || next[k].rating || next[k].feeling ||
+        next[k].favChar || next[k].rewatch || next[k].source)
+      continue; // proteção final, mesmo se listado
+    deleted[k] = Math.max(now, deleted[k] || 0);
     delete next[k];
     removedSeries.add(e.id);
     removed += 1;
   }
   next.__deleted = deleted;
   let wholeCleared = 0;
-  if (lotWindow) {
-    const remainingBySeries = new Set();
-    for (const k of Object.keys(next)) {
-      const e = epParse(k);
-      if (e && next[k]?.watched) remainingBySeries.add(e.id);
-    }
-    for (const id of removedSeries) {
-      const sk = "tv-" + id;
-      const st = next[sk];
-      if (!st?.watched) continue;
-      const ts = st._ts || 0;
-      const stillHasEps = remainingBySeries.has(id);
-      if (!stillHasEps && ts >= lotWindow.start - 120000 &&
-          ts <= lotWindow.end + 120000) {
-        const clean = { ...st, tracked: true };
-        delete clean.watched; delete clean.wholeCount;
-        next[sk] = { ...clean, _ts: now };
-        wholeCleared += 1;
-      }
-    }
+  const remainingBySeries = new Set();
+  for (const k of Object.keys(next)) {
+    const e = epParse(k);
+    if (e && next[k]?.watched) remainingBySeries.add(e.id);
+  }
+  for (const id of removedSeries) {
+    const sk = "tv-" + id;
+    const st = next[sk];
+    if (!st?.watched || remainingBySeries.has(id)) continue;
+    const clean = { ...st, tracked: true };
+    delete clean.watched; delete clean.wholeCount;
+    next[sk] = { ...clean, _ts: now };
+    wholeCleared += 1;
   }
   return { state: next, removed, wholeCleared,
     seriesAffected: removedSeries.size };
@@ -5985,6 +5988,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   const [dataTool, setDataTool] = useState(null);
   const [repairDiag, setRepairDiag] = useState(null);
   const [repairSel, setRepairSel] = useState({});
+  const [repairShowAll, setRepairShowAll] = useState(false);
   const [dataBusy, setDataBusy] = useState("");
   const [dataMsg, setDataMsg] = useState("");
   const [importPaste, setImportPaste] = useState("");
@@ -5993,62 +5997,69 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   const [rebuildType, setRebuildType] = useState("tv");
   const [rebuildResults, setRebuildResults] = useState([]);
   const [rebuildPick, setRebuildPick] = useState(null);
-  async function loadOwnActivityEpKeys() {
+  async function loadOwnActivity() {
     const sess = sessionRef.current;
-    const keys = new Set();
-    if (!sess?.access_token) return keys;
+    const epKeys = new Set(), seriesIds = new Set();
+    if (!sess?.access_token) return { epKeys, seriesIds };
     try {
       const r = await fetch(
-        `${sbUrl}/rest/v1/activity?select=tmdb_id,payload&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000`,
+        `${sbUrl}/rest/v1/activity?select=tmdb_id,media_type,payload&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000`,
         { headers: sbHeaders(sess) });
       const rows = r.ok ? await r.json().catch(() => []) : [];
       (Array.isArray(rows) ? rows : []).forEach((a) => {
-        const p = a.payload || {};
-        if (p.season && p.episode)
-          keys.add(a.tmdb_id + "-" + p.season + "-" + p.episode);
+        if (a.media_type && a.media_type !== "tv") return;
+        seriesIds.add(Number(a.tmdb_id));
+        const pl = a.payload || {};
+        if (pl.season && pl.episode)
+          epKeys.add(a.tmdb_id + "-" + pl.season + "-" + pl.episode);
       });
     } catch (e) {}
-    return keys;
+    return { epKeys, seriesIds };
   }
   async function runCountDiagnosis() {
-    setDataBusy("Analisando suas marcações…"); setDataMsg("");
+    setDataBusy("Analisando suas marcações série a série…"); setDataMsg("");
     try {
-      const actKeys = await loadOwnActivityEpKeys();
-      const diag = diagnoseEpisodeState(myStateRef.current, actKeys);
-      const sel = {};
-      diag.lots.forEach((lot, i) => { if (lot.suspicious) sel[i] = true; });
-      setRepairDiag({ ...diag, activityCount: actKeys.size });
-      setRepairSel(sel);
-      if (!diag.suspiciousLots.length)
-        setDataMsg("Nenhum lote em massa suspeito encontrado. Se a contagem " +
-          "parece errada, confira os lotes abaixo e marque manualmente o que reconhecer como gerado.");
+      const activity = await loadOwnActivity();
+      // "Zerada" exige metadados de lançados; sem eles a série cai em
+      // "outras" e a assinatura some. Calendário carrega/valida antes.
+      if (Object.keys(releasedInfoRef.current).length < 20)
+        await loadCalendar(true);
+      const diag = diagnoseSeriesRepair(myStateRef.current, activity,
+        releasedInfoRef.current, titleMetaRef.current, libraryTitles());
+      setRepairDiag(diag);
+      setRepairSel({}); // nada pré-marcado: quem decide é você
+      setRepairShowAll(false);
+      if (!diag.suspiciousSeries.length)
+        setDataMsg("Nenhuma série zerada sem rastro encontrada. Confira a " +
+          "lista abaixo e marque manualmente o que reconhecer como gerado.");
     } catch (e) {
       setDataMsg("Não consegui analisar agora. Confira a conexão e tente de novo.");
     } finally { setDataBusy(""); }
   }
-  function selectedRepairLots() {
+  function selectedRepairSeries() {
     if (!repairDiag) return [];
-    return repairDiag.lots.filter((lot, i) => repairSel[i]);
+    return repairDiag.series.filter((x) => repairSel[x.id] &&
+      x.removableCount > 0);
   }
   async function confirmCountRepair() {
-    const lots = selectedRepairLots();
-    const keys = lots.flatMap((l) => l.removableKeys);
+    const chosen = selectedRepairSeries();
+    const keys = chosen.flatMap((x) => x.removableKeys);
     if (!keys.length) return;
     const remaining = repairDiag.total - keys.length;
-    Alert.alert("Remover marcações em massa?",
+    Alert.alert("Remover marcações das séries escolhidas?",
+      `${chosen.length} série(s) escolhida(s) por você: ` +
       `${keys.length.toLocaleString("pt-BR")} episódios serão removidos ` +
-      `(tombstone + sincronização confirmada). Ficam ${remaining.toLocaleString("pt-BR")} ` +
-      `episódios marcados, incluindo tudo que tem nota, sentimento, voto, ` +
-      `atividade ou veio de importação/reconstrução. Isso não apaga suas séries, ` +
-      `notas nem favoritos.`,
+      `(tombstone + sincronização confirmada). Ficam ` +
+      `${remaining.toLocaleString("pt-BR")} episódios marcados. Episódio com ` +
+      `nota, sentimento, voto, atividade, importação/reconstrução ou marcação ` +
+      `recente nunca é removido. As séries continuam na sua biblioteca, ` +
+      `notas e favoritos ficam.`,
       [{ text: "Cancelar", style: "cancel" },
        { text: "Remover e sincronizar", style: "destructive",
          onPress: async () => {
            setDataBusy("Removendo e sincronizando…");
            try {
-             const window = { start: Math.min(...lots.map((l) => l.start)),
-               end: Math.max(...lots.map((l) => l.end)) };
-             const res = applyCountRepair(myStateRef.current, keys, window);
+             const res = applyCountRepair(myStateRef.current, keys);
              myStateRef.current = res.state;
              setMyState(res.state);
              await AsyncStorage.setItem("binge_my_state",
@@ -6058,9 +6069,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
              if (ok) await reconcileAchievementsAfterCleanup();
              setRepairDiag(null); setRepairSel({});
              setDataMsg(ok
-               ? `Pronto: ${res.removed.toLocaleString("pt-BR")} marcações em massa removidas ` +
+               ? `Pronto: ${res.removed.toLocaleString("pt-BR")} marcações removidas ` +
                  `de ${res.seriesAffected} séries e sincronização confirmada no servidor. ` +
-                 `Confira o Perfil — a contagem agora é a das suas marcações reais.`
+                 `Confira o Perfil e Minhas Séries — o que ficou é o que você reconheceu como seu. ` +
+                 `Série que você zerou de verdade e saiu na limpeza volta em segundos pela ` +
+                 `Reconstrução rápida.`
                : `Removido neste aparelho (${res.removed.toLocaleString("pt-BR")}), mas o servidor ` +
                  `não confirmou ainda. As deleções ficaram registradas e sobem no próximo sync — ` +
                  `não voltam atrás.`);
@@ -6330,9 +6343,30 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   }
   function renderDataTools() {
     if (!dataTool) return null;
-    const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("pt-BR") : "sem carimbo";
-    const lots = selectedRepairLots();
-    const removeCount = lots.reduce((n, l) => n + l.removableKeys.length, 0);
+    const chosenSeries = selectedRepairSeries();
+    const removeCount = chosenSeries.reduce((n, x) => n + x.removableCount, 0);
+    const repairRow = (x) => (
+      <Tap key={x.id} style={[s.libraryRow, repairSel[x.id] && s.actionOn]}
+        onPress={() => setRepairSel({ ...repairSel, [x.id]: !repairSel[x.id] })}>
+        {x.poster_path
+          ? <Image source={{ uri: `https://image.tmdb.org/t/p/w92${x.poster_path}` }}
+              style={s.libraryPoster} />
+          : <View style={[s.libraryPoster, s.posterFallback]}><Text style={s.posterText}>📺</Text></View>}
+        <View style={{flex:1}}>
+          <Text style={[s.body,{fontWeight:"800",marginVertical:0}]} numberOfLines={2}>
+            {repairSel[x.id] ? "☑" : "☐"} {x.title}
+          </Text>
+          <Text style={[s.sub,{marginBottom:0}]}>
+            {x.total.toLocaleString("pt-BR")}
+            {x.released !== null ? `/${x.released.toLocaleString("pt-BR")}` : ""} episódios marcados
+            {x.zerada ? " · zerada" : x.released !== null ? " · parcial" : " · sem metadados"}
+            {" · "}{x.removableCount.toLocaleString("pt-BR")} removíveis
+            {x.protectedCount ? ` · ${x.protectedCount} protegidos ficam` : ""}
+            {x.hasActivity ? " · tem atividade sua" : ""}
+            {x.wholeWatched ? " · consta assistida inteira" : ""}
+          </Text>
+        </View>
+      </Tap>);
     return (
       <View style={s.episodeOverlay} {...swipeBack(() => setDataTool(null)).panHandlers}>
         <ThemeBackground />
@@ -6356,50 +6390,80 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 
           {dataTool === "repair" && (<>
             <Text style={s.body}>
-              Se a contagem de episódios parece inflada, o diagnóstico agrupa
-              suas marcações pelo momento em que nasceram. Lote em massa =
-              milhares de episódios de dezenas de séries criados no mesmo
-              instante, sem atividade, nota ou sentimento. Nada é apagado
-              sem você conferir a prévia e confirmar.
+              Suas marcações antigas não têm carimbo de criação — o carimbo só
+              existe nas marcações recentes. Então não dá para o app provar
+              sozinho o que foi gerado: quem reconhece é você, série a série.
+              A assinatura do problema é a série constar zerada (todos os
+              episódios lançados marcados) sem nenhum rastro seu — sem
+              atividade, nota, sentimento ou favorito. Nada vem pré-marcado
+              e nada é apagado sem você conferir e confirmar. Episódio com
+              nota, sentimento, voto, atividade, importação/reconstrução ou
+              marcação recente nunca sai.
             </Text>
             <Tap style={s.bigPrimary} onPress={runCountDiagnosis}>
               <Text style={s.bigPrimaryText}>Analisar minhas marcações</Text>
             </Tap>
             {repairDiag ? (<>
-              <Text style={s.h2}>Prévia</Text>
+              <Text style={s.h2}>Prévia por série</Text>
               <Text style={s.body}>
                 {repairDiag.total.toLocaleString("pt-BR")} episódios marcados no total ·{" "}
+                {repairDiag.noTsTotal.toLocaleString("pt-BR")} sem carimbo (antigos) ·{" "}
                 {repairDiag.activityCount} com atividade registrada conferida.
               </Text>
-              {repairDiag.lots.slice(0, 8).map((lot, i) => (
-                <Tap key={i} style={[s.libraryRow, repairSel[i] && s.actionOn]}
-                  onPress={() => setRepairSel({ ...repairSel, [i]: !repairSel[i] })}>
-                  <View style={{flex:1}}>
-                    <Text style={[s.body,{fontWeight:"800",marginVertical:0}]}>
-                      {repairSel[i] ? "☑" : "☐"} Lote de {fmtDate(lot.start)}
-                      {lot.suspicious ? " · suspeito" : ""}{lot.recent ? " · recente" : ""}
-                    </Text>
-                    <Text style={[s.sub,{marginBottom:0}]}>
-                      {lot.total.toLocaleString("pt-BR")} episódios · {lot.series} séries ·{" "}
-                      {lot.protectedCount} protegidos (nota/sentimento/atividade/importação) ·{" "}
-                      {lot.removableKeys.length.toLocaleString("pt-BR")} removíveis
-                    </Text>
-                  </View>
-                </Tap>))}
-              {repairDiag.noTsLot ? (
+              <Text style={s.h2}>
+                Zeradas sem rastro seu ({repairDiag.suspiciousSeries.length} séries ·{" "}
+                {repairDiag.suspiciousEps.toLocaleString("pt-BR")} episódios)
+              </Text>
+              <Text style={s.sub}>
+                Confira a lista: desmarque qualquer série que você zerou de
+                verdade. O botão abaixo marca todas de uma vez para você revisar.
+              </Text>
+              <View style={s.row}>
+                <Tap style={[s.bigGhost,{flex:1}]} onPress={() => {
+                    const sel = { ...repairSel };
+                    repairDiag.suspiciousSeries.forEach((x) => { sel[x.id] = true; });
+                    setRepairSel(sel);
+                  }}>
+                  <Text style={s.bigGhostText}>Selecionar todas zeradas sem rastro</Text>
+                </Tap>
+                <Tap style={[s.bigGhost,{flex:1}]} onPress={() => setRepairSel({})}>
+                  <Text style={s.bigGhostText}>Limpar seleção</Text>
+                </Tap>
+              </View>
+              {(repairShowAll ? repairDiag.suspiciousSeries
+                : repairDiag.suspiciousSeries.slice(0, 60)).map(repairRow)}
+              {!repairShowAll && repairDiag.suspiciousSeries.length > 60 ? (
+                <Tap style={s.bigGhost} onPress={() => setRepairShowAll(true)}>
+                  <Text style={s.bigGhostText}>
+                    Mostrar todas as {repairDiag.suspiciousSeries.length} séries</Text>
+                  <Text style={s.amber}>↓</Text>
+                </Tap>) : null}
+              {repairDiag.otherSeries.length ? (<>
+                <Text style={s.h2}>
+                  Outras séries com marcações antigas ({repairDiag.otherSeries.length})
+                </Text>
                 <Text style={s.sub}>
-                  + {repairDiag.noTsLot.total.toLocaleString("pt-BR")} marcações antigas sem
-                  carimbo de criação — ficam sempre, não dá para provar origem.
+                  Parciais ou com rastro seu — só marque se reconhecer como gerado.
+                </Text>
+                {(repairShowAll ? repairDiag.otherSeries
+                  : repairDiag.otherSeries.slice(0, 30)).map(repairRow)}
+              </>) : null}
+              {repairDiag.protectedSeries.length ? (
+                <Text style={s.sub}>
+                  {repairDiag.protectedSeries.length} série(s) só têm marcações
+                  protegidas/recentes — ficam sempre, nem aparecem para remover.
                 </Text>) : null}
               {removeCount > 0 ? (<>
                 <Text style={s.body}>
-                  Removendo os lotes marcados: saem {removeCount.toLocaleString("pt-BR")},
-                  ficam {(repairDiag.total - removeCount).toLocaleString("pt-BR")} episódios.
-                  Conquistas, nível e snapshot são recalculados depois do push confirmado.
+                  Removendo as {chosenSeries.length} série(s) marcadas: saem{" "}
+                  {removeCount.toLocaleString("pt-BR")} episódios, ficam{" "}
+                  {(repairDiag.total - removeCount).toLocaleString("pt-BR")}.
+                  As séries continuam na biblioteca; conquistas, nível e
+                  contagem são recalculados depois do push confirmado.
                 </Text>
                 <Tap style={s.bigGhost} onPress={() => {
                     const backup = {};
-                    lots.forEach((l) => l.removableKeys.forEach((k) => {
+                    chosenSeries.forEach((x) => x.removableKeys.forEach((k) => {
                       backup[k] = myStateRef.current[k]; }));
                     Share.share({ message: "Cópia das marcações removidas no reparo Binge Theory\n" +
                       JSON.stringify(backup) });
@@ -6412,7 +6476,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     Confirmar remoção de {removeCount.toLocaleString("pt-BR")} episódios
                   </Text>
                 </Tap>
-              </>) : <Text style={s.body}>Marque um lote acima para ver a prévia de remoção.</Text>}
+              </>) : <Text style={s.body}>
+                Marque as séries que você reconhece como geradas para ver a prévia de remoção.
+              </Text>}
             </>) : null}
           </>)}
 
@@ -7531,7 +7597,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v22:16</Text>
+        <Text style={s.brand}>● Binge Theory · v22:41</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9159,6 +9225,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     borderRadius: L.radius, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.petrol,
     alignItems: "center", justifyContent: "center" },
+  libraryPoster: { width: 40, height: 58, borderRadius: 8, backgroundColor: C.petrol },
   libraryCount: { color: C.bone, fontSize: 18, fontWeight: "800" },
   shortcutIcon: { color: C.amber, fontSize: 22, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
