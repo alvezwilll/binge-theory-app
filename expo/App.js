@@ -304,8 +304,13 @@ function classifySeriesState(info, watchedEps, wholeWatched, wholeCount) {
   // (released passou da contagem guardada), volta para "assistindo".
   const wholeStale = wholeWatched && typeof wholeCount === "number" &&
     released > wholeCount;
-  const done = wholeWatched && !wholeStale
-    ? Math.max(watchedEps, released) : watchedEps;
+  // Progresso individual manda: série "assistida inteira" por sync
+  // antigo mas com episódios individuais faltando (Dexter 17/18)
+  // está assistindo, não atualizada. Só sem episódio individual a
+  // marcação inteira vale como tudo assistido.
+  const done = wholeWatched && watchedEps === 0
+    ? (wholeStale ? wholeCount : Math.max(watchedEps, released))
+    : watchedEps;
   const allDone = released > 0 && done >= released && !wholeStale;
   // Decisão: cancelada com 0 assistidos fica em "Canceladas" (não em
   // "Ainda vai começar": série morta não é fila de estreia).
@@ -2016,9 +2021,9 @@ function mergeStates(local, cloud) {
     let entry;
     if (l && c) {
       const lt = l._ts || 0, ct = c._ts || 0;
-      if (lt > ct) entry = { ...c, ...l };
-      else if (ct > lt) entry = { ...l, ...c };
-      else entry = { ...c, ...l };
+      // Mais novo vence inteiro: campo apagado (wholeCount, nota)
+      // não ressuscita do registro velho.
+      entry = lt >= ct ? { ...l } : { ...c };
       if (!entry.meta && (l.meta || c.meta)) entry.meta = l.meta || c.meta;
       entry._ts = Math.max(lt, ct) || undefined;
       if (!entry._ts) delete entry._ts;
@@ -2066,13 +2071,16 @@ function pickTrailerPure(ptList, enList) {
   const best = all.sort((a, b) => score(b) - score(a))[0] || null;
   if (!best) return null;
   const legendado = /legendad|subtit|legenda/i.test(best.name || "");
+  const kind = best.type === "Teaser" ? "Teaser" : "Trailer";
   best._label = best.official
-    ? (legendado ? "Trailer oficial legendado" : "Trailer oficial")
-    : (legendado ? "Trailer legendado" : "Trailer");
+    ? (legendado ? kind + " oficial legendado" : kind + " oficial")
+    : (legendado ? kind + " legendado" : kind);
   return best;
 }
 const AWARD_ALIASES = {
   "Love Story: John F. Kennedy Jr. and Carolyn Bessette": "Love Story",
+  "Love Story: John F. Kennedy Jr. & Carolyn Bessette": "Love Story",
+  "Uma Batalha Após a Outra": "One Battle After Another",
 };
 
 export default function App() {
@@ -2214,6 +2222,10 @@ export default function App() {
   const achQueueRef = useRef([]);
   const shareCardRef = useRef(null);
   const markingRef = useRef(null);
+  const epIndexRef = useRef({ countBySeries: {}, started: new Set(), rawStarted: new Set() });
+  const usernameDirtyRef = useRef(false);
+  const followingRef = useRef([]);
+  const episodeDetailRef = useRef(null);
   const listsRef = useRef([]);
   const metaReadyRef = useRef(false);
   const episodesSeriesRef = useRef(null);
@@ -2315,6 +2327,8 @@ export default function App() {
   useEffect(() => { sessionRef.current = session; }, [session]);
   useEffect(() => { savedRef.current = saved; }, [saved]);
   useEffect(() => { profileRef.current = profile; }, [profile]);
+  useEffect(() => { followingRef.current = following; }, [following]);
+  useEffect(() => { episodeDetailRef.current = episodeDetail; }, [episodeDetail]);
   // Biblioteca do perfil = Quero ver (saved) + tudo que já foi assistido,
   // curtido, favoritado ou avaliado (myState com metadados). Antes o Perfil
   // lia só de "saved", então marcar Assistido/Curtido num filme que não
@@ -2451,10 +2465,12 @@ export default function App() {
       countBySeries[id] = (countBySeries[id] || 0) + 1;
       started.add(id);
     }
-    return { entries, countBySeries, started, rawStarted };
+    const idx = { entries, countBySeries, started, rawStarted };
+    epIndexRef.current = idx;
+    return idx;
   }, [myState, releasedInfo, titleMeta]);
   function watchedEpisodeCount(id) {
-    return epIndex.countBySeries[String(id)] || 0;
+    return epIndexRef.current.countBySeries[String(id)] || 0;
   }
   // Quero ver lógico: começou a ver (filme assistido, série assistida ou
   // qualquer episódio marcado), sai do Quero ver automaticamente. O
@@ -2470,24 +2486,36 @@ export default function App() {
     return !validationReadyRef.current &&
       epIndex.rawStarted.has(String(x.id));
   }
-  const wantListMemo = useMemo(() => saved.filter((x) =>
-    typeof x !== "string" && !hasStarted(x)),
-    [saved, epIndex, myState]);
+  const wantListMemo = useMemo(() => {
+    const seen = new Set();
+    return saved.filter((x) => {
+      if (typeof x === "string" || x.media_type === "person") return false;
+      const k = x.media_type + "-" + x.id;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return !hasStarted(x);
+    });
+  }, [saved, epIndex, myState, validationReady]);
   function wantToWatchList() { return wantListMemo; }
   // Regra do "Assistindo · Próximo": a série só fica em cima se tiver
   // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
   // ela sai daí e fica só no "Em breve" com o próximo a lançar.
   function hasPendingReleasedEpisode(x) {
-    const info = releasedInfo[x.id];
+    const info = releasedInfoRef.current[x.id] || releasedInfo[x.id];
     if (!info || !info.releasedCount) return false;
     const st = myStateRef.current["tv-" + x.id] || {};
-    const started = epIndex.started.has(String(x.id)) || st.watched;
+    const idx = epIndexRef.current;
+    const done = idx.countBySeries[String(x.id)] || 0;
+    const started = idx.started.has(String(x.id)) ||
+      idx.rawStarted.has(String(x.id)) || st.watched || st.tracked;
     if (!started) return false; // nunca começada não entra no Assistindo
-    if (st.watched && typeof st.wholeCount === "number" &&
-        info.releasedCount <= st.wholeCount) return false;
-    if (st.watched && typeof st.wholeCount !== "number" &&
-        watchedEpisodeCount(x.id) === 0) return false;
-    return watchedEpisodeCount(x.id) < info.releasedCount;
+    // Progresso individual faltando manda, mesmo com watched/wholeCount
+    // gravados por sync antigo (Dexter 17/18 tem que aparecer).
+    if (done > 0) return done < info.releasedCount;
+    if (st.watched && typeof st.wholeCount === "number")
+      return info.releasedCount > st.wholeCount; // episódio novo reabre
+    if (st.watched) return false; // marcada inteira, sem base: em dia
+    return idx.rawStarted.has(String(x.id));
   }
 
   useEffect(() => {
@@ -2570,7 +2598,9 @@ export default function App() {
       ? cur.filter((x) => (typeof x === "string" ? x : x.media_type + "-" + x.id) !== id)
       : [...cur, { id: item.id, media_type: item.media_type,
           title: item.title || item.name, poster_path: item.poster_path,
-          vote_average: item.vote_average }];
+          vote_average: item.vote_average,
+          release_date: item.release_date || null,
+          first_air_date: item.first_air_date || null }];
     savedRef.current = next;
     setSaved(next);
     await AsyncStorage.setItem("binge_saved", JSON.stringify(next));
@@ -2602,12 +2632,14 @@ export default function App() {
     }
   }
   async function loadTrending() {
+    const seq = searchSeqRef.current;
     setLoading(true);
     try {
       const d = await tmdb("/trending/all/week");
+      if (seq !== searchSeqRef.current) return;
       setItems((d.results || []).filter((x) => x.media_type === "movie" || x.media_type === "tv"));
-    } catch (e) { setItems([]); }
-    setLoading(false);
+    } catch (e) { if (seq === searchSeqRef.current) setItems([]); }
+    if (seq === searchSeqRef.current) setLoading(false);
   }
   async function runSearch(q, page) {
     const enc = encodeURIComponent(q.trim());
@@ -2695,10 +2727,12 @@ export default function App() {
       if (seq === searchSeqRef.current && Object.keys(lv).length)
         setUserLevels((prev) => ({ ...prev, ...lv }));
     } catch (e) {
-      setUserResults([]);
-      setUserMsg("Não consegui buscar usuários agora. Confira a conexão e tente de novo.");
+      if (seq === searchSeqRef.current) {
+        setUserResults([]);
+        setUserMsg("Não consegui buscar usuários agora. Confira a conexão e tente de novo.");
+      }
     }
-    setLoading(false);
+    if (seq === searchSeqRef.current) setLoading(false);
   }
   function search(q, typeOverride) {
     const seq = ++searchSeqRef.current;
@@ -2718,6 +2752,7 @@ export default function App() {
         if (offline) {
           setItems([]); setSearchHasMore(false);
           setUserMsg("Sem conexão com o catálogo agora — confira a internet e tente de novo.");
+          setLoading(false);
           return;
         }
         setUserMsg("");
@@ -2736,7 +2771,7 @@ export default function App() {
     try {
       const nextPage = searchPage + 1;
       const { results, hasMore } = await runSearch(q0, nextPage);
-      if (seq !== searchSeqRef.current) return;
+      if (seq !== searchSeqRef.current) { setLoading(false); return; }
       setItems((prev) => {
         const keys = new Set(prev.map((x) => x.media_type + "-" + x.id));
         return [...prev, ...results.filter((x) => !keys.has(x.media_type + "-" + x.id))];
@@ -2909,7 +2944,8 @@ export default function App() {
     authBusyRef.current = true; setAuthBusy(true);
     const redirect = "bingetheory://auth/callback";
     const url = `${sbUrl}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirect)}`;
-    if (!WebBrowser) { Linking.openURL(url); return; }
+    if (!WebBrowser) { Linking.openURL(url);
+      authBusyRef.current = false; setAuthBusy(false); return; }
     try {
       const res = await WebBrowser.openAuthSessionAsync(url, redirect);
       if (res.type !== "success" || !res.url) return;
@@ -2938,6 +2974,14 @@ export default function App() {
     setProfile({ name: "", username: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" });
     setFeed([]); setCalendar([]); setNextEpisodes({});
     myStateRef.current = {}; savedRef.current = []; nextEpRef.current = {};
+    profileRef.current = { name: "", username: "", avatar: "🎬", bg: null, instagram: "", x: "", bio: "", photo: "" };
+    listsRef.current = []; followingRef.current = [];
+    setFollowCounts({ seguindo: 0, seguidores: 0 }); setPeople([]);
+    achQueueRef.current = []; setAchBanner(null); setSealAch(null);
+    if (profilePushTimer.current) clearTimeout(profilePushTimer.current);
+    usernameDirtyRef.current = false; calendarAtRef.current = 0;
+    releasedInfoRef.current = {}; setReleasedInfo({});
+    titleMetaRef.current = {}; setTitleMeta({});
     navStackRef.current = []; clearOverlays();
     await AsyncStorage.multiRemove(["binge_session","binge_saved","binge_my_state",
       "binge_lists","binge_profile","binge_following","binge_guest",
@@ -2991,12 +3035,12 @@ export default function App() {
             .catch(() => {});
         }
         const aliveIds = ids.filter((id) => !tomb.includes(id));
-        setBlocked((prev) => {
-          const merged = [...new Set([...prev, ...aliveIds])]
-            .filter((id) => !isTombstoned(myStateRef.current, "block:" + id));
-          AsyncStorage.setItem("binge_blocked", JSON.stringify(merged)).catch(() => {});
-          return merged;
-        });
+        // Servidor manda: desbloqueio em outro aparelho propaga.
+        // Local só entra se tiver alive mais novo que o tombstone.
+        const merged = [...new Set(aliveIds)]
+          .filter((id) => !isTombstoned(myStateRef.current, "block:" + id));
+        setBlocked(merged);
+        AsyncStorage.setItem("binge_blocked", JSON.stringify(merged)).catch(() => {});
       }
     } catch (e) {}
   }
@@ -3123,8 +3167,10 @@ export default function App() {
     // Snapshot antigo na fila não pode apagar mescla/marcação mais
     // nova: o que sobe é a mescla do snapshot com o estado atual
     // (tombstones e _ts decidem), e o aparelho fica com ela também.
-    state = mergeStates(myStateRef.current, state);
-    if (JSON.stringify(state) !== JSON.stringify(myStateRef.current)) {
+    if (sessionRef.current?.user?.id === sess.user.id)
+      state = mergeStates(myStateRef.current, state);
+    if (sessionRef.current?.user?.id === sess.user.id &&
+        JSON.stringify(state) !== JSON.stringify(myStateRef.current)) {
       myStateRef.current = state;
       setMyState(state);
       AsyncStorage.setItem("binge_my_state", JSON.stringify(state)).catch(() => {});
@@ -3146,7 +3192,7 @@ export default function App() {
   function pushState(state) {
     const sess = sessionRef.current;
     if (!sess?.access_token) { markDirty(true); return Promise.resolve(false); }
-    return enqueueSync(() => pushStateRaw(state, sessionRef.current || sess));
+    return enqueueSync(() => pushStateRaw(state, sess));
   }
   async function pullStateRaw(sess) {
     const r = await fetch(
@@ -3215,22 +3261,24 @@ export default function App() {
         } catch (e) {}
       }
       const meta = { id: x.tmdb_id, media_type: x.media_type, title,
-        poster_path: poster, vote_average: vote };
+        poster_path: poster, vote_average: vote,
+        release_date: wantMap.get(k)?.release_date || null,
+        first_air_date: wantMap.get(k)?.first_air_date || null };
+      const epProgress = x.media_type === "tv" && rawStartedIds.has(Number(x.tmdb_id));
       if (x.status === "watched" || startedRaw(x.media_type, x.tmdb_id)) {
-        // Já assistido/começado nunca volta como "want" fantasma.
-        if (!stateNext[k]?.watched && x.status === "watched") {
+        // Começado NÃO é assistido inteiro: episódio marcado nunca
+        // promove a série a "watched" (era isso que esvaziava o
+        // Assistindo). watched do servidor só vira marcação inteira
+        // sem progresso individual contradizendo.
+        if (!stateNext[k]?.watched && x.status === "watched" && !epProgress) {
           stateNext[k] = { ...(stateNext[k] || {}), watched: true, meta,
             ...(x.rating ? { rating: x.rating } : {}) };
           stateChanged = true;
-        } else if (!wantMap.has(k) && stateNext[k]) {
-          wantMap.set(k, meta);
+        } else if (epProgress && stateNext[k] && !stateNext[k].tracked) {
+          stateNext[k] = { ...stateNext[k], tracked: true, meta };
+          stateChanged = true;
         }
-        if (x.status === "want") {
-          await fetch(`${sbUrl}/rest/v1/user_titles`, { method: "POST",
-            headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
-            body: JSON.stringify({ user_id: sess.user.id, tmdb_id: x.tmdb_id,
-              media_type: x.media_type, status: "watched" }) }).catch(() => {});
-        }
+        if (!wantMap.has(k)) wantMap.set(k, meta);
       } else if (!wantMap.has(k)) {
         wantMap.set(k, meta);
       }
@@ -3241,7 +3289,9 @@ export default function App() {
           headers: { ...sbHeaders(sess), Prefer: "resolution=merge-duplicates" },
           body: JSON.stringify({ user_id: sess.user.id, tmdb_id: x.id,
             media_type: x.media_type,
-            status: startedRaw(x.media_type, x.id) ? "watched" : "want" }) })
+            status: (state0[x.media_type + "-" + x.id]?.watched &&
+              !(x.media_type === "tv" && rawStartedIds.has(Number(x.id))))
+              ? "watched" : "want" }) })
           .catch(() => {});
       }
     }
@@ -3281,12 +3331,18 @@ export default function App() {
         const created = cr.ok ? await cr.json().catch(() => null) : null;
         row = Array.isArray(created) && created[0] ? created[0] : null;
       } else if (row.is_public !== isPublic || row.name !== l.name) {
-        await fetch(`${sbUrl}/rest/v1/lists?id=eq.${row.id}&user_id=eq.${sess.user.id}`,
+        const pr = await fetch(`${sbUrl}/rest/v1/lists?id=eq.${row.id}&user_id=eq.${sess.user.id}`,
           { method: "PATCH", headers: sbHeaders(sess),
             body: JSON.stringify({ name: l.name, is_public: isPublic }) })
-          .catch(() => {});
+          .catch(() => null);
+        if (!pr?.ok) {
+          Alert.alert("Lista não sincronizou",
+            "Não consegui confirmar a privacidade/nome da lista no servidor. Confira a conexão e tente de novo.");
+          row = { ...row }; // mantém o estado real do servidor abaixo
+        } else row = { ...row, name: l.name, is_public: isPublic };
       }
-      const withId = { ...l, id: row?.id || l.id || null, is_public: isPublic };
+      const withId = { ...l, id: row?.id || l.id || null,
+        is_public: row ? row.is_public !== false : isPublic };
       out.push(withId);
       if (!row?.id) continue;
       for (const it of (l.items || [])) {
@@ -3304,7 +3360,7 @@ export default function App() {
     const sess = sessionRef.current;
     if (!sess?.access_token) return Promise.resolve(next);
     return enqueueSync(async () => {
-      const out = await pushListsRaw(next, sessionRef.current || sess);
+      const out = await pushListsRaw(next, sess);
       setLists(out);
       await AsyncStorage.setItem("binge_lists", JSON.stringify(out)).catch(() => {});
       return out;
@@ -3319,7 +3375,7 @@ export default function App() {
     const sess = sessionRef.current;
     if (!sess?.access_token) return;
     await enqueueSync(async () => {
-      const s2 = sessionRef.current || sess;
+      const s2 = sess;
       const q = id ? `id=eq.${id}` : `name=eq.${encodeURIComponent(name)}`;
       const r = await fetch(
         `${sbUrl}/rest/v1/lists?select=id&${q}&user_id=eq.${s2.user.id}`,
@@ -3344,7 +3400,7 @@ export default function App() {
     const sess = sessionRef.current;
     if (!sess?.access_token) return;
     await enqueueSync(async () => {
-      const s2 = sessionRef.current || sess;
+      const s2 = sess;
       const q = id ? `id=eq.${id}` : `name=eq.${encodeURIComponent(name)}`;
       const r = await fetch(
         `${sbUrl}/rest/v1/lists?select=id&${q}&user_id=eq.${s2.user.id}`,
@@ -3438,7 +3494,10 @@ export default function App() {
       const row = Array.isArray(rows) ? rows[0] : null;
       if (row?.username) return row.username;
       for (let attempt = 0; attempt < 3; attempt++) {
-        const username = attempt === 0 ? derivedUsername(sess)
+        const ig = String(profileRef.current?.instagram || "")
+          .replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+        const username = attempt === 0 && ig.length >= 3 ? ig
+          : attempt === 0 ? derivedUsername(sess)
           : derivedUsername(sess) + Math.floor(Math.random() * 900 + 100);
         const body = { id: sess.user.id, username,
           display_name: profileRef.current?.name || null };
@@ -3462,7 +3521,8 @@ export default function App() {
       bio: p.bio || null, instagram_handle: p.instagram || null,
       x_handle: p.x || null, bg_url: p.bg || null,
       avatar_emoji: p.avatar || null,
-      ...(p.username ? { username: p.username } : {}) };
+      ...((p.username && (usernameDirtyRef.current || p.__forceUsername))
+        ? { username: p.username } : {}) };
     const withPhoto = { ...base,
       ...(p.photo && /^https?:/.test(p.photo) ? { avatar_url: p.photo } : {}),
       ...(p.photo === "" ? { avatar_url: null } : {}) };
@@ -3472,7 +3532,7 @@ export default function App() {
           headers: { ...sbHeaders(sess),
             Prefer: "resolution=merge-duplicates,return=representation" },
           body: JSON.stringify(body) });
-        if (r.ok) return true;
+        if (r.ok) { usernameDirtyRef.current = false; return true; }
         if (r.status === 409 && p.username) {
           Alert.alert("@ já em uso",
             "Esse @ do Binge Theory já pertence a outra conta. Escolha outro em Editar perfil.");
@@ -3485,7 +3545,7 @@ export default function App() {
   function pushProfile(p) {
     const sess = sessionRef.current;
     if (!sess?.access_token) return Promise.resolve(false);
-    return enqueueSync(() => pushProfileRaw(p, sessionRef.current || sess));
+    return enqueueSync(() => pushProfileRaw(p, sess));
   }
   async function pullProfileRaw(sess) {
     let row = null;
@@ -3499,6 +3559,24 @@ export default function App() {
     }
     const local = profileRef.current || profile;
     if (row) {
+      // Reparo: @ inventado do prefixo do email (sem ele editar)
+      // volta para o @ do Instagram salvo, se estiver livre.
+      const emailBase = String(sess.user?.email || "").split("@")[0]
+        .toLowerCase().replace(/[^a-z0-9_]/g, "");
+      const igHandle = String(row.instagram_handle || local.instagram || "")
+        .replace(/^@+/, "").toLowerCase().replace(/[^a-z0-9_]/g, "");
+      if (igHandle.length >= 3 && row.username &&
+          row.username !== igHandle &&
+          (row.username === emailBase ||
+           row.username.startsWith(emailBase.slice(0, 20) + "_"))) {
+        try {
+          const pr = await fetch(
+            `${sbUrl}/rest/v1/profiles?id=eq.${sess.user.id}`,
+            { method: "PATCH", headers: sbHeaders(sess),
+              body: JSON.stringify({ username: igHandle }) });
+          if (pr.ok) row = { ...row, username: igHandle };
+        } catch (e) {}
+      }
       const next = { ...local,
         name: row.display_name || local.name || "",
         username: row.username || local.username || "",
@@ -3540,8 +3618,8 @@ export default function App() {
         sessionRef.current = sess;
         loadModeration(sess);
         await ensureProfileRaw(sess);
-        await syncSavedRaw(sess);
         await pullStateRaw(sess);
+        await syncSavedRaw(sess);
         await pullListsRaw(sess);
         await pullProfileRaw(sess);
         if (stateDirtyRef.current)
@@ -3704,7 +3782,7 @@ export default function App() {
       const items = [...seen.values()].sort((a, b) =>
         (Math.min(120, b.popularity || 0) + (b.vote_average || 0) * 6) -
         (Math.min(120, a.popularity || 0) + (a.vote_average || 0) * 6)).slice(0, 60);
-      curatedCacheRef.current["items-" + list.id] = items;
+      if (items.length) curatedCacheRef.current["items-" + list.id] = items;
       setSectionPage((prev) => prev && prev.title === list.title
         ? { ...prev, allItems: items, loading: false } : prev);
     } catch (e) {
@@ -3771,6 +3849,9 @@ export default function App() {
   async function resolveNextEpisode(seriesId, detailData, releasedCount) {
     const done = validEpisodeEntries(myStateRef.current)
       .filter(([k]) => epParse(k)?.id === Number(seriesId)).length;
+    const wholeSt = myStateRef.current["tv-" + seriesId] || {};
+    const skipOrdinal = wholeSt.watched && done === 0 &&
+      typeof wholeSt.wholeCount === "number" ? wholeSt.wholeCount : 0;
     const cached = nextEpRef.current[seriesId];
     if (cached && cached.done === done && cached.name) return cached;
     if (releasedCount && done >= releasedCount) {
@@ -3792,8 +3873,16 @@ export default function App() {
           if (!ep.air_date || ep.air_date > today) continue;
           const eid = `ep-${seriesId}-${ep.season_number}-${ep.episode_number}`;
           if (!myStateRef.current[eid]?.watched) {
+            if (skipOrdinal > 0) {
+              const counts0 = seasonCountsFor(seriesId) || {};
+              let ord = ep.episode_number;
+              Object.keys(counts0).forEach((n) => {
+                if (Number(n) < ep.season_number) ord += counts0[n];
+              });
+              if (ord <= skipOrdinal) continue;
+            }
             const value = { season: ep.season_number, episode: ep.episode_number,
-              name: ep.name || "", done };
+              name: ep.name || "", done, air_date: ep.air_date };
             updateNextEpisode(seriesId, value);
             return value;
           }
@@ -3826,13 +3915,11 @@ export default function App() {
         poster_path: myStateRef.current["tv-" + id]?.meta?.poster_path || null });
     });
     const tvsAll = [...byId.values()];
-    if (!tvsAll.length) {
-      validationReadyRef.current = true; setValidationReady(true);
-      return;
-    }
     calendarLoadingRef.current = true;
     calendarAtRef.current = Date.now();
     const attempted = new Set();
+    const succeeded = new Set();
+    let failures = 0;
     try {
       const tvs = [...tvsAll].sort((a, b) =>
         (epIds.has(b.id) ? 1 : 0) - (epIds.has(a.id) ? 1 : 0));
@@ -3844,6 +3931,7 @@ export default function App() {
         await Promise.all(tvs.slice(i, i + 24).map(async (x) => {
           attempted.add(x.id);
           try { const d = await tmdb(`/tv/${x.id}`);
+            succeeded.add(x.id);
             const last = d.last_episode_to_air;
             const next = d.next_episode_to_air;
             const seasons = (d.seasons || []).filter((sn) => sn.season_number > 0)
@@ -3877,8 +3965,8 @@ export default function App() {
               releasedKnown, freshAt: Date.now(),
               total: d.number_of_episodes || 0, last, next,
               status: d.status || "", seasons };
-            if (next && byId.has(x.id) &&
-                libTvs.some((t) => t.id === x.id)) {
+            if (next && next.air_date && next.air_date >= todayLocal() &&
+                byId.has(x.id) && libTvs.some((t) => t.id === x.id)) {
               const seasonInfo = seasons.find((sn) => sn.n === next.season_number);
               const isFinale = next.episode_type === "finale" ||
                 (seasonInfo && seasonInfo.count > 0 &&
@@ -3890,7 +3978,7 @@ export default function App() {
                 air_date: next.air_date, ep: next, ep_name: next.name || "",
                 finale: !!isFinale });
             }
-          } catch(e) {}
+          } catch(e) { failures += 1; }
         }));
         if (Object.keys(infoBatch).length) {
           releasedInfoRef.current = { ...releasedInfoRef.current, ...infoBatch };
@@ -3923,8 +4011,10 @@ export default function App() {
           } catch(e) {}
         }));
       }
-      setCalendar(out.sort((a, b) =>
-        String(a.air_date).localeCompare(String(b.air_date))));
+      const sortedCal = out.sort((a, b) =>
+        String(a.air_date).localeCompare(String(b.air_date)));
+      setCalendar((prev) => failures > 0 && !sortedCal.length && prev.length
+        ? prev : sortedCal);
       // Validação completa: todas as séries com episódios foram
       // tentadas. Persiste o número validado para a próxima abertura
       // já mostrar o real, sem esperar lote nenhum.
@@ -3932,8 +4022,8 @@ export default function App() {
         const ok = await pushState(myStateRef.current);
         if (ok) await reconcileAchievementsAfterCleanup();
       }
-      const epAttempted = [...epIds].filter((id) => attempted.has(id)).length;
-      if (!epIds.size || epAttempted >= epIds.size) {
+      const epOk = [...epIds].filter((id) => succeeded.has(id)).length;
+      if (!epIds.size || epOk >= epIds.size) {
         validationReadyRef.current = true;
         setValidationReady(true);
         persistValidSnapshot();
@@ -3943,7 +4033,7 @@ export default function App() {
   function persistValidSnapshot() {
     try {
       const st = achievementStatsRef.current();
-      const snap = { episodes: st.episodes, movies: st.movies,
+      const snap = { v: 2, episodes: st.episodes, movies: st.movies,
         hours: st.hours, level: st.level, at: Date.now() };
       validSnapshotRef.current = snap;
       setValidSnapshot(snap);
@@ -3971,6 +4061,8 @@ export default function App() {
         else if (titles.some((t) => t.startsWith(nw))) sc += 400;
         else if (titles.some((t) => t.includes(nw))) sc += 150;
         if (x.poster_path || x.profile_path) sc += 30;
+        const yr = Number(String(x.release_date || x.first_air_date || "").slice(0, 4)) || 0;
+        if (yr >= 2023) sc += 120; else if (yr && yr < 1990) sc -= 80;
         return { x, sc };
       }).sort((a, b) => b.sc - a.sc);
       const best = scored[0];
@@ -4029,9 +4121,7 @@ export default function App() {
           ...(mvEn.results || []).map((x) => ({ ...x, media_type: "movie" })),
           ...(tvEn.results || []).map((x) => ({ ...x, media_type: "tv" })),
         ];
-        const seen = new Map();
-        candidates.forEach((x) => { const k = x.media_type + "-" + x.id; if (!seen.has(k)) seen.set(k, x); });
-        const hit = pickBest([...seen.values()], clean);
+        const hit = pickBest(candidates, clean);
         if (hit) return saveHit({ ...hit, img: hit.poster_path });
       }
     } catch (e) {}
@@ -4088,11 +4178,21 @@ export default function App() {
         Object.keys(counts).forEach((n) => {
           if (Number(n) < ep.season_number) ordinal += counts[n];
         });
+        const prevLast = info0.last;
+        let prevOrdinal = 0;
+        if (prevLast?.season_number > 0) {
+          prevOrdinal = prevLast.episode_number || 0;
+          Object.keys(counts).forEach((n) => {
+            if (Number(n) < prevLast.season_number) prevOrdinal += counts[n];
+          });
+        }
         const info1 = { ...info0,
           releasedCount: Math.max(info0.releasedCount || 0, ordinal),
           releasedKnown: true,
-          last: { season_number: ep.season_number,
-            episode_number: ep.episode_number } };
+          last: ordinal > prevOrdinal
+            ? { season_number: ep.season_number,
+                episode_number: ep.episode_number }
+            : info0.last };
         releasedInfoRef.current = { ...releasedInfoRef.current,
           [series.id]: info1 };
         setReleasedInfo(releasedInfoRef.current);
@@ -4122,7 +4222,18 @@ export default function App() {
     try {
       // Caminho rápido: o card já sabe qual é o próximo episódio.
       const known = nextEpRef.current[series.id];
+      const knownOrdinal = (() => {
+        if (!known) return 999999;
+        const counts = seasonCountsFor(series.id) || {};
+        let ord = known.episode || 0;
+        Object.keys(counts).forEach((n) => {
+          if (Number(n) < known.season) ord += counts[n];
+        });
+        return ord;
+      })();
       if (known && known.name && known.done === doneBefore && doneBefore < total &&
+          knownOrdinal <= total &&
+          (!known.air_date || known.air_date <= todayLocal()) &&
           !myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.watched) {
         applyMark({ season_number: known.season, episode_number: known.episode },
           myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.runtime || 45);
@@ -4339,10 +4450,17 @@ export default function App() {
   useEffect(() => {
     setEpComments([]); setRevealedEp({});
     if (!episodeDetail || !sbKey) return;
+    const epKey = episodeDetail.series.id + "-" +
+      episodeDetail.ep.season_number + "-" + episodeDetail.ep.episode_number;
     const { series, ep } = episodeDetail;
     fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${series.id}&media_type=eq.tv&season=eq.${ep.season_number}&episode=eq.${ep.episode_number}&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
       { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
-      .then((r) => r.json()).then((d) => { if (Array.isArray(d)) setEpComments(d); }).catch(() => {});
+      .then((r) => r.json()).then((d) => {
+        const cur = episodeDetailRef.current;
+        const curKey = cur ? cur.series.id + "-" + cur.ep.season_number +
+          "-" + cur.ep.episode_number : "";
+        if (Array.isArray(d) && curKey === epKey) setEpComments(d);
+      }).catch(() => {});
   }, [episodeDetail]);
   useEffect(() => {
     if (!ScreenCapture) return;
@@ -4536,7 +4654,7 @@ export default function App() {
     // Antes da validação terminar, mostra o último número validado
     // (persistido) em vez de número parcial/inflado.
     const snap = validSnapshotRef.current;
-    if (!validationReadyRef.current && snap) {
+    if (!validationReadyRef.current && snap && snap.v === 2) {
       episodes = Math.max(episodes, snap.episodes || 0);
       hours = Math.max(hours, snap.hours || 0);
       level = Math.max(level, snap.level || 0);
@@ -4646,7 +4764,7 @@ export default function App() {
         if (row && typeof row.xp === "number") {
           levelInfo = { ...levelFromXp(row.xp), xp: row.xp,
             episodes: row.episodes || 0, movies: row.movies || 0,
-            series: row.series || 0, exact: true };
+            series: row.series || 0, exact: false };
         }
       } catch (e) {}
       if (!levelInfo) {
@@ -4778,7 +4896,7 @@ export default function App() {
       setFeedMsg("Entre na sua conta e siga pessoas para ver a atividade delas aqui.");
       return;
     }
-    const ids = [...following, session?.user?.id].filter(Boolean);
+    const ids = [...followingRef.current, session?.user?.id].filter(Boolean);
     if (!ids.length) {
       setFeed([]);
       setFeedMsg("Entre na sua conta e siga pessoas para ver a atividade delas aqui.");
@@ -4836,6 +4954,8 @@ export default function App() {
     pushLists(next);
   }
   async function saveProfile(patch) {
+    if (patch && Object.prototype.hasOwnProperty.call(patch, "username"))
+      usernameDirtyRef.current = true;
     const next = { ...(profileRef.current || profile), ...patch };
     profileRef.current = next;
     setProfile(next);
@@ -4920,7 +5040,8 @@ export default function App() {
     // (se falhar, continua onde estava, ex.: no Ver todos).
     const frame = captureFrame();
     const hasOverlay = frame.detail || frame.sectionPage || frame.episodeDetail ||
-      frame.visitProfile || frame.openList || frame.collectionDetail;
+      frame.visitProfile || frame.openList || frame.collectionDetail ||
+      frame.seriesPageOpen || frame.achievementsOpen || frame.settingsPage;
     const commit = (newDetail) => {
       if (seq !== detailSeqRef.current) return;
       if (hasOverlay) { navStackRef.current.push(frame); clearOverlays(); }
@@ -5691,10 +5812,17 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </Tap>
             <Tap style={s.bigGhost} onPress={async () => {
                 setAwardMedia({});
-                await AsyncStorage.removeItem("binge_award_media").catch(() => {});
-                Alert.alert("Cache limpo", "Os pôsteres de Premiações serão buscados de novo ao abrir a aba.");
+                titleMetaRef.current = {}; setTitleMeta({});
+                releasedInfoRef.current = {}; setReleasedInfo({});
+                nextEpRef.current = {}; setNextEpisodes({});
+                calendarAtRef.current = 0;
+                await AsyncStorage.multiRemove(["binge_award_media",
+                  "binge_title_meta", "binge_released_info",
+                  "binge_next_episodes"]).catch(() => {});
+                Alert.alert("Cache limpo", "Pôsteres, metadados e calendário serão buscados de novo.");
+                loadCalendar(true);
               }}>
-              <Text style={s.bigGhostText}>Limpar cache de pôsteres (Premiações)</Text>
+              <Text style={s.bigGhostText}>Limpar cache (pôsteres e metadados)</Text>
               <Text style={s.amber}>›</Text>
             </Tap>
             {session ? (
@@ -6179,7 +6307,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               })}
                       </>)}
               </View>);})}
-            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date.split("-").reverse().join("/")}</Text> : null}
+            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date ? detail.next_episode_to_air.air_date.split("-").reverse().join("/") : "data a anunciar"}</Text> : null}
           </> : null}
           {detail.belongs_to_collection ? <>
             <Text style={s.h2}>Coleção</Text>
@@ -6285,13 +6413,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 placeholderTextColor={C.muted} value={comment} onChangeText={setComment} />
 <Tap style={s.bigGhost} onPress={async () => {
                 if (!comment.trim() || commentBusyRef.current) return;
-                commentBusyRef.current = true;
                 const body = comment.trim();
                 if (hasOffensiveWord(body)) {
                   Alert.alert("Comentário bloqueado",
                     "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
                   return;
                 }
+                commentBusyRef.current = true;
                 setComment("");
                 try {
                 if (!session) {
@@ -6371,6 +6499,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       if(already){ Alert.alert("Já está na lista",`"${detail.title||detail.name}" já está em ${l.name}.`); return; }
                       const next=lists.map((x,j)=>j===i?{...x,items:[...(x.items||[]),
                         {id:detail.id,media_type:detail.media_type,title:detail.title||detail.name,poster_path:detail.poster_path}]}:x);
+                      commitState(withAlive(myStateRef.current,
+                        "listitem:" + l.name + "|" + detail.media_type + "-" + detail.id), []);
                       setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next)); pushLists(next);
                       Alert.alert("Adicionado ✓",`"${detail.title||detail.name}" entrou em ${l.name}.`);
                     }}><Text style={s.actionText}>{already?"✓ ":"＋ "}{l.name}</Text></Tap>);})}
@@ -6420,7 +6550,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v21:32</Text>
+        <Text style={s.brand}>● Binge Theory · v00:19</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -6467,7 +6597,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 return (<>
                   {watching.slice(0,30).map(x=>{
                     const isMarking = marking && marking.id===x.id;
-                    const done=isMarking ? marking.done : watchedEpisodeCount(x.id);
+                    const stWhole=myStateRef.current["tv-"+x.id]||{};
+                    const doneRaw=watchedEpisodeCount(x.id);
+                    const done=isMarking ? marking.done
+                      : (doneRaw===0 && stWhole.watched &&
+                         typeof stWhole.wholeCount==="number"
+                         ? stWhole.wholeCount : doneRaw);
                     const total=isMarking ? marking.total : (releasedInfo[x.id]?.releasedCount||done+1);
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
                     const nextEp = nextEpisodes[x.id];
@@ -6694,9 +6829,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </>)}
             {tab === "Social" && (<>
               <Text style={s.sub}>Atividade da sua rede de cinéfilos.</Text>
-              {saved.length === 0
+              {wantToWatchList().length === 0
                 ? <Text style={s.body}>Quando você salvar títulos e seguir amigos, a atividade aparece aqui — sem spoilers.</Text>
-                : saved.slice().reverse().map((x) => (
+                : wantToWatchList().slice().reverse().slice(0, 12).map((x) => (
                   <View key={"act"+x.media_type+x.id} style={s.card}>
                     <Text style={s.body}><Text style={s.amber}>Você</Text> quer ver <Text style={{fontWeight:"800"}}>{x.title}</Text></Text>
                     <Text style={s.sub}>{x.media_type === "tv" ? "Série" : "Filme"} · ★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
@@ -7141,7 +7276,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           contentContainerStyle={{flexDirection:"row",alignItems:"center",
             paddingHorizontal:16,gap:8,paddingVertical:8}}>
           {(discoverType==="tv"
-            ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Romance",10749],["Animação",16]]
+            ? [["Todos",null],["Ação",10759],["Comédia",35],["Drama",18],["Mistério",9648],["Ficção",10765],["Animação",16]]
             : [["Todos",null],["Ação",28],["Comédia",35],["Drama",18],["Terror",27],["Ficção",878],["Romance",10749],["Animação",16]]
           ).map(([label,id])=>(
             <Tap key={label} style={[s.genreChip,{marginRight:0},genreFilter===id&&s.pillOn]}
@@ -7520,7 +7655,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Tap style={[s.bigPrimary,{marginTop:10,marginBottom:24}]} onPress={async()=>{
                       const body=epComment.trim();
                       if(!body || commentBusyRef.current) return;
-                      commentBusyRef.current = true;
                       if (hasOffensiveWord(body)) {
                         Alert.alert("Comentário bloqueado",
                           "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
@@ -7531,6 +7665,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           "Comentário de episódio aparece para a comunidade com conta logada.");
                         return;
                       }
+                      commentBusyRef.current = true;
                       setEpComment("");
                       try{
                         const r=await fetch(`${sbUrl}/rest/v1/comments`,{method:"POST",
@@ -7714,7 +7849,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   </Tap>))}
               </View>
             : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                {data.map((x) => (
+                {data.slice(0, 30).map((x) => (
                   <Tap key={title + x.id} style={s.posterCard}
                     onPress={() => openDetail(x)}>
                     {x.poster_path
