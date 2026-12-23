@@ -468,6 +468,34 @@ const PROVIDERS = [
   { name: "Max", id: 1899, url: "https://play.max.com/search?q=" },
   { name: "Apple TV+", id: 350, url: "https://tv.apple.com/search?term=" },
 ];
+// Filtro do Buscar (folha de filtros sobre o discover do TMDB).
+// Parâmetros conferidos no proxy em 23/12/2026: with_genres,
+// with_origin_country (filme e série), datas, vote_average.gte,
+// with_watch_providers+watch_region e with_status (0 em exibição,
+// 3 concluída, 4 cancelada; 2 "em produção" volta vazio — fora).
+// /watch/providers responde 400 no proxy, então a lista é fixa.
+const FILTER_GENRES = {
+  movie: [[28,"Ação"],[12,"Aventura"],[16,"Animação"],[35,"Comédia"],[80,"Crime"],
+    [99,"Documentário"],[18,"Drama"],[10751,"Família"],[14,"Fantasia"],[36,"História"],
+    [27,"Terror"],[10402,"Música"],[9648,"Mistério"],[10749,"Romance"],
+    [878,"Ficção científica"],[53,"Thriller"],[10752,"Guerra"],[37,"Faroeste"]],
+  tv: [[10759,"Ação & Aventura"],[16,"Animação"],[35,"Comédia"],[80,"Crime"],
+    [99,"Documentário"],[18,"Drama"],[10751,"Família"],[10762,"Kids"],[9648,"Mistério"],
+    [10765,"Ficção & Fantasia"],[10766,"Novela"],[10764,"Reality"],[10768,"Guerra & Política"]],
+};
+const FILTER_COUNTRIES = [["US","EUA"],["GB","Reino Unido"],["PT","Portugal"],
+  ["BR","Brasil"],["ES","Espanha"],["FR","França"],["DE","Alemanha"],["IT","Itália"],
+  ["JP","Japão"],["KR","Coreia do Sul"],["CA","Canadá"],["AU","Austrália"],
+  ["MX","México"],["IN","Índia"]];
+const FILTER_PROVIDERS = [...PROVIDERS,
+  { name: "Crunchyroll", id: 283 }, { name: "MUBI", id: 11 },
+  { name: "Paramount+", id: 531 }, { name: "Globoplay", id: 307 }];
+const FILTER_SORTS = [["popularity.desc","Popularidade"],
+  ["date.desc","Estreia ↓ mais novo"],["date.asc","Estreia ↑ mais antigo"],
+  ["vote_average.desc","Pontuação"],["title.asc","Título A–Z"]];
+const EMPTY_FILTERS = { type: "tv", genres: [], country: null, status: null,
+  yearFrom: "", yearTo: "", minRating: 0, providers: [],
+  hideWatched: false, hideSaved: false, anime: false, sort: "popularity.desc" };
 // Busca do título dentro de cada streaming (o TMDB/JustWatch não entrega
 // deep link direto do título; tocar no logo abre a busca já preenchida).
 const PROVIDER_SEARCH = {
@@ -2601,6 +2629,9 @@ export default function App() {
   const [following, setFollowing] = useState([]);
   const [followCounts, setFollowCounts] = useState({ seguindo: 0, seguidores: 0 });
   const [genreFilter, setGenreFilter] = useState(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [filterResults, setFilterResults] = useState(null);
   const [community, setCommunity] = useState([]);
   const [epComments, setEpComments] = useState([]);
   const [epCast, setEpCast] = useState([]);
@@ -2747,18 +2778,21 @@ export default function App() {
   function captureFrame() {
     return { detail, sectionPage, episodeDetail, visitProfile, openList,
       collectionDetail, episodes, openSeason, community,
-      seriesPageOpen, filmsPageOpen, seriesTab, achievementsOpen, settingsPage };
+      seriesPageOpen, filmsPageOpen, seriesTab, achievementsOpen, settingsPage,
+      filterResults };
   }
   function clearOverlays() {
     setDetail(null); setSectionPage(null); setEpisodeDetail(null);
     setVisitProfile(null); setOpenList(null); setCollectionDetail(null);
     setSeriesPageOpen(false); setFilmsPageOpen(false); setAchievementsOpen(false);
+    setFilterResults(null);
   }
   function pushFrame() {
     const frame = captureFrame();
     const has = frame.detail || frame.sectionPage || frame.episodeDetail ||
       frame.visitProfile || frame.openList || frame.collectionDetail ||
-      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen;
+      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen ||
+      frame.filterResults;
     if (has) navStackRef.current.push(frame);
     return has;
   }
@@ -2776,6 +2810,7 @@ export default function App() {
     setFilmsPageOpen(!!frame.filmsPageOpen);
     if (frame.seriesTab) setSeriesTab(frame.seriesTab);
     setAchievementsOpen(!!frame.achievementsOpen);
+    setFilterResults(frame.filterResults || null);
     if (frame.episodes) setEpisodes(frame.episodes);
     if (frame.openSeason) setOpenSeason(frame.openSeason);
     if (frame.community) setCommunity(frame.community);
@@ -5635,7 +5670,8 @@ export default function App() {
     const frame = captureFrame();
     const hasOverlay = frame.detail || frame.sectionPage || frame.episodeDetail ||
       frame.visitProfile || frame.openList || frame.collectionDetail ||
-      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen || frame.settingsPage;
+      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen || frame.settingsPage ||
+      frame.filterResults;
     const commit = (newDetail) => {
       if (seq !== detailSeqRef.current) return;
       if (hasOverlay) { navStackRef.current.push(frame); clearOverlays(); }
@@ -5806,6 +5842,276 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         Alert.alert("Não consegui abrir",
           "O catálogo não respondeu agora. Confira sua conexão e toque de novo.");
     } finally { if (seq === detailSeqRef.current) setLoading(false); }
+  }
+
+
+  // ---- Filtro do Buscar ----
+  function activeFilterCount(f) {
+    const x = f || filters;
+    return x.genres.length + x.providers.length +
+      (x.country ? 1 : 0) + (x.status !== null ? 1 : 0) +
+      (x.yearFrom || x.yearTo ? 1 : 0) + (x.minRating ? 1 : 0) +
+      (x.hideWatched ? 1 : 0) + (x.hideSaved ? 1 : 0) + (x.anime ? 1 : 0) +
+      (x.sort !== "popularity.desc" ? 1 : 0);
+  }
+  function filterSummary(f) {
+    const parts = [f.type === "tv" ? "Séries" : "Filmes"];
+    if (f.anime) parts.push("Anime");
+    f.genres.forEach((g) => { if (GENRE_NAMES[g]) parts.push(GENRE_NAMES[g]); });
+    if (f.country) parts.push(COUNTRY_NAMES[f.country] || f.country);
+    if (f.status !== null)
+      parts.push({ 0: "Em exibição", 3: "Concluídas", 4: "Canceladas" }[f.status]);
+    if (f.yearFrom || f.yearTo)
+      parts.push(`${f.yearFrom || "…"}–${f.yearTo || "hoje"}`);
+    if (f.minRating) parts.push(`★ ${f.minRating}+`);
+    f.providers.forEach((id) => {
+      const pr = FILTER_PROVIDERS.find((x) => x.id === id);
+      if (pr) parts.push(pr.name);
+    });
+    if (f.hideWatched) parts.push("sem assistidos");
+    if (f.hideSaved) parts.push("sem monitorados");
+    return parts.join(" · ");
+  }
+  function isWatchedTitle(x) {
+    return !!((myStateRef.current[x.media_type + "-" + x.id] || {}).watched) ||
+      (x.media_type === "tv" && watchedEpisodeCount(x.id) > 0);
+  }
+  async function applyFilters(page) {
+    const f = filters;
+    const pg = page || 1;
+    const dateField = f.type === "tv" ? "first_air_date" : "primary_release_date";
+    const params = new URLSearchParams();
+    const genres = f.anime && !f.genres.includes(16)
+      ? [...f.genres, 16] : f.genres;
+    if (genres.length) params.set("with_genres", genres.join(","));
+    const country = f.anime ? (f.country || "JP") : f.country;
+    if (country) params.set("with_origin_country", country);
+    if (f.type === "tv" && f.status !== null)
+      params.set("with_status", String(f.status));
+    const yFrom = parseInt(f.yearFrom, 10), yTo = parseInt(f.yearTo, 10);
+    if (yFrom >= 1900 && yFrom <= 2100)
+      params.set(dateField + ".gte", `${yFrom}-01-01`);
+    if (yTo >= 1900 && yTo <= 2100)
+      params.set(dateField + ".lte", `${yTo}-12-31`);
+    if (f.minRating) {
+      params.set("vote_average.gte", String(f.minRating));
+      params.set("vote_count.gte", "50");
+    }
+    if (f.providers.length) {
+      params.set("with_watch_providers", f.providers.join("|"));
+      params.set("watch_region", prefs.region || "PT");
+    }
+    let sort = f.sort;
+    if (sort === "date.desc") sort = dateField + ".desc";
+    else if (sort === "date.asc") {
+      sort = dateField + ".asc";
+      if (!params.has("vote_count.gte")) params.set("vote_count.gte", "100");
+    } else if (sort === "title.asc")
+      sort = f.type === "tv" ? "name.asc" : "title.asc";
+    else if (sort === "vote_average.desc" && !params.has("vote_count.gte"))
+      params.set("vote_count.gte", "200");
+    params.set("sort_by", sort);
+    params.set("page", String(pg));
+    setFilterOpen(false);
+    setFilterResults((prev) => pg > 1 && prev
+      ? { ...prev, loading: true }
+      : { items: [], total: null, page: pg, loading: true,
+          summary: filterSummary(f), type: f.type });
+    try {
+      const r = await tmdb(`/discover/${f.type}?${params.toString()}`);
+      let items = (r.results || []).map((x) => ({ ...x, media_type: f.type }));
+      // Ocultar assistidos/monitorados é no cliente, com a biblioteca dele.
+      if (f.hideWatched) items = items.filter((x) => !isWatchedTitle(x));
+      if (f.hideSaved) {
+        const lib = new Set(libraryTitles().map((x) => x.media_type + "-" + x.id));
+        items = items.filter((x) => !lib.has(x.media_type + "-" + x.id));
+      }
+      setFilterResults((prev) => ({
+        items: pg > 1 && prev ? [...prev.items, ...items] : items,
+        total: r.total_results ?? null, page: pg,
+        hasMore: pg < (r.total_pages || 1), loading: false,
+        summary: filterSummary(f), type: f.type }));
+    } catch (e) {
+      setFilterResults((prev) => prev && pg > 1
+        ? { ...prev, loading: false }
+        : { items: [], total: 0, page: pg, loading: false,
+            summary: filterSummary(f), type: f.type, error: true });
+      Alert.alert("Sem conexão", "Não consegui aplicar o filtro agora. Tente de novo.");
+    }
+  }
+  function renderFilterSheet() {
+    if (!filterOpen) return null;
+    const f = filters;
+    const set = (patch) => setFilters({ ...f, ...patch });
+    const toggleIn = (key, v) => set({ [key]: f[key].includes(v)
+      ? f[key].filter((x) => x !== v) : [...f[key], v] });
+    const Chip = ({ on, label, onPress }) => (
+      <Tap style={[s.genreChip, { marginRight: 0 }, on && s.pillOn]} onPress={onPress}>
+        <Text style={s.chipText}>{on ? "✓ " : ""}{label}</Text>
+      </Tap>);
+    const Section = ({ title, children }) => (<>
+      <Text style={[s.h2, { textAlign: "left", marginTop: 22, marginBottom: 10 }]}>{title}</Text>
+      <View style={s.row}>{children}</View>
+    </>);
+    const yearInput = (key, ph) => (
+      <TextInput style={[s.searchInput, { flex: 1, minHeight: 48,
+          borderColor: C.border, borderWidth: 1, borderRadius: L.chip,
+          backgroundColor: C.card, paddingHorizontal: 16, textAlign: "center" }]}
+        placeholder={ph} placeholderTextColor={C.muted} value={f[key]}
+        keyboardType="number-pad" maxLength={4}
+        onChangeText={(t) => set({ [key]: t.replace(/[^0-9]/g, "") })} />);
+    return (
+      <View style={s.episodeOverlay} {...swipeBack(() => setFilterOpen(false)).panHandlers}>
+        <ThemeBackground />
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 104, paddingBottom: 130 }}
+          showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={s.sectionHead}>
+            <Tap accessibilityLabel="Voltar" onPress={() => setFilterOpen(false)}>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>‹</Text></Glass>
+            </Tap>
+            <Text style={[s.h1, { flex: 1 }]}>Filtrar</Text>
+            <Tap accessibilityLabel="Fechar" onPress={() => setFilterOpen(false)}>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>✕</Text></Glass>
+            </Tap>
+          </View>
+          <Text style={[s.sub, { textAlign: "center" }]}>
+            Monte o filtro e toque em Filtrar — o catálogo responde na hora.
+          </Text>
+          <Section title="Tipo">
+            <Chip on={f.type === "tv"} label="Séries"
+              onPress={() => set({ type: "tv", genres: [] })} />
+            <Chip on={f.type === "movie"} label="Filmes"
+              onPress={() => set({ type: "movie", genres: [], status: null })} />
+          </Section>
+          <Section title="Gêneros">
+            {FILTER_GENRES[f.type].map(([id, label]) => (
+              <Chip key={id} on={f.genres.includes(id)} label={label}
+                onPress={() => toggleIn("genres", id)} />))}
+          </Section>
+          <Section title="País de origem">
+            <Chip on={!f.country} label="Todos" onPress={() => set({ country: null })} />
+            {FILTER_COUNTRIES.map(([code, label]) => (
+              <Chip key={code} on={f.country === code} label={label}
+                onPress={() => set({ country: f.country === code ? null : code })} />))}
+          </Section>
+          {f.type === "tv" ? (
+            <Section title="Estado da série">
+              <Chip on={f.status === null} label="Qualquer"
+                onPress={() => set({ status: null })} />
+              {[[0, "Em exibição"], [3, "Concluída"], [4, "Cancelada"]].map(([v, label]) => (
+                <Chip key={v} on={f.status === v} label={label}
+                  onPress={() => set({ status: f.status === v ? null : v })} />))}
+            </Section>) : null}
+          <Text style={[s.h2, { textAlign: "left", marginTop: 22, marginBottom: 10 }]}>
+            Ano de lançamento</Text>
+          <View style={[s.row, { alignItems: "center" }]}>
+            {yearInput("yearFrom", "De (ex.: 2020)")}
+            <Text style={s.amber}>→</Text>
+            {yearInput("yearTo", "Até (ex.: 2026)")}
+          </View>
+          <Section title="Avaliação mínima">
+            <Chip on={!f.minRating} label="Qualquer" onPress={() => set({ minRating: 0 })} />
+            {[6, 7, 7.5, 8, 8.5, 9].map((v) => (
+              <Chip key={v} on={f.minRating === v} label={`★ ${v}+`}
+                onPress={() => set({ minRating: f.minRating === v ? 0 : v })} />))}
+          </Section>
+          <Section title={`Streaming em ${prefs.region || "PT"}`}>
+            {FILTER_PROVIDERS.map((pr) => (
+              <Chip key={pr.id} on={f.providers.includes(pr.id)} label={pr.name}
+                onPress={() => toggleIn("providers", pr.id)} />))}
+            <Chip on={f.providers.length === FILTER_PROVIDERS.length}
+              label="Todos os meus"
+              onPress={() => set({ providers:
+                f.providers.length === FILTER_PROVIDERS.length
+                  ? [] : FILTER_PROVIDERS.map((x) => x.id) })} />
+          </Section>
+          <Section title="Avançado">
+            <Chip on={f.anime} label="Só anime (animação do Japão)"
+              onPress={() => set({ anime: !f.anime })} />
+            <Chip on={f.hideWatched} label="Ocultar assistidos"
+              onPress={() => set({ hideWatched: !f.hideWatched })} />
+            <Chip on={f.hideSaved} label="Ocultar monitorados"
+              onPress={() => set({ hideSaved: !f.hideSaved })} />
+          </Section>
+          <Section title="Classificar por">
+            {FILTER_SORTS.map(([v, label]) => (
+              <Chip key={v} on={f.sort === v} label={label}
+                onPress={() => set({ sort: v })} />))}
+          </Section>
+          <View style={[s.row, { marginTop: 28 }]}>
+            <Tap style={[s.bigGhost, { flex: 1 }]}
+              onPress={() => setFilters({ ...EMPTY_FILTERS, type: f.type })}>
+              <Text style={s.bigGhostText}>Remover filtros</Text>
+            </Tap>
+            <Tap style={[s.bigPrimary, { flex: 1.4, marginVertical: 0 }]}
+              onPress={() => applyFilters(1)}>
+              <Text style={s.bigPrimaryText}>
+                Filtrar {f.type === "tv" ? "séries" : "filmes"}
+                {activeFilterCount(f) ? ` (${activeFilterCount(f)})` : ""}
+              </Text>
+            </Tap>
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+  function renderFilterResults() {
+    if (!filterResults) return null;
+    const fr = filterResults;
+    return (
+      <View style={s.episodeOverlay} {...swipeBack(goBack).panHandlers}>
+        <ThemeBackground />
+        <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 104, paddingBottom: 130 }}
+          showsVerticalScrollIndicator={false}>
+          <View style={s.sectionHead}>
+            <Tap accessibilityLabel="Voltar" onPress={goBack}>
+              <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>‹</Text></Glass>
+            </Tap>
+            <Text style={[s.h1, { flex: 1 }]}>Filtro</Text>
+            <Tap accessibilityLabel="Ajustar filtro" onPress={() => setFilterOpen(true)}>
+              <Glass style={s.glassRound} pointerEvents="none">
+                <Text style={[s.roundText, { fontSize: 15 }]}>⧩</Text></Glass>
+            </Tap>
+          </View>
+          <Text style={[s.sub, { textAlign: "center" }]}>
+            {fr.summary}
+            {fr.total !== null && !fr.loading
+              ? ` · ${fr.total.toLocaleString("pt-BR")} no catálogo` : ""}
+          </Text>
+          {fr.loading && !fr.items.length
+            ? <ActivityIndicator color={C.amber} size="large" />
+            : fr.items.length === 0
+              ? <Text style={[s.body, { textAlign: "center" }]}>
+                  {fr.error ? "Não consegui carregar agora. Volte e tente de novo."
+                    : "Nada com esse filtro. Afrouxe um critério — nota, ano ou streaming — e tente de novo."}
+                </Text>
+              : (<>
+                  <View style={s.resultsGrid}>
+                    {fr.items.map((x) => (
+                      <Tap key={"flt" + x.media_type + x.id} style={s.tile}
+                        onPress={() => openDetail(x)}>
+                        {x.poster_path
+                          ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${x.poster_path}` }}
+                              style={s.poster} />
+                          : <View style={[s.poster, s.posterFallback]}>
+                              <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
+                        <Text style={s.tileTitle} numberOfLines={2}>{displayTitle(x)}</Text>
+                        <Text style={s.amber}>
+                          {(x.release_date || x.first_air_date || "").slice(0, 4)}
+                          {" · ★ "}{(x.vote_average || 0).toFixed(1)}
+                          {isWatchedTitle(x) ? " · ✓" : ""}
+                        </Text>
+                      </Tap>))}
+                  </View>
+                  {fr.hasMore ? (
+                    <Tap style={s.bigGhost} onPress={() => !fr.loading && applyFilters(fr.page + 1)}>
+                      <Text style={[s.bigGhostText, { textAlign: "center" }]}>
+                        {fr.loading ? "Carregando…" : "Carregar mais"}</Text>
+                    </Tap>) : null}
+                </>)}
+        </ScrollView>
+      </View>
+    );
   }
 
   // Lista completa de uma seção do Buscar ("Ver todos"). Renderizada
@@ -7965,6 +8271,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         {renderSectionPage()}
       {renderSettings()}
       {renderDataTools()}
+      {renderFilterResults()}
+      {renderFilterSheet()}
       {renderShareCard()}
       </SafeAreaView>
     );
@@ -7978,7 +8286,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v18:25</Text>
+        <Text style={s.brand}>● Binge Theory · v18:31</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -7992,6 +8300,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Tap onPress={() => search("")} accessibilityLabel="Apagar pesquisa"
                   hitSlop={10} style={s.searchClearBtn}>
                   <Text style={s.searchClear}>✕</Text>
+                </Tap>) : null}
+              {discoverType !== "users" ? (
+                <Tap accessibilityLabel="Abrir filtros"
+                  onPress={() => { setFilters((f) => ({ ...f,
+                    type: discoverType === "movie" ? "movie" : "tv",
+                    genres: f.type === discoverType ? f.genres : [] }));
+                    setFilterOpen(true); }}
+                  style={[s.genreChip, { marginRight: 0, minHeight: 38,
+                    paddingHorizontal: 13, paddingVertical: 6 },
+                    activeFilterCount() > 0 && s.pillOn]}>
+                  <Text style={[s.chipText, { fontSize: 13 }]}>
+                    ⧩ Filtrar{activeFilterCount() ? ` · ${activeFilterCount()}` : ""}
+                  </Text>
                 </Tap>) : null}
             </Glass>
             <Text style={s.sub}>{"Filmes, séries e pessoas reais · sem colar chave"}</Text>
@@ -9468,6 +9789,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderSectionPage()}
       {renderSettings()}
       {renderDataTools()}
+      {renderFilterResults()}
+      {renderFilterSheet()}
       {renderShareCard()}
       {renderAchievements()}
       {renderSeriesPage()}
