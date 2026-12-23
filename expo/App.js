@@ -1936,19 +1936,44 @@ function seasonCountMap(seasons) {
   seasons.forEach((sn) => { if (sn.count > 0) map[sn.n] = sn; });
   return Object.keys(map).length ? map : null;
 }
+function addDaysISO(iso, days) {
+  const [y, m, d] = String(iso).split("-").map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + days);
+  return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") +
+    "-" + String(dt.getDate()).padStart(2, "0");
+}
+// Streaming global com drop na véspera à noite (21h ET = 02h em
+// Lisboa no dia listado): a Apple antecipa finais em feriados
+// (Nocturne/12 12 12: de 25/12 para 23/12/2026) e o TMDB nem sempre
+// acompanha — Nocturne T1E10 seguia 24/12 com o episódio já no ar
+// em Portugal dia 23. Para séries da Apple TV, air_date de amanhã
+// já conta como lançado. Broadcast/cabo US (CBS, NBC, HBO...) não
+// têm graça: episódio de amanhã continua futuro, porque lá a data
+// do TMDB é a exibição US e em Portugal só chega na madrugada
+// seguinte. Netflix/Disney/Prime/Max também sem graça: a data do
+// TMDB já é o dia do drop e em Lisboa cai na manhã desse dia.
+function releaseGraceDays(networks) {
+  const names = (networks || []).map((n) =>
+    String(typeof n === "string" ? n : n?.name || "").toLowerCase());
+  return names.some((n) => n.includes("apple")) ? 1 : 0;
+}
+function episodeAirReleased(airDate, networks, today) {
+  if (!airDate) return false;
+  return airDate <= addDaysISO(today, releaseGraceDays(networks));
+}
 // O TMDB demora a virar a chave: no dia em que o episódio sai, ele
 // continua em next_episode_to_air (ex.: 12 12 12 T1E8 em 23/12/2026,
 // last ainda no E7 de 17/12) e só vira last_episode_to_air depois.
-// Quem manda é a data: next com air_date <= hoje (data local, sem
-// hora — o TMDB não dá horário) já lançou: promove a last, sobe o
-// releasedCount e limpa o next, senão a série zerada nunca reabre
-// no Assistindo e o episódio de hoje fica preso no Em breve.
-// Episódio de amanhã (Nocturne T1E10 em 24/12) não é tocado.
+// Quem manda é a data: next já lançado (com a graça da Apple acima)
+// promove a last, sobe o releasedCount e limpa o next, senão a
+// série zerada nunca reabre no Assistindo e o episódio fica preso
+// no Em breve. Episódio futuro de verdade não é tocado.
 function normalizeReleasedInfo(info, today) {
   if (!info) return info;
   const next = info.next;
-  if (!next || !(next.season_number > 0) || !next.air_date ||
-      next.air_date > today) return info;
+  if (!next || !(next.season_number > 0) ||
+      !episodeAirReleased(next.air_date, info.networks, today))
+    return info;
   const counts = seasonCountMap(info.seasons);
   let ordinal = next.episode_number || 0;
   if (counts) {
@@ -2893,6 +2918,14 @@ export default function App() {
     });
   }, [saved, epIndex, myState, validationReady]);
   function wantToWatchList() { return wantListMemo; }
+  // Em breve/Calendário ao vivo: episódio (ou filme) já marcado
+  // assistido sai da barra na hora, sem esperar o próximo
+  // loadCalendar — marcar na página da série tem que refletir aqui.
+  function visibleCalendar() {
+    return calendar.filter((c) => c.media_type === "movie"
+      ? !(myState["movie-" + c.id] || {}).watched
+      : !myState[`ep-${c.id}-${c.season_number}-${c.episode_number}`]?.watched);
+  }
   // Regra do "Assistindo · Próximo": a série só fica em cima se tiver
   // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
   // ela sai daí e fica só no "Em breve" com o próximo a lançar.
@@ -4288,7 +4321,9 @@ export default function App() {
           seasonCacheRef.current[cacheKey] = eps;
         }
         for (const ep of eps) {
-          if (!ep.air_date || ep.air_date > today) continue;
+          if (!episodeAirReleased(ep.air_date,
+              d.networks || releasedInfoRef.current[seriesId]?.networks,
+              today)) continue;
           const eid = `ep-${seriesId}-${ep.season_number}-${ep.episode_number}`;
           if (!myStateRef.current[eid]?.watched) {
             if (skipOrdinal > 0) {
@@ -4347,6 +4382,7 @@ export default function App() {
     return normalizeReleasedInfo({ released: releasedCount > 0,
       releasedCount, releasedKnown, freshAt: Date.now(),
       total: d.number_of_episodes || 0, last, next,
+      networks: (d.networks || []).map((n) => n.name).filter(Boolean),
       status: d.status || "", seasons }, today);
   }
   function storeReleasedInfo(id, info) {
@@ -4413,7 +4449,8 @@ export default function App() {
       // mesmo dentro dos 5 min do throttle.
       const dueUnpromoted = Object.values(releasedInfoRef.current)
         .some((info) => info?.next?.air_date &&
-          info.next.air_date <= todayLocal());
+          episodeAirReleased(info.next.air_date, info.networks,
+            todayLocal()));
       if (!missingStarted && !dueUnpromoted) return;
     }
     const epIds = new Set();
@@ -4451,6 +4488,7 @@ export default function App() {
             const seasons = info.seasons;
             infoBatch[x.id] = info;
             if (next && next.air_date && next.air_date >= todayLocal() &&
+                !myStateRef.current[`ep-${x.id}-${next.season_number}-${next.episode_number}`]?.watched &&
                 byId.has(x.id) && libTvs.some((t) => t.id === x.id)) {
               const seasonInfo = seasons.find((sn) => sn.n === next.season_number);
               const isFinale = next.episode_type === "finale" ||
@@ -4644,7 +4682,8 @@ export default function App() {
     const applyMark = (ep, runtime) => {
       // Nunca marca futuro: sem air_date ou air_date futura, para aqui
       // (o 2º toque rápido não grava o próximo por aritmética cega).
-      if (ep.air_date && ep.air_date > todayLocal()) {
+      if (ep.air_date && !episodeAirReleased(ep.air_date,
+          releasedInfoRef.current[series.id]?.networks, todayLocal())) {
         markingRef.current = null; setMarking(null);
         Alert.alert("Ainda não lançou",
           `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}.`);
@@ -4724,7 +4763,8 @@ export default function App() {
       })();
       if (known && known.name && known.done === doneBefore && doneBefore < total &&
           knownOrdinal <= total &&
-          (!known.air_date || known.air_date <= todayLocal()) &&
+          (!known.air_date || episodeAirReleased(known.air_date,
+            releasedInfoRef.current[series.id]?.networks, todayLocal())) &&
           !myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.watched) {
         applyMark({ season_number: known.season, episode_number: known.episode },
           myStateRef.current[`ep-${series.id}-${known.season}-${known.episode}`]?.runtime || 45);
@@ -4741,7 +4781,8 @@ export default function App() {
           seasonCacheRef.current[cacheKey] = eps;
         }
         for (const ep of eps) {
-          if (!ep.air_date || ep.air_date > today) continue;
+          if (!episodeAirReleased(ep.air_date, d.networks, today))
+            continue;
           const eid = `ep-${series.id}-${ep.season_number}-${ep.episode_number}`;
           if (!myStateRef.current[eid]?.watched) {
             applyMark(ep, ep.runtime || d.episode_run_time?.[0] || 45);
@@ -5500,7 +5541,8 @@ export default function App() {
     if (!detail || detail.media_type !== "tv") return;
     const eps = await loadSeasonEpisodes(detail.id, season.season_number);
     const today = todayLocal();
-    const released = eps.filter((ep) => ep.air_date && ep.air_date <= today);
+    const released = eps.filter((ep) =>
+      episodeAirReleased(ep.air_date, detail.networks, today));
     if (!released.length) {
       Alert.alert("Nada para marcar",
         `A temporada ${season.season_number} ainda não tem episódios lançados.`);
@@ -6426,6 +6468,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       setRebuildPick({ ...item, title: d.title || d.name || item.title || item.name,
         poster_path: d.poster_path || item.poster_path,
         vote_average: d.vote_average || 0,
+        networks: d.networks || [],
         seasons: (d.seasons || []).filter((sn) => sn.season_number > 0) });
     } catch (e) { setDataMsg("Não consegui carregar esse título agora."); }
     finally { setDataBusy(""); }
@@ -6442,7 +6485,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       for (const sn of item.seasons.filter((x) => x.season_number <= seasonNumber)) {
         const eps = await loadSeasonEpisodes(item.id, sn.season_number);
         for (const ep of eps) {
-          if (!ep.air_date || ep.air_date > today) continue;
+          if (!episodeAirReleased(ep.air_date, item.networks, today))
+            continue;
           const k = `ep-${item.id}-${ep.season_number}-${ep.episode_number}`;
           if (!next[k]?.watched) count += 1;
           next[k] = { ...(next[k] || {}), watched: true, source: "rebuild",
@@ -7418,7 +7462,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   <View style={s.row}>
                       {["😍","😢","😱","🤯"].map(f=>(
                         <Tap key={f} onPress={async()=>{
-                          if (!ep.air_date || ep.air_date > todayLocal()) {
+                          if (!episodeAirReleased(ep.air_date,
+                              detail.networks, todayLocal())) {
                             Alert.alert("Ainda não lançou",
                               "Sentimento é para depois de assistir — este episódio ainda não saiu.");
                             return;
@@ -7429,15 +7474,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>
                     <Tap style={[s.checkBtn, done && s.checkOn]}
   onPress={async()=>{
-                        if (!done && (!ep.air_date || ep.air_date > todayLocal())) {
-                          Alert.alert("Ainda não lançou",
-                            ep.air_date
-                              ? `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}. Quando sair, você marca aqui.`
-                              : "Este episódio ainda não tem data de estreia.");
-                          return;
-                        }
+                        const proceed = () => {
                         const previous = episodes.filter(x=>x.season_number===ep.season_number && x.episode_number<ep.episode_number
-                          && x.air_date && x.air_date <= todayLocal()
+                          && episodeAirReleased(x.air_date, detail.networks, todayLocal())
                           && !(myStateRef.current[`ep-${detail.id}-${x.season_number}-${x.episode_number}`]?.watched));
                         const apply = async(markPrevious)=>{
                           const base = myStateRef.current;
@@ -7471,6 +7510,27 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             [{text:"Só este",onPress:()=>apply(false)},
                              {text:"Marcar anteriores",onPress:()=>apply(true)}]);
                         } else apply(false);
+                        };
+                        if (!done && !episodeAirReleased(ep.air_date,
+                            detail.networks, todayLocal())) {
+                          // Data do catálogo pode atrasar (streaming
+                          // antecipa em feriado): perto da estreia,
+                          // quem confirma que já saiu é o Will.
+                          if (ep.air_date && ep.air_date <=
+                              addDaysISO(todayLocal(), 7)) {
+                            Alert.alert("Ainda não lançou?",
+                              `O catálogo diz que estreia em ${ep.air_date.split("-").reverse().join("/")}, mas streaming às vezes antecipa e a data atrasa. Se já lançou para você, pode marcar.`,
+                              [{text:"Cancelar",style:"cancel"},
+                               {text:"Já lançou, marcar",onPress:proceed}]);
+                          } else {
+                            Alert.alert("Ainda não lançou",
+                              ep.air_date
+                                ? `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}. Quando sair, você marca aqui.`
+                                : "Este episódio ainda não tem data de estreia.");
+                          }
+                          return;
+                        }
+                        proceed();
                       }}>
                       <Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text>
                     </Tap>
@@ -7478,7 +7538,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               })}
                       </>)}
               </View>);})}
-            {detail.next_episode_to_air ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date ? detail.next_episode_to_air.air_date.split("-").reverse().join("/") : "data a anunciar"}</Text> : null}
+            {detail.next_episode_to_air &&
+             !episodeAirReleased(detail.next_episode_to_air.air_date,
+               detail.networks, todayLocal()) &&
+             !myState[`ep-${detail.id}-${detail.next_episode_to_air.season_number}-${detail.next_episode_to_air.episode_number}`]?.watched
+              ? <Text style={s.amber}>Próximo: T{detail.next_episode_to_air.season_number}E{detail.next_episode_to_air.episode_number} · {detail.next_episode_to_air.air_date ? detail.next_episode_to_air.air_date.split("-").reverse().join("/") : "data a anunciar"}</Text> : null}
           </> : null}
           {detail.belongs_to_collection ? <>
             <Text style={s.h2}>Coleção</Text>
@@ -7722,7 +7786,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v16:28</Text>
+        <Text style={s.brand}>● Binge Theory · v16:33</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -7808,10 +7872,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.{watching.length>30?` Mostrando 30 de ${watching.length}.`:""}</Text>
                 </>); })()}
               <Text style={s.h2}>Em breve</Text>
-              {calendar.length===0
+              {visibleCalendar().length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
                 : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                    {calendar.slice(0,30).map((c,i)=>{
+                    {visibleCalendar().slice(0,30).map((c,i)=>{
                       const days = c.air_date
                         ? Math.round((new Date(c.air_date+"T00:00:00") - new Date(todayLocal()+"T00:00:00"))/86400000)
                         : null;
@@ -7863,7 +7927,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </>)}
             {tab === "Calendário" && (<>
               <Text style={s.sub}>Estreias de episódios e filmes da sua biblioteca, por data.</Text>
-              {calendar.length===0
+              {visibleCalendar().length===0
                 ? <View style={s.emptyCard}>
                     <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>▦</Text></View>
                     <Text style={[s.body,{textAlign:"center"}]}>Nada com data marcada por aqui. Salve séries e filmes no Quero ver e as próximas estreias aparecem neste calendário.</Text>
@@ -7872,7 +7936,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </Tap>
                   </View>
                 : (()=>{ const groups = [];
-                    for (const c of calendar) {
+                    for (const c of visibleCalendar()) {
                       const last = groups[groups.length-1];
                       if (last && last.date===c.air_date) last.items.push(c);
                       else groups.push({ date: c.air_date, items: [c] });
@@ -8726,15 +8790,29 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {(()=>{ const eid=`ep-${episodeDetail.series.id}-${episodeDetail.ep.season_number}-${episodeDetail.ep.episode_number}`;
                 const st=myState[eid]||{};
                 const save=async(patch)=>{
-                  if ((patch.watched || patch.rating || patch.feeling || patch.favChar || patch.rewatch) &&
-                      (!episodeDetail.ep.air_date ||
-                       episodeDetail.ep.air_date > todayLocal())) {
-                    Alert.alert("Ainda não lançou",
-                      episodeDetail.ep.air_date
-                        ? `Este episódio estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}.`
-                        : "Este episódio ainda não tem data de estreia.");
+                  const epNetworks =
+                    releasedInfoRef.current[episodeDetail.series.id]?.networks;
+                  if (!patch._force &&
+                      (patch.watched || patch.rating || patch.feeling || patch.favChar || patch.rewatch) &&
+                      !episodeAirReleased(episodeDetail.ep.air_date,
+                        epNetworks, todayLocal())) {
+                    if (patch.watched && episodeDetail.ep.air_date &&
+                        episodeDetail.ep.air_date <=
+                          addDaysISO(todayLocal(), 7)) {
+                      Alert.alert("Ainda não lançou?",
+                        `O catálogo diz que estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}, mas streaming às vezes antecipa e a data atrasa. Se já lançou para você, pode marcar.`,
+                        [{text:"Cancelar",style:"cancel"},
+                         {text:"Já lançou, marcar",
+                          onPress:()=>save({...patch, _force:true})}]);
+                    } else {
+                      Alert.alert("Ainda não lançou",
+                        episodeDetail.ep.air_date
+                          ? `Este episódio estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}.`
+                          : "Este episódio ainda não tem data de estreia.");
+                    }
                     return;
                   }
+                  delete patch._force;
                   const base=myStateRef.current;
                   const sk="tv-"+episodeDetail.series.id;
                   const next={...base,[eid]:{...(base[eid]||{}),...patch,
