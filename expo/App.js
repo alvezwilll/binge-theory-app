@@ -302,6 +302,7 @@ function buildAchievements(st) {
 // canceladas (cancelada e não zerada).
 function classifySeriesState(info, watchedEps, wholeWatched, wholeCount, paused) {
   if (paused) return "pausadas";
+  info = normalizeReleasedInfo(info, todayLocal());
   const status = info?.status || "";
   const released = info?.releasedCount || 0;
   // Série marcada inteira: se saiu episódio novo depois da marcação
@@ -1935,7 +1936,32 @@ function seasonCountMap(seasons) {
   seasons.forEach((sn) => { if (sn.count > 0) map[sn.n] = sn; });
   return Object.keys(map).length ? map : null;
 }
+// O TMDB demora a virar a chave: no dia em que o episódio sai, ele
+// continua em next_episode_to_air (ex.: 12 12 12 T1E8 em 23/12/2026,
+// last ainda no E7 de 17/12) e só vira last_episode_to_air depois.
+// Quem manda é a data: next com air_date <= hoje (data local, sem
+// hora — o TMDB não dá horário) já lançou: promove a last, sobe o
+// releasedCount e limpa o next, senão a série zerada nunca reabre
+// no Assistindo e o episódio de hoje fica preso no Em breve.
+// Episódio de amanhã (Nocturne T1E10 em 24/12) não é tocado.
+function normalizeReleasedInfo(info, today) {
+  if (!info) return info;
+  const next = info.next;
+  if (!next || !(next.season_number > 0) || !next.air_date ||
+      next.air_date > today) return info;
+  const counts = seasonCountMap(info.seasons);
+  let ordinal = next.episode_number || 0;
+  if (counts) {
+    for (const n of Object.keys(counts)) {
+      if (Number(n) < next.season_number) ordinal += counts[n].count;
+    }
+  }
+  return { ...info, released: true, releasedKnown: true,
+    releasedCount: Math.max(info.releasedCount || 0, ordinal),
+    last: next, next: null };
+}
 function releasedCapOf(info) {
+  info = normalizeReleasedInfo(info, todayLocal());
   if (!info || typeof info.releasedCount !== "number") return null;
   if (info.releasedKnown === false) return null;
   // Cache antigo: releasedCount 0 sem last/next e série não encerrada
@@ -1946,9 +1972,14 @@ function releasedCapOf(info) {
   return info.releasedCount;
 }
 function episodeInvalidReason(e, info, meta, today, pre) {
+  // Episódio que sai hoje não é "futuro" nem pode ser podado, mesmo
+  // que o TMDB ainda o chame de next_episode_to_air.
+  const norm = normalizeReleasedInfo(info, today);
   const counts = pre ? pre.counts
     : seasonCountMap(info?.seasons) || seasonCountMap(meta?.seasons);
-  const cap = pre ? pre.cap : releasedCapOf(info);
+  const cap = norm !== info ? releasedCapOf(norm)
+    : pre ? pre.cap : releasedCapOf(info);
+  info = norm;
   if (!counts && cap === null) return "sem-metadados";
   if (counts) {
     const sn = counts[e.season];
@@ -2866,7 +2897,11 @@ export default function App() {
   // episódio JÁ LANÇADO ainda não assistido. Assistiu o último lançado,
   // ela sai daí e fica só no "Em breve" com o próximo a lançar.
   function hasPendingReleasedEpisode(x) {
-    const info = releasedInfoRef.current[x.id] || releasedInfo[x.id];
+    // Normaliza na decisão: cache de ontem (ou app aberto virando a
+    // meia-noite) não pode segurar o episódio que lançou hoje fora
+    // do Assistindo até o próximo loadCalendar terminar.
+    const info = normalizeReleasedInfo(
+      releasedInfoRef.current[x.id] || releasedInfo[x.id], todayLocal());
     if (!info || !info.releasedCount) return false;
     const st = myStateRef.current["tv-" + x.id] || {};
     if (st.paused) return false; // pausada sai do Assistindo, progresso fica
@@ -2900,6 +2935,10 @@ export default function App() {
       try { if (pairs[6] && pairs[6][1]) setBlocked(JSON.parse(pairs[6][1])); } catch (e) {}
       try { if (pairs[7] && pairs[7][1]) setReported(JSON.parse(pairs[7][1])); } catch (e) {}
       try { if (pairs[8] && pairs[8][1]) { const parsed = JSON.parse(pairs[8][1]);
+        // Cache gravado antes do episódio sair: promove o que venceu
+        // de ontem pra hoje já na abertura, sem esperar a rede.
+        for (const id of Object.keys(parsed))
+          parsed[id] = normalizeReleasedInfo(parsed[id], todayLocal());
         releasedInfoRef.current = parsed; setReleasedInfo(parsed); } } catch (e) {}
       try { if (pairs[9] && pairs[9][1]) setAchDates(JSON.parse(pairs[9][1])); } catch (e) {}
       try { if (pairs[10] && pairs[10][1]) { const parsed = JSON.parse(pairs[10][1]);
@@ -4303,9 +4342,12 @@ export default function App() {
       releasedKnown = false; // não sei: contagem usa teto provisório
       releasedCount = 0;
     }
-    return { released: releasedCount > 0, releasedCount, releasedKnown,
-      freshAt: Date.now(), total: d.number_of_episodes || 0, last, next,
-      status: d.status || "", seasons };
+    // next com air_date de hoje já lançou (o TMDB só vira a chave
+    // depois): normalize promove e o Em breve não o recebe de volta.
+    return normalizeReleasedInfo({ released: releasedCount > 0,
+      releasedCount, releasedKnown, freshAt: Date.now(),
+      total: d.number_of_episodes || 0, last, next,
+      status: d.status || "", seasons }, today);
   }
   function storeReleasedInfo(id, info) {
     if (!info) return null;
@@ -4331,6 +4373,8 @@ export default function App() {
         info = storeReleasedInfo(id, releasedInfoFromDetail(d));
         await resolveNextEpisode(id, d, info.releasedCount).catch(() => {});
       } else {
+        const norm = normalizeReleasedInfo(info, todayLocal());
+        if (norm !== info) info = storeReleasedInfo(id, norm);
         await resolveNextEpisode(id, detailData || null,
           info.releasedCount).catch(() => {});
       }
@@ -4364,7 +4408,13 @@ export default function App() {
         return st.tracked || st.watched ||
           epIndexRef.current.rawStarted.has(String(x.id));
       });
-      if (!missingStarted) return;
+      // App aberto virando a meia-noite: episódio que era "amanhã"
+      // venceu e o Em breve/Assistindo precisam da rodada nova,
+      // mesmo dentro dos 5 min do throttle.
+      const dueUnpromoted = Object.values(releasedInfoRef.current)
+        .some((info) => info?.next?.air_date &&
+          info.next.air_date <= todayLocal());
+      if (!missingStarted && !dueUnpromoted) return;
     }
     const epIds = new Set();
     for (const k of Object.keys(myStateRef.current)) {
@@ -7672,7 +7722,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v13:12</Text>
+        <Text style={s.brand}>● Binge Theory · v16:28</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
