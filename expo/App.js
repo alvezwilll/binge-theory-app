@@ -2568,6 +2568,7 @@ export default function App() {
   const calendarAtRef = useRef(0);
   const releasedInfoRef = useRef({});
   const calendarLoadingRef = useRef(false);
+  const calendarQueuedRef = useRef(false);
   const searchSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
   const authBusyRef = useRef(false);
@@ -4024,6 +4025,11 @@ export default function App() {
     }
     if (patch.watched === false) delete entry.wholeCount;
     const next = commitState({ ...base, [id]: entry }, [id]);
+    // Assistido/Começou/Pausar numa série nova: garante metadados de
+    // lançados pra Hoje/Assistindo enxergar sem esperar o calendário.
+    if (item.media_type === "tv" &&
+        (patch.watched !== undefined || patch.tracked || patch.paused !== undefined))
+      ensureSeriesReleasedInfo(item.id, item.seasons ? item : null);
     const sess = sessionRef.current;
     if (sess?.access_token && sbKey &&
         (patch.watched !== undefined || patch.rating !== undefined ||
@@ -4264,17 +4270,102 @@ export default function App() {
     } catch (e) {}
     return cached || null;
   }
+  // Metadados de lançados a partir do detalhe TMDB da série. Fonte
+  // única: loadCalendar (lote) e ensureSeriesReleasedInfo (série nova
+  // marcada fora da Hoje) calculam do mesmo jeito.
+  function releasedInfoFromDetail(d) {
+    const last = d.last_episode_to_air;
+    const next = d.next_episode_to_air;
+    const seasons = (d.seasons || []).filter((sn) => sn.season_number > 0)
+      .map((sn) => ({ n: sn.season_number, count: sn.episode_count || 0,
+        air: sn.air_date || "" }));
+    const fullSeasonsBefore = (seasonNumber) => seasons
+      .filter((sn) => sn.n < seasonNumber)
+      .reduce((acc, sn) => acc + sn.count, 0);
+    const today = todayLocal();
+    let releasedCount = 0, releasedKnown = true;
+    if (last && last.season_number > 0) {
+      releasedCount = fullSeasonsBefore(last.season_number) +
+        (last.episode_number || 0);
+    } else if (next && next.season_number > 0) {
+      releasedCount = fullSeasonsBefore(next.season_number) +
+        Math.max(0, (next.episode_number || 1) - 1);
+    } else if (d.status === "Ended" || d.status === "Canceled") {
+      releasedCount = d.number_of_episodes || 0;
+    } else if (d.first_air_date && d.first_air_date > today) {
+      releasedCount = 0; // ainda não estreou: teto 0
+    } else if (seasons.length &&
+        seasons.every((sn) => sn.air && sn.air <= today)) {
+      // Em exibição, sem last/next, todas as temporadas já
+      // estrearam: tudo lançado (hiato entre temporadas).
+      releasedCount = seasons.reduce((acc, sn) => acc + sn.count, 0);
+    } else {
+      releasedKnown = false; // não sei: contagem usa teto provisório
+      releasedCount = 0;
+    }
+    return { released: releasedCount > 0, releasedCount, releasedKnown,
+      freshAt: Date.now(), total: d.number_of_episodes || 0, last, next,
+      status: d.status || "", seasons };
+  }
+  function storeReleasedInfo(id, info) {
+    if (!info) return null;
+    releasedInfoRef.current = { ...releasedInfoRef.current, [id]: info };
+    setReleasedInfo(releasedInfoRef.current);
+    AsyncStorage.setItem("binge_released_info",
+      JSON.stringify(releasedInfoRef.current)).catch(() => {});
+    return info;
+  }
+  // Série nova marcada fora da Hoje (página da série, episódio,
+  // temporada): sem metadados de lançados ela nunca entra no
+  // Assistindo (hasPendingReleasedEpisode exige releasedInfo) e o
+  // loadCalendar da Hoje é barrado pelo throttle de 5 min. Busca só
+  // esta série na hora e resolve o próximo episódio, sem recarregar
+  // a biblioteca inteira. Fire-and-forget: a marcação já foi gravada.
+  async function ensureSeriesReleasedInfo(id, detailData) {
+    try {
+      let info = releasedInfoRef.current[id];
+      if (!info || !info.freshAt ||
+          Date.now() - info.freshAt > 5 * 60 * 1000) {
+        const d = detailData && detailData.seasons
+          ? detailData : await tmdb(`/tv/${id}`);
+        info = storeReleasedInfo(id, releasedInfoFromDetail(d));
+        await resolveNextEpisode(id, d, info.releasedCount).catch(() => {});
+      } else {
+        await resolveNextEpisode(id, detailData || null,
+          info.releasedCount).catch(() => {});
+      }
+      return info;
+    } catch (e) { return null; }
+  }
   async function loadCalendar(force) {
     // Metadados de TODAS as séries com chaves ep- (não só biblioteca):
     // série só com episódios marcados também valida/poda. Lotes de 24
     // em paralelo com timeout do tmdb(); cache persistido. A poda só
     // roda depois do pull inicial (senão a nuvem pré-poda voltaria) e
     // só nas séries recém-buscadas neste lote.
-    if (calendarLoadingRef.current) return;
+    if (calendarLoadingRef.current) {
+      // Pedido durante um carregamento (importar/reconstruir/marcar):
+      // enfileira uma rodada forçada ao terminar, senão a série nova
+      // ficava fora da Hoje até o próximo gatilho.
+      if (force) calendarQueuedRef.current = true;
+      return;
+    }
     if (sessionRef.current?.access_token && !initialPullDoneRef.current)
       return; // syncAll chama de novo ao terminar o pull
     if (!force && Date.now() - calendarAtRef.current < 5 * 60 * 1000 &&
-        Object.keys(releasedInfoRef.current).length) return;
+        Object.keys(releasedInfoRef.current).length) {
+      // Throttle não pode esconder série começada sem metadados de
+      // lançados (ex.: Frisco King marcada na página da série):
+      // sem releasedInfo ela não entra no Assistindo.
+      const missingStarted = libraryTitles().some((x) => {
+        if (x.media_type !== "tv" || releasedInfoRef.current[x.id])
+          return false;
+        const st = myStateRef.current["tv-" + x.id] || {};
+        return st.tracked || st.watched ||
+          epIndexRef.current.rawStarted.has(String(x.id));
+      });
+      if (!missingStarted) return;
+    }
     const epIds = new Set();
     for (const k of Object.keys(myStateRef.current)) {
       const e = epParse(k);
@@ -4305,39 +4396,10 @@ export default function App() {
           attempted.add(x.id);
           try { const d = await tmdb(`/tv/${x.id}`);
             succeeded.add(x.id);
-            const last = d.last_episode_to_air;
-            const next = d.next_episode_to_air;
-            const seasons = (d.seasons || []).filter((sn) => sn.season_number > 0)
-              .map((sn) => ({ n: sn.season_number, count: sn.episode_count || 0,
-                air: sn.air_date || "" }));
-            const fullSeasonsBefore = (seasonNumber) => seasons
-              .filter((sn) => sn.n < seasonNumber)
-              .reduce((acc, sn) => acc + sn.count, 0);
-            const today = todayLocal();
-            let releasedCount = 0, releasedKnown = true;
-            if (last && last.season_number > 0) {
-              releasedCount = fullSeasonsBefore(last.season_number) +
-                (last.episode_number || 0);
-            } else if (next && next.season_number > 0) {
-              releasedCount = fullSeasonsBefore(next.season_number) +
-                Math.max(0, (next.episode_number || 1) - 1);
-            } else if (d.status === "Ended" || d.status === "Canceled") {
-              releasedCount = d.number_of_episodes || 0;
-            } else if (d.first_air_date && d.first_air_date > today) {
-              releasedCount = 0; // ainda não estreou: teto 0
-            } else if (seasons.length &&
-                seasons.every((sn) => sn.air && sn.air <= today)) {
-              // Em exibição, sem last/next, todas as temporadas já
-              // estrearam: tudo lançado (hiato entre temporadas).
-              releasedCount = seasons.reduce((acc, sn) => acc + sn.count, 0);
-            } else {
-              releasedKnown = false; // não sei: contagem usa teto provisório
-              releasedCount = 0;
-            }
-            infoBatch[x.id] = { released: releasedCount > 0, releasedCount,
-              releasedKnown, freshAt: Date.now(),
-              total: d.number_of_episodes || 0, last, next,
-              status: d.status || "", seasons };
+            const info = releasedInfoFromDetail(d);
+            const next = info.next;
+            const seasons = info.seasons;
+            infoBatch[x.id] = info;
             if (next && next.air_date && next.air_date >= todayLocal() &&
                 byId.has(x.id) && libTvs.some((t) => t.id === x.id)) {
               const seasonInfo = seasons.find((sn) => sn.n === next.season_number);
@@ -4401,7 +4463,13 @@ export default function App() {
         setValidationReady(true);
         persistValidSnapshot();
       }
-    } finally { calendarLoadingRef.current = false; }
+    } finally {
+      calendarLoadingRef.current = false;
+      if (calendarQueuedRef.current) {
+        calendarQueuedRef.current = false;
+        loadCalendar(true);
+      }
+    }
   }
   function persistValidSnapshot() {
     try {
@@ -5407,6 +5475,7 @@ export default function App() {
       commitState(next, [...released.map((ep) =>
         `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`), sk]);
       updateNextEpisode(detail.id, null);
+      ensureSeriesReleasedInfo(detail.id, detail);
       if (!complete) postActivity("watched",
         { id: detail.id, media_type: "tv", title: detail.name || detail.title,
           poster_path: detail.poster_path },
@@ -5573,6 +5642,11 @@ export default function App() {
     commit({ ...d, media_type: type, cast: (credits.cast || []).slice(0, 12), watch, trailer, similar: similarRanked,
 images: [...(images.backdrops||[]), ...(images.posters||[])].slice(0,24),
 crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].includes(c.job)).slice(0,12) });
+    // Série aberta já semeia os metadados de lançados: marcar o T1E1
+    // aqui e voltar pra Hoje mostra o T1E2 no Assistindo na hora,
+    // sem depender do loadCalendar (throttle de 5 min).
+    if (type === "tv" && d.seasons?.length)
+      ensureSeriesReleasedInfo(item.id, d);
     setShowAllImages(false); setCommunity([]);
     if (sbKey && type !== "person") {
       fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&season=is.null&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
@@ -7333,6 +7407,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             ...(markPrevious ? previous.map((x) =>
                               `ep-${detail.id}-${x.season_number}-${x.episode_number}`) : [])]);
                           updateNextEpisode(detail.id, null);
+                          ensureSeriesReleasedInfo(detail.id, detail);
                           if (!done) postActivity("watched",
                             { id: detail.id, media_type: "tv",
                               title: detail.name || detail.title,
@@ -7597,7 +7672,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v22:41</Text>
+        <Text style={s.brand}>● Binge Theory · v13:12</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8621,6 +8696,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         vote_average:0}}};
                   commitState(next,[eid,sk]);
                   updateNextEpisode(episodeDetail.series.id,null);
+                  if (patch.watched !== undefined)
+                    ensureSeriesReleasedInfo(episodeDetail.series.id);
                   if (patch.watched && !st.watched) postActivity("watched",
                     { id: episodeDetail.series.id, media_type: "tv",
                       title: episodeDetail.series.title,
