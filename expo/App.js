@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, PanResponder, Platform, Pressable, SafeAreaView, Share,
-  ScrollView, StyleSheet, Text, TextInput, View,
+  ScrollView, SectionList, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 let fflate = null;
@@ -325,6 +325,47 @@ function classifySeriesState(info, watchedEps, wholeWatched, wholeCount, paused)
   if (released > 0 && done < released) return "assistindo";
   if (released > 0 && done >= released) return "atualizadas";
   return "assistindo";
+}
+
+// "Visto por último" de verdade: maior carimbo entre marcações de
+// episódio assistido, marcação inteira/filme assistido e atividade
+// registrada no servidor. Sem rastro = 0 e a ordem original da
+// biblioteca decide (estável, não embaralha a cada abertura).
+function lastWatchedMapPure(state, activityAt) {
+  const map = { ...(activityAt || {}) };
+  for (const [k, v] of Object.entries(state || {})) {
+    if (!v?.watched || !v._ts) continue;
+    const e = k.match(/^ep-(\d+)-\d+-\d+$/);
+    const key = e ? "tv-" + e[1]
+      : /^(movie|tv)-\d+$/.test(k) ? k : null;
+    if (key && v._ts > (map[key] || 0)) map[key] = v._ts;
+  }
+  return map;
+}
+function lastWatchedAtPure(state, item, activityAt) {
+  if (!item) return 0;
+  return lastWatchedMapPure(state, activityAt)
+    [item.media_type + "-" + item.id] || 0;
+}
+function sortByLastWatchedPure(list, state, activityAt) {
+  const map = lastWatchedMapPure(state, activityAt);
+  return (list || []).map((x, i) => ({ x, i,
+      ts: map[x.media_type + "-" + x.id] || 0 }))
+    .sort((a, b) => (b.ts - a.ts) || (a.i - b.i))
+    .map((d) => d.x);
+}
+function fmtDateBR(ts) {
+  if (!ts) return "";
+  const d = new Date(ts);
+  if (!Number.isFinite(d.getTime())) return "";
+  return String(d.getDate()).padStart(2, "0") + "/" +
+    String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
+}
+function statusLabelPT(status) {
+  return { "Returning Series": "Em exibição", "Ended": "Encerrada",
+    "Canceled": "Cancelada", "In Production": "Em produção",
+    "Planned": "Planejada", "Pilot": "Piloto", "Released": "Lançado",
+    "Post Production": "Pós-produção" }[status] || status || "";
 }
 function timeAgo(iso) {
   const t = new Date(iso).getTime();
@@ -2595,6 +2636,11 @@ export default function App() {
   const profileRef = useRef(null);
   const [expandRow, setExpandRow] = useState(null);
   const [seriesPageOpen, setSeriesPageOpen] = useState(false);
+  const [filmsPageOpen, setFilmsPageOpen] = useState(false);
+  const [seriesQuery, setSeriesQuery] = useState("");
+  const [filmsQuery, setFilmsQuery] = useState("");
+  const [activityAt, setActivityAt] = useState({});
+  const activityAtForRef = useRef(null);
   const [seriesTab, setSeriesTab] = useState("assistindo");
   const [marking, setMarking] = useState(null);
   const sweepAnim = useRef(new Animated.Value(0)).current;
@@ -2701,18 +2747,18 @@ export default function App() {
   function captureFrame() {
     return { detail, sectionPage, episodeDetail, visitProfile, openList,
       collectionDetail, episodes, openSeason, community,
-      seriesPageOpen, seriesTab, achievementsOpen, settingsPage };
+      seriesPageOpen, filmsPageOpen, seriesTab, achievementsOpen, settingsPage };
   }
   function clearOverlays() {
     setDetail(null); setSectionPage(null); setEpisodeDetail(null);
     setVisitProfile(null); setOpenList(null); setCollectionDetail(null);
-    setSeriesPageOpen(false); setAchievementsOpen(false);
+    setSeriesPageOpen(false); setFilmsPageOpen(false); setAchievementsOpen(false);
   }
   function pushFrame() {
     const frame = captureFrame();
     const has = frame.detail || frame.sectionPage || frame.episodeDetail ||
       frame.visitProfile || frame.openList || frame.collectionDetail ||
-      frame.seriesPageOpen || frame.achievementsOpen;
+      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen;
     if (has) navStackRef.current.push(frame);
     return has;
   }
@@ -2727,6 +2773,7 @@ export default function App() {
     setOpenList(frame.openList || null);
     setCollectionDetail(frame.collectionDetail || null);
     setSeriesPageOpen(!!frame.seriesPageOpen);
+    setFilmsPageOpen(!!frame.filmsPageOpen);
     if (frame.seriesTab) setSeriesTab(frame.seriesTab);
     setAchievementsOpen(!!frame.achievementsOpen);
     if (frame.episodes) setEpisodes(frame.episodes);
@@ -5588,7 +5635,7 @@ export default function App() {
     const frame = captureFrame();
     const hasOverlay = frame.detail || frame.sectionPage || frame.episodeDetail ||
       frame.visitProfile || frame.openList || frame.collectionDetail ||
-      frame.seriesPageOpen || frame.achievementsOpen || frame.settingsPage;
+      frame.seriesPageOpen || frame.filmsPageOpen || frame.achievementsOpen || frame.settingsPage;
     const commit = (newDetail) => {
       if (seq !== detailSeqRef.current) return;
       if (hasOverlay) { navStackRef.current.push(frame); clearOverlays(); }
@@ -5987,12 +6034,94 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     return () => clearTimeout(timer);
   }, [authReady, validationReady, myState, lists, followCounts,
       titleMeta, releasedInfo, serverComments, profile, saved]);
+// Linha detalhada do Ver tudo (séries e filmes): só dado real —
+  // nota/ano/status/gênero/país quando o catálogo ou o cache têm,
+  // data do último visto só quando há rastro (_ts ou atividade).
+  function libraryDetailRow(x, lastTs) {
+    const st = myState[x.media_type + "-" + x.id] || {};
+    const meta = titleMeta[x.media_type + "-" + x.id] || {};
+    const info = x.media_type === "tv"
+      ? normalizeReleasedInfo(releasedInfo[x.id], todayLocal()) : null;
+    const done = x.media_type === "tv" ? watchedEpisodeCount(x.id) : 0;
+    const released = info?.releasedCount || 0;
+    const totalEps = meta.totalEps || info?.total || 0;
+    const pct = x.media_type === "movie"
+      ? (st.watched ? 100 : 0)
+      : st.watched && done === 0 ? 100
+      : released ? Math.min(100, Math.round(done / released * 100)) : 0;
+    const year = meta.year ||
+      Number(String(x.release_date || x.first_air_date || "").slice(0, 4)) || 0;
+    const genre = (meta.genres || [])[0] ||
+      GENRE_NAMES[(x.genre_ids || [])[0]] || "";
+    const country = COUNTRY_NAMES[(meta.countries || [])[0]] ||
+      (meta.countries || [])[0] || "";
+    const runtime = meta.runtime || st.runtime || x.runtime || 0;
+    const status = statusLabelPT(info?.status || meta.status || "");
+    const network = (info?.networks || [])[0] || "";
+    const original = x.original_name || x.original_title || "";
+    lastTs = lastTs || 0;
+    const facts = [
+      x.vote_average > 0 ? "★ " + Number(x.vote_average).toFixed(1) : "",
+      year || "", status,
+      runtime ? runtime + " min" + (x.media_type === "tv" ? "/ep" : "") : "",
+      x.media_type === "tv"
+        ? (released ? done + "/" + released + " eps lançados"
+          : totalEps ? totalEps + " eps" : "")
+        : "",
+      genre, country, network,
+    ].filter(Boolean).join(" · ");
+    return (
+      <Tap key={"librow" + x.media_type + x.id} style={s.libraryDetailRow}
+        onPress={() => openDetail(x)}
+        accessibilityLabel={x.title}>
+        {x.poster_path
+          ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${x.poster_path}` }}
+              style={s.libraryDetailPoster} />
+          : <View style={[s.libraryDetailPoster, s.posterFallback]}>
+              <Text style={s.posterText} numberOfLines={3}>{x.title}</Text></View>}
+        <View style={{ flex: 1 }}>
+          <Text style={[s.body, { fontWeight: "800", marginVertical: 0 }]}
+            numberOfLines={1}>{x.title}</Text>
+          {original && original !== x.title
+            ? <Text style={[s.sub, { marginBottom: 2 }]} numberOfLines={1}>
+                {original}</Text> : null}
+          {facts ? <Text style={[s.sub, { marginBottom: 2 }]} numberOfLines={2}>
+            {facts}</Text> : null}
+          <View style={s.progressTrack}><View style={[s.progressFill,
+            { width: pct + "%" }]} /></View>
+          <Text style={[s.sub, { marginTop: 4, marginBottom: 0 }]}>
+            {pct > 0 ? pct + "%" : "Ainda não começou"}
+            {lastTs ? " · ✓ visto em " + fmtDateBR(lastTs) : ""}
+            {st.rating ? " · sua nota ★ " + (st.rating * 2).toFixed(1) : ""}
+            {st.favorite ? " · ★ favorito" : ""}
+          </Text>
+        </View>
+        <Text style={s.amber}>›</Text>
+      </Tap>);
+  }
+  function librarySearchMatch(x, query) {
+    const q = String(query || "").trim().toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    if (!q) return true;
+    const meta = titleMeta[x.media_type + "-" + x.id] || {};
+    const hay = [x.title, x.original_name, x.original_title,
+      meta.year, (meta.genres || []).join(" "),
+      (meta.countries || []).join(" "),
+      ((releasedInfo[x.id] || {}).networks || []).join(" "),
+      statusLabelPT(meta.status || "")]
+      .join(" ").toLowerCase()
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  }
   function renderSeriesPage() {
     if (!seriesPageOpen) return null;
-    const series = libraryTitles().filter((x) => x.media_type === "tv");
-    const groups = { assistindo: [], atualizadas: [], comecar: [],
-      concluidas: [], canceladas: [], pausadas: [] };
+    const series = sortByLastWatchedPure(
+      libraryTitles().filter((x) => x.media_type === "tv"),
+      myState, activityAt);
+    const groups = { assistindo: [], atualizadas: [], pausadas: [],
+      concluidas: [], canceladas: [], comecar: [] };
     series.forEach((x) => {
+      if (!librarySearchMatch(x, seriesQuery)) return;
       const meta = titleMeta["tv-" + x.id];
       const info = releasedInfo[x.id] || (meta
         ? { status: meta.status,
@@ -6004,58 +6133,93 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         (myState["tv-" + x.id] || {}).wholeCount,
         !!(myState["tv-" + x.id] || {}).paused)].push(x);
     });
-    const labels = [["assistindo","▶ Ainda assistindo"],
-      ["atualizadas","⏳ Atualizadas"],["comecar","🌱 Ainda vai começar"],
-      ["pausadas","⏸ Pausadas"],
-      ["concluidas","🏁 Concluídas"],["canceladas","🚫 Canceladas"]];
-    const data = groups[seriesTab] || [];
+    const labels = [["assistindo", "▶ Ainda assistindo"],
+      ["atualizadas", "⏳ Atualizadas"], ["pausadas", "⏸ Pausadas"],
+      ["concluidas", "🏁 Concluídas"], ["canceladas", "🚫 Canceladas"],
+      ["comecar", "🌱 Ainda vai começar"]];
+    const tsMap = lastWatchedMapPure(myState, activityAt);
+    const sections = labels
+      .map(([k, label]) => ({ key: k, title: label, data: groups[k] }))
+      .filter((sec) => sec.data.length);
     return (
       <View style={s.episodeOverlay}
         {...swipeBack(() => setSeriesPageOpen(false)).panHandlers}>
         <ThemeBackground />
-        <ScrollView showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ padding: 20, paddingTop: 96, paddingBottom: 130 }}>
-          <Tap style={[s.genreChip, { alignSelf: "flex-start" }]}
-            onPress={() => setSeriesPageOpen(false)}>
-            <Text style={s.actionText}>‹ Voltar</Text></Tap>
-          <Text style={[s.h1, { textAlign: "center" }]}>
-            Minhas Séries ({series.length})</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8, paddingVertical: 10 }}>
-            {labels.map(([k, label]) => (
-              <Tap key={k} style={[s.genreChip, seriesTab === k && s.pillOn]}
-                onPress={() => setSeriesTab(k)}>
-                <Text style={s.chipText}>{label} ({groups[k].length})</Text>
-              </Tap>))}
-          </ScrollView>
-          {data.length === 0
-            ? <Text style={[s.body, { textAlign: "center" }]}>
-                Nenhuma série neste estado por enquanto.</Text>
-            : <View style={[s.row, { justifyContent: "flex-start" }]}>
-                {data.slice(0, 120).map((x) => (
-                  <Tap key={"sp"+x.id} style={s.posterCard}
-                    onPress={() => openDetail(x)}>
-                    {x.poster_path
-                      ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}}
-                          style={s.posterBig} />
-                      : <View style={[s.posterBig,s.posterFallback]}>
-                          <Text style={s.posterText}>{x.title}</Text></View>}
-                    <View style={s.progressTrack}><View style={[s.progressFill,
-                      {width: (myState["tv-"+x.id]?.watched ? 100
-                        : releasedInfo[x.id]?.releasedCount
-                          ? Math.min(100, Math.round(watchedEpisodeCount(x.id) /
-                              releasedInfo[x.id].releasedCount * 100)) : 0) + "%"}]} /></View>
-                    <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
-                    {releasedInfo[x.id]?.releasedCount
-                      ? <Text style={s.sub}>{watchedEpisodeCount(x.id)}/{releasedInfo[x.id].releasedCount} eps</Text>
-                      : null}
-                  </Tap>))}
-              </View>}
-          {data.length > 120
-            ? <Text style={[s.sub,{textAlign:"center"}]}>
-                Mostrando 120 de {data.length} — use o Buscar para o restante.</Text>
-            : null}
-        </ScrollView>
+        <SectionList
+          sections={sections}
+          keyExtractor={(x) => "sp" + x.id}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={14} maxToRenderPerBatch={14} windowSize={7}
+          removeClippedSubviews
+          contentContainerStyle={{ padding: 20, paddingTop: 96, paddingBottom: 130 }}
+          ListHeaderComponent={(<>
+            <Tap style={[s.genreChip, { alignSelf: "flex-start" }]}
+              onPress={() => setSeriesPageOpen(false)}>
+              <Text style={s.actionText}>‹ Voltar</Text></Tap>
+            <Text style={[s.h1, { textAlign: "center" }]}>
+              Minhas Séries ({series.length})</Text>
+            <TextInput style={s.search} placeholder="Buscar título, gênero, ano, serviço…"
+              placeholderTextColor={C.muted} value={seriesQuery}
+              onChangeText={setSeriesQuery} autoCorrect={false} />
+            <Text style={[s.sub, { textAlign: "center" }]}>
+              Visto por último ↓ · agrupadas por estado</Text>
+          </>)}
+          ListEmptyComponent={
+            <Text style={[s.body, { textAlign: "center" }]}>
+              Nenhuma série encontrada nesta busca.</Text>}
+          renderSectionHeader={({ section }) => (
+            <Text style={[s.h2, { textAlign: "left" }]}>
+              {section.title} ({section.data.length})</Text>)}
+          renderItem={({ item }) => libraryDetailRow(item, tsMap[item.media_type + "-" + item.id])}
+        />
+      </View>);
+  }
+  function renderFilmsPage() {
+    if (!filmsPageOpen) return null;
+    const films = sortByLastWatchedPure(
+      libraryTitles().filter((x) => x.media_type === "movie"),
+      myState, activityAt);
+    const seen = [], unseen = [];
+    films.forEach((x) => {
+      if (!librarySearchMatch(x, filmsQuery)) return;
+      ((myState["movie-" + x.id] || {}).watched ? seen : unseen).push(x);
+    });
+    const tsMap = lastWatchedMapPure(myState, activityAt);
+    const sections = [
+      { key: "vistos", title: "✓ Assistidos", data: seen },
+      { key: "paraver", title: "🔖 Para assistir", data: unseen },
+    ].filter((sec) => sec.data.length);
+    return (
+      <View style={s.episodeOverlay}
+        {...swipeBack(() => setFilmsPageOpen(false)).panHandlers}>
+        <ThemeBackground />
+        <SectionList
+          sections={sections}
+          keyExtractor={(x) => "fp" + x.id}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={14} maxToRenderPerBatch={14} windowSize={7}
+          removeClippedSubviews
+          contentContainerStyle={{ padding: 20, paddingTop: 96, paddingBottom: 130 }}
+          ListHeaderComponent={(<>
+            <Tap style={[s.genreChip, { alignSelf: "flex-start" }]}
+              onPress={() => setFilmsPageOpen(false)}>
+              <Text style={s.actionText}>‹ Voltar</Text></Tap>
+            <Text style={[s.h1, { textAlign: "center" }]}>
+              Meus Filmes ({films.length})</Text>
+            <TextInput style={s.search} placeholder="Buscar título, gênero, ano…"
+              placeholderTextColor={C.muted} value={filmsQuery}
+              onChangeText={setFilmsQuery} autoCorrect={false} />
+            <Text style={[s.sub, { textAlign: "center" }]}>
+              Visto por último ↓</Text>
+          </>)}
+          ListEmptyComponent={
+            <Text style={[s.body, { textAlign: "center" }]}>
+              Nenhum filme encontrado nesta busca.</Text>}
+          renderSectionHeader={({ section }) => (
+            <Text style={[s.h2, { textAlign: "left" }]}>
+              {section.title} ({section.data.length})</Text>)}
+          renderItem={({ item }) => libraryDetailRow(item, tsMap[item.media_type + "-" + item.id])}
+        />
       </View>);
   }
   function renderAchievements() {
@@ -6182,6 +6346,34 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     } catch (e) {}
     return { epKeys, seriesIds };
   }
+  // Datas da atividade real no servidor (assistido/avaliado), para
+  // ordenar Minhas Séries/Meus Filmes por "visto por último" também
+  // nas marcações antigas sem _ts local. Uma leitura por conta.
+  async function loadActivityTimes() {
+    const sess = sessionRef.current;
+    if (!sess?.access_token || !sess.user?.id) return;
+    if (activityAtForRef.current === sess.user.id) return;
+    activityAtForRef.current = sess.user.id;
+    try {
+      const r = await fetch(
+        `${sbUrl}/rest/v1/activity?select=tmdb_id,media_type,kind,created_at&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000`,
+        { headers: sbHeaders(sess) });
+      const rows = r.ok ? await r.json().catch(() => []) : [];
+      const map = {};
+      (Array.isArray(rows) ? rows : []).forEach((a) => {
+        if (!a.tmdb_id || !a.media_type) return;
+        if (a.kind && a.kind !== "watched" && a.kind !== "rated") return;
+        const k = a.media_type + "-" + a.tmdb_id;
+        const ts = new Date(a.created_at).getTime();
+        if (Number.isFinite(ts) && ts > (map[k] || 0)) map[k] = ts;
+      });
+      setActivityAt(map);
+    } catch (e) { activityAtForRef.current = null; }
+  }
+  useEffect(() => {
+    if (tab === "Perfil" || seriesPageOpen || filmsPageOpen)
+      loadActivityTimes();
+  }, [tab, seriesPageOpen, filmsPageOpen, session]);
   async function runCountDiagnosis() {
     setDataBusy("Analisando suas marcações série a série…"); setDataMsg("");
     try {
@@ -7786,7 +7978,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v16:33</Text>
+        <Text style={s.brand}>● Binge Theory · v18:25</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8285,84 +8477,76 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 
 </>)}
 {(() => {
-                    const favSeries = series.filter(x=>isFavorite(myState["tv-"+x.id]));
-                    const favFilms = films.filter(x=>isFavorite(myState["movie-"+x.id]));
-                    const Row = ({title, data, empty}) => (<>
+                    const byLast = (list) =>
+                      sortByLastWatchedPure(list, myState, activityAt);
+                    const seriesSorted = byLast(series);
+                    const filmsSorted = byLast(films);
+                    const favSeries = byLast(series.filter(x=>isFavorite(myState["tv-"+x.id])));
+                    const favFilms = byLast(films.filter(x=>isFavorite(myState["movie-"+x.id])));
+                    const progressOf = (x) => {
+                      const st = myState[x.media_type+"-"+x.id] || {};
+                      if (x.media_type === "movie") return st.watched ? 100 : 0;
+                      const done = watchedEpisodeCount(x.id);
+                      const released = normalizeReleasedInfo(
+                        releasedInfo[x.id], todayLocal())?.releasedCount || 0;
+                      if (st.watched && done === 0) return 100;
+                      return released
+                        ? Math.min(100, Math.round(done / released * 100)) : 0;
+                    };
+                    const PosterCard = ({x}) => (
+                      <Tap style={s.profilePosterCard} onPress={()=>openDetail(x)}
+                        accessibilityLabel={x.title}>
+                        {x.poster_path
+                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.profilePoster} />
+                          : <View style={[s.profilePoster,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
+                        <View style={s.progressTrack}><View style={[s.progressFill,{width: progressOf(x) + "%"}]} /></View>
+                        <Text style={s.profileTileTitle} numberOfLines={1}>{x.title}</Text>
+                      </Tap>);
+                    // Fileira horizontal virtualizada: todas lado a lado,
+                    // arrastável, sem montar 294 pôsteres de uma vez.
+                    const Rail = ({title, data, empty, onSeeAll}) => (<>
                       <View style={s.sectionHead}>
-                        <Text style={s.h2}>{title}</Text>
-                        <Tap onPress={()=>setExpandRow(expandRow===title?null:title)}>
-                          <Text style={s.amber}>{expandRow===title?"Mostrar menos":`Ver tudo (${data.length})`}</Text>
-                        </Tap>
+                        <Text style={[s.h2,{marginTop:24}]}>{title} ({data.length})</Text>
+                        {data.length ? (
+                          <Tap onPress={onSeeAll} hitSlop={12}
+                            style={{paddingVertical:8,paddingLeft:16}}>
+                            <Text style={[s.amber,{fontSize:14}]}>
+                              {expandRow===title ? "Mostrar menos" : `Ver tudo (${data.length}) ›`}
+                            </Text>
+                          </Tap>) : null}
                       </View>
-                      {data.length===0 ? <Text style={s.body}>{empty}</Text> : expandRow===title ? (
-                        <View style={[s.row,{justifyContent:"flex-start"}]}>
-                          {data.slice(0,90).map(x=>(
-                            <Tap key={title+"all"+x.id} style={s.posterCard} onPress={()=>key&&openDetail(x)}>
-                              {x.poster_path
-                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
-                                : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
-                              <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
-                            </Tap>))}
-                        </View>
-                      ) : (
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                          {data.slice(0,12).map(x=>( 
-                            <Tap key={title+x.id} style={s.posterCard} onPress={()=>key&&openDetail(x)}>
-                              {x.poster_path
-                                ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
-                                : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
-                              <View style={s.progressTrack}><View style={[s.progressFill,{width: (myState[x.media_type+"-"+x.id]?.watched ? 100 : releasedInfo[x.id]?.releasedCount ? Math.min(100, Math.round(watchedEpisodeCount(x.id)/releasedInfo[x.id].releasedCount*100)) : 0) + "%"}]} /></View>
-                              <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
-                            </Tap>))}
-                        </ScrollView>)}
+                      {data.length===0 ? <Text style={s.body}>{empty}</Text>
+                        : expandRow===title ? (
+                          <View style={[s.row,{justifyContent:"flex-start"}]}>
+                            {data.slice(0,90).map(x=>(
+                              <PosterCard key={title+"all"+x.id} x={x} />))}
+                          </View>
+                        ) : (
+                          <FlatList horizontal data={data}
+                            keyExtractor={(x)=>title+x.media_type+x.id}
+                            showsHorizontalScrollIndicator={false}
+                            initialNumToRender={6} maxToRenderPerBatch={6}
+                            windowSize={5} removeClippedSubviews
+                            renderItem={({item})=><PosterCard x={item} />} />
+                        )}
                     </>);
-                    const seriesGroups = { assistindo: [], atualizadas: [],
-                      comecar: [], concluidas: [], canceladas: [], pausadas: [] };
-                    series.forEach((x) => {
-                      const meta = titleMeta["tv-" + x.id];
-                      const info = releasedInfo[x.id] || (meta
-                        ? { status: meta.status,
-                            releasedCount: (meta.status === "Ended" || meta.status === "Canceled")
-                              ? (meta.totalEps || 0) : 0,
-                            seasons: meta.seasons }
-                        : null);
-                      const state = classifySeriesState(info,
-                        watchedEpisodeCount(x.id),
-                        !!(myState["tv-" + x.id] || {}).watched,
-                        (myState["tv-" + x.id] || {}).wholeCount,
-                        !!(myState["tv-" + x.id] || {}).paused);
-                      seriesGroups[state].push(x);
-                    });
-                    const groupLabels = [
-                      ["assistindo", "▶ Ainda assistindo"],
-                      ["atualizadas", "⏳ Atualizadas"],
-                      ["comecar", "🌱 Ainda vai começar"],
-                      ["pausadas", "⏸ Pausadas"],
-                      ["concluidas", "🏁 Concluídas"],
-                      ["canceladas", "🚫 Canceladas"]];
                     return (<>
-                      <View style={s.sectionHead}>
-                        <Text style={s.h2}>Minhas Séries ({series.length})</Text>
-                        <Tap onPress={() => { setSeriesPageOpen(true); loadCalendar(); }}
-                          hitSlop={12} style={{paddingVertical:8,paddingLeft:16}}>
-                          <Text style={[s.amber,{fontSize:14}]}>Ver tudo ›</Text>
-                        </Tap>
-                      </View>
-                      {series.length === 0
-                        ? <Text style={s.body}>Nenhuma série ainda. Salve, assista ou favorite uma série e ela aparece aqui.</Text>
-                        : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-                            {(seriesGroups.assistindo.length
-                              ? seriesGroups.assistindo : series).slice(0,12).map(x=>(
-                              <Tap key={"ms"+x.id} style={s.posterCard} onPress={()=>openDetail(x)}>
-                                {x.poster_path
-                                  ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.posterBig} />
-                                  : <View style={[s.posterBig,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
-                                <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
-                              </Tap>))}
-                          </ScrollView>}
-                      <Row title="Séries favoritas" data={favSeries} empty="Toque em ☆ Favoritar numa série para ela ficar fixada aqui." />
-                      <Row title="Meus filmes" data={films} empty="Nenhum filme ainda. Salve, assista ou favorite um filme e ele aparece aqui." />
-                      <Row title="Filmes favoritos" data={favFilms} empty="Toque em ☆ Favoritar num filme para ele ficar fixado aqui." />
+                      <Rail title="Minhas Séries" data={seriesSorted}
+                        empty="Nenhuma série ainda. Salve, assista ou favorite uma série e ela aparece aqui."
+                        onSeeAll={() => { setSeriesQuery(""); setSeriesPageOpen(true);
+                          loadCalendar(); loadTitleMeta(); }} />
+                      <Text style={[s.sub,{marginTop:2}]}>
+                        Visto por último ↓ · arraste para o lado</Text>
+                      <Rail title="Séries favoritas" data={favSeries}
+                        empty="Toque em ☆ Favoritar numa série para ela ficar fixada aqui."
+                        onSeeAll={()=>setExpandRow(expandRow==="Séries favoritas"?null:"Séries favoritas")} />
+                      <Rail title="Meus filmes" data={filmsSorted}
+                        empty="Nenhum filme ainda. Salve, assista ou favorite um filme e ele aparece aqui."
+                        onSeeAll={() => { setFilmsQuery(""); setFilmsPageOpen(true);
+                          loadTitleMeta(); }} />
+                      <Rail title="Filmes favoritos" data={favFilms}
+                        empty="Toque em ☆ Favoritar num filme para ele ficar fixado aqui."
+                        onSeeAll={()=>setExpandRow(expandRow==="Filmes favoritos"?null:"Filmes favoritos")} />
                     </>);
                   })()}
                   <Text style={s.h2}>Sua biblioteca</Text>
@@ -9287,6 +9471,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderShareCard()}
       {renderAchievements()}
       {renderSeriesPage()}
+      {renderFilmsPage()}
       {renderSeal()}
       {renderAchBanner()}
       <View style={s.dockWrap}>
@@ -9419,6 +9604,14 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     paddingVertical: 14, alignItems: "center" },
   statNum: { color: C.bone, fontSize: 20, fontWeight: "800" },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  profilePosterCard: { width: 92, marginRight: 10 },
+  profilePoster: { width: 92, height: 136, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  profileTileTitle: { color: C.bone, fontWeight: "700", fontSize: 12, marginTop: 6 },
+  libraryDetailRow: { flexDirection: "row", gap: 12, alignItems: "center",
+    backgroundColor: C.card, borderColor: C.border, borderWidth: 1,
+    borderRadius: L.radius, padding: 10, marginVertical: 4 },
+  libraryDetailPoster: { width: 54, height: 80, borderRadius: 10,
+    backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   posterCard: { width: 128, marginRight: 12 },
   posterBig: { width: 128, height: 188, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   progressTrack: { height: 5, borderRadius: 3, backgroundColor: C.border, marginTop: 8, overflow: "hidden" },
