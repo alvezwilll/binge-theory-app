@@ -56,8 +56,8 @@ if (Notifications) {
 // Temas do Binge Theory (Configurações → Aparência). O padrão é o
 // Preto & Âmbar Cinema; os outros trocam as cores do app inteiro.
 const THEMES = {
-  ambar: { name: "Preto & Âmbar Cinema", desc: "Fundo âmbar de cinema · cartões redondos", dark: true,
-    bg: "cinema", bgGlow: "rgba(201,151,79,0.20)", bgGlow2: "rgba(138,106,59,0.16)", pattern: "rgba(232,192,122,0.10)", layout: { radius: 20, chip: 999, button: 999, dock: 999, poster: 16, pad: 20, gap: 28 },
+  ambar: { name: "Preto & Âmbar Cinema", desc: "Fundo âmbar de cinema · cartões bem redondos", dark: true,
+    bg: "cinema", bgGlow: "rgba(201,151,79,0.20)", bgGlow2: "rgba(138,106,59,0.16)", pattern: "rgba(232,192,122,0.10)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 20, pad: 20, gap: 28 },
     coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
     amber: "#c9974f", amberLight: "#e8c07a", bone: "#e8e0d0", muted: "#a9b4ba",
     card: "rgba(255,255,255,0.06)", border: "rgba(255,235,200,0.22)",
@@ -66,7 +66,7 @@ const THEMES = {
     glass: "rgba(26,20,14,0.52)", glassSolid: "rgba(28,22,16,0.92)",
     glassBorder: "rgba(255,235,200,0.22)" },
   polar: { name: "Polar", desc: "Fundo claro gelado · cartões amplos e arejados", dark: false,
-    bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 28, chip: 16, button: 20, dock: 28, poster: 20, pad: 24, gap: 34 },
+    bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 28, chip: 999, button: 999, dock: 999, poster: 22, pad: 24, gap: 34 },
     coal: "#f4f0e8", slate: "#ffffff", petrol: "#e9e0cf", teal: "#b08a4f",
     amber: "#8a5a12", amberLight: "#6e470c", bone: "#1d1710", muted: "#6f6455",
     card: "rgba(255,255,255,0.72)", border: "rgba(29,23,16,0.16)",
@@ -74,8 +74,8 @@ const THEMES = {
     onAmber: "#ffffff", glow: "rgba(185,126,44,0.16)",
     glass: "rgba(255,255,255,0.55)", glassSolid: "rgba(255,255,255,0.94)",
     glassBorder: "rgba(29,23,16,0.16)" },
-  pbEscuro: { name: "Noir", desc: "Fundo granulado · cantos retos, denso", dark: true,
-    bg: "grain", bgGlow: "rgba(255,255,255,0.10)", bgGlow2: "rgba(255,255,255,0.06)", pattern: "rgba(255,255,255,0.16)", layout: { radius: 6, chip: 6, button: 8, dock: 10, poster: 6, pad: 16, gap: 20 },
+  pbEscuro: { name: "Noir", desc: "Fundo granulado · cartões redondos, denso", dark: true,
+    bg: "grain", bgGlow: "rgba(255,255,255,0.10)", bgGlow2: "rgba(255,255,255,0.06)", pattern: "rgba(255,255,255,0.16)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 16, gap: 20 },
     coal: "#000000", slate: "#111111", petrol: "#1e1e1e", teal: "#8a8a8a",
     amber: "#f5f5f5", amberLight: "#ffffff", bone: "#ffffff", muted: "#a8a8a8",
     card: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.24)",
@@ -83,8 +83,8 @@ const THEMES = {
     onAmber: "#000000", glow: "rgba(255,255,255,0.10)",
     glass: "rgba(18,18,18,0.55)", glassSolid: "rgba(18,18,18,0.94)",
     glassBorder: "rgba(255,255,255,0.24)" },
-  pbClaro: { name: "Estúdio", desc: "Fundo de estúdio em grade · linhas retas", dark: false,
-    bg: "studio", bgGlow: "rgba(0,0,0,0.07)", bgGlow2: "rgba(0,0,0,0.05)", pattern: "rgba(10,10,10,0.09)", layout: { radius: 12, chip: 10, button: 12, dock: 18, poster: 10, pad: 20, gap: 26 },
+  pbClaro: { name: "Estúdio", desc: "Fundo de estúdio em grade · cartões redondos", dark: false,
+    bg: "studio", bgGlow: "rgba(0,0,0,0.07)", bgGlow2: "rgba(0,0,0,0.05)", pattern: "rgba(10,10,10,0.09)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 20, gap: 26 },
     coal: "#fafafa", slate: "#ffffff", petrol: "#e8e8e8", teal: "#777777",
     amber: "#111111", amberLight: "#000000", bone: "#0a0a0a", muted: "#666666",
     card: "rgba(255,255,255,0.8)", border: "rgba(10,10,10,0.16)",
@@ -93,7 +93,7 @@ const THEMES = {
     glass: "rgba(255,255,255,0.6)", glassSolid: "rgba(255,255,255,0.95)",
     glassBorder: "rgba(10,10,10,0.16)" },
   vermelho: { name: "Cortina Vermelha", desc: "Cortina com vinheta · veludo arredondado", dark: true,
-    bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 20, gap: 30 },
+    bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 20, pad: 20, gap: 30 },
     coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
     amber: "#ff6b6f", amberLight: "#ffb3b5", bone: "#f8e9e9", muted: "#c9a6a6",
     card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.22)",
@@ -101,8 +101,8 @@ const THEMES = {
     onAmber: "#2a0508", glow: "rgba(229,72,77,0.16)",
     glass: "rgba(34,10,12,0.55)", glassSolid: "rgba(34,10,12,0.94)",
     glassBorder: "rgba(255,205,205,0.22)" },
-  verde: { name: "Neon da Madrugada", desc: "Grade neon brilhante · chips retos", dark: true,
-    bg: "neon", bgGlow: "rgba(47,224,122,0.20)", bgGlow2: "rgba(20,180,160,0.14)", pattern: "rgba(47,224,122,0.14)", layout: { radius: 16, chip: 12, button: 16, dock: 22, poster: 12, pad: 18, gap: 24 },
+  verde: { name: "Neon da Madrugada", desc: "Grade neon brilhante · chips redondos", dark: true,
+    bg: "neon", bgGlow: "rgba(47,224,122,0.20)", bgGlow2: "rgba(20,180,160,0.14)", pattern: "rgba(47,224,122,0.14)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 18, gap: 24 },
     coal: "#03110a", slate: "#071a10", petrol: "#0d2b1a", teal: "#3f9e68",
     amber: "#2fe07a", amberLight: "#7dffb0", bone: "#e6fff0", muted: "#9fc7ae",
     card: "rgba(255,255,255,0.06)", border: "rgba(190,255,215,0.22)",
@@ -4598,7 +4598,7 @@ export default function App() {
       for (let i = 0; i < candidates.length; i += 8) {
         await Promise.all(candidates.slice(i, i + 8).map((x) =>
           resolveNextEpisode(x.id, null,
-            releasedInfoRef.current[x.id].releasedCount).catch(() => {})));
+            releasedInfoRef.current[x.id]?.releasedCount).catch(() => {})));
       }
       const today = todayLocal();
       const movies = libraryTitles().filter((x) => x.media_type === "movie" &&
@@ -5927,7 +5927,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         items = items.filter((x) => !lib.has(x.media_type + "-" + x.id));
       }
       setFilterResults((prev) => ({
-        items: pg > 1 && prev ? [...prev.items, ...items] : items,
+        items: pg > 1 && prev
+          ? [...prev.items, ...items.filter((x) => !prev.items.some(
+              (y) => y.media_type === x.media_type && y.id === x.id))]
+          : items,
         total: r.total_results ?? null, page: pg,
         hasMore: pg < (r.total_pages || 1), loading: false,
         summary: filterSummary(f), type: f.type }));
@@ -5955,7 +5958,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     </>);
     const yearInput = (key, ph) => (
       <TextInput style={[s.searchInput, { flex: 1, minHeight: 48,
-          borderColor: C.border, borderWidth: 1, borderRadius: L.chip,
+          borderColor: C.border, borderWidth: 1, borderRadius: 999,
           backgroundColor: C.card, paddingHorizontal: 16, textAlign: "center" }]}
         placeholder={ph} placeholderTextColor={C.muted} value={f[key]}
         keyboardType="number-pad" maxLength={4}
@@ -6156,7 +6159,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <PosterImage
                     uri={x.poster_path ? `https://image.tmdb.org/t/p/w185${x.poster_path}` : null}
                     title={displayTitle(x)} textStyle={s.posterText}
-                    style={{width:76,height:114,borderRadius:12,backgroundColor:C.petrol,
+                    style={{width:76,height:114,borderRadius:16,backgroundColor:C.petrol,
                       borderColor:C.border,borderWidth:1}} />
                   <View style={{flex:1}}>
                     <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
@@ -6250,7 +6253,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     const a = achBanner;
     return (
       <View style={{ position: "absolute", top: 54, left: 16, right: 16, zIndex: 99 }}>
-        <Glass style={{ borderRadius: 22, padding: 14 }}>
+        <Glass style={{ borderRadius: 28, padding: 14 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ width: 54, height: 54, borderRadius: 27,
               alignItems: "center", justifyContent: "center",
@@ -6590,7 +6593,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       accessibilityLabel={hidden ? "Conquista secreta" : a.name}
                       style={{ width: "31%", minHeight: 158, alignItems: "center",
                         backgroundColor: C.card, borderColor: a.unlocked ? C.amber : C.border,
-                        borderWidth: a.unlocked ? 1.5 : 1, borderRadius: 18,
+                        borderWidth: a.unlocked ? 1.5 : 1, borderRadius: 24,
                         paddingVertical: 14, paddingHorizontal: 6 }}>
                       <View style={{ width: 64, height: 64, borderRadius: 32,
                         alignItems: "center", justifyContent: "center",
@@ -6967,6 +6970,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         poster_path: d.poster_path || item.poster_path,
         vote_average: d.vote_average || 0,
         networks: d.networks || [],
+        status: d.status, last_episode_to_air: d.last_episode_to_air,
+        next_episode_to_air: d.next_episode_to_air,
+        number_of_episodes: d.number_of_episodes,
+        first_air_date: d.first_air_date,
         seasons: (d.seasons || []).filter((sn) => sn.season_number > 0) });
     } catch (e) { setDataMsg("Não consegui carregar esse título agora."); }
     finally { setDataBusy(""); }
@@ -7802,8 +7809,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     backgroundColor:C.card,borderColor:C.border,borderWidth:1}}>
                   {w.logo
                     ? <Image source={{ uri: `https://image.tmdb.org/t/p/w92${w.logo}` }}
-                        style={{width:52,height:52,borderRadius:12}} />
-                    : <View style={{width:52,height:52,borderRadius:12,backgroundColor:C.petrol,
+                        style={{width:52,height:52,borderRadius:16}} />
+                    : <View style={{width:52,height:52,borderRadius:16,backgroundColor:C.petrol,
                         alignItems:"center",justifyContent:"center"}}>
                         <Text style={{fontSize:22}}>▶</Text></View>}
                   <Text style={[s.body,{fontWeight:"800",textAlign:"center",marginVertical:0}]}
@@ -8286,7 +8293,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v18:31</Text>
+        <Text style={s.brand}>● Binge Theory · v21:13</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8498,7 +8505,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 return (
                   <Tap key={a.name} onPress={()=>setOpenAward(selected?null:a.name)}
                     accessibilityLabel={a.name}
-                    style={{width:"47%",aspectRatio:1,borderRadius:22,overflow:"hidden",
+                    style={{width:"47%",aspectRatio:1,borderRadius:28,overflow:"hidden",
                       backgroundColor:art.color,
                       borderColor:selected?C.amber:C.border,
                       borderWidth:selected?2.5:1}}>
@@ -9126,7 +9133,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   accessibilityLabel={`Assistir ao trailer de ${displayTitle(item)}`}>
                   <View>
                     <Image source={{ uri: `https://image.tmdb.org/t/p/w780${item.backdrop_path}` }}
-                      style={{width:280,height:158,borderRadius:18,backgroundColor:C.petrol,
+                      style={{width:280,height:158,borderRadius:24,backgroundColor:C.petrol,
                         borderColor:C.border,borderWidth:1}} />
                     <View style={{position:"absolute",top:0,left:0,right:0,bottom:0,
                       alignItems:"center",justifyContent:"center"}}>
@@ -9151,8 +9158,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Tap key={"news"+item.id} style={s.calRow} onPress={() => openDetail(item)}>
                 {item.backdrop_path || item.poster_path
                   ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${item.backdrop_path || item.poster_path}` }}
-                      style={{width:104,height:64,borderRadius:12,backgroundColor:C.petrol}} />
-                  : <View style={[s.libraryIcon,{width:104,height:64,borderRadius:12}]}>
+                      style={{width:104,height:64,borderRadius:16,backgroundColor:C.petrol}} />
+                  : <View style={[s.libraryIcon,{width:104,height:64,borderRadius:16}]}>
                       <Text style={s.shortcutIcon}>🎬</Text></View>}
                 <View style={{flex:1}}>
                   <Text style={s.amber}>{kind}{date ? " · " + date.split("-").reverse().join("/") : ""}</Text>
@@ -9579,7 +9586,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       onPress={()=>openDetail(x)}>
                       {x.poster_path
                         ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}}
-                            style={{width:44,height:66,borderRadius:10}} />
+                            style={{width:44,height:66,borderRadius:14}} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>}
                       <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{x.title}</Text>
                       <Text style={s.amber}>{x.media_type==="tv"?"Série":"Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
@@ -9661,8 +9668,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             contentContainerStyle={{ paddingBottom: 130 }}>
             {vp.bg_url
               ? <Image source={{ uri: vp.bg_url }}
-                  style={{ width: "100%", height: 230 }} />
-              : <View style={{ width: "100%", height: 150, backgroundColor: C.slate }} />}
+                  style={{ width: "100%", height: 230, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }} />
+              : <View style={{ width: "100%", height: 150, backgroundColor: C.slate, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 }} />}
             <View style={{ paddingHorizontal: 20, gap: 10 }}>
               <Tap style={[s.genreChip, { alignSelf: "flex-start", marginTop: 12 }]}
                 onPress={goBack}>
@@ -9734,7 +9741,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       onPress={() => openPublicList({ ...l, owner: vp })}>
                       {l.cover_poster
                         ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${l.cover_poster}` }}
-                            style={{ width: 44, height: 66, borderRadius: 10 }} />
+                            style={{ width: 44, height: 66, borderRadius: 14 }} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>☰</Text></View>}
                       <Text style={[s.body, { flex: 1, fontWeight: "700" }]}>{l.name}
                         <Text style={s.sub}>  · {(l.list_items || []).length} títulos</Text>
@@ -9753,7 +9760,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         poster_path: a.payload?.poster_path })}>
                       {a.payload?.poster_path
                         ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${a.payload.poster_path}` }}
-                            style={{ width: 44, height: 66, borderRadius: 10 }} />
+                            style={{ width: 44, height: 66, borderRadius: 14 }} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>
                             {a.kind === "list" ? "☰" : "🎬"}</Text></View>}
                       <View style={{ flex: 1 }}>
@@ -9815,8 +9822,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   );
 }
 
-function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
-  button: 999, dock: 999, poster: 16, pad: 20, gap: 28 };
+function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
+  button: 999, dock: 999, poster: 20, pad: 20, gap: 28 };
   return StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   glow: { position: "absolute", top: -140, right: -90, width: 320, height: 320,
@@ -9844,6 +9851,9 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 14,
     shadowOffset: { width: 0, height: 5 }, elevation: 5 },
   searchIcon: { fontSize: 18 },
+  input: { backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
+    borderRadius: 24, color: C.bone, fontSize: 16, minHeight: 56,
+    paddingHorizontal: 20, paddingVertical: 14, marginVertical: 8 },
   searchInput: { flex: 1, color: C.bone, fontSize: 16, minHeight: 54,
     paddingVertical: 0 },
   searchClearBtn: { width: 34, height: 34, borderRadius: 17,
@@ -9852,7 +9862,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
   searchClear: { color: C.bone, fontSize: 16, fontWeight: "900", lineHeight: 19 },
   grid: { paddingHorizontal: 14, paddingBottom: 130 },
   resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
-  tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 18,
+  tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 24,
     padding: 4, backgroundColor: C.actionOn },
   exactBadge: { color: C.amberLight, fontSize: 11, fontWeight: "900",
     marginTop: 6, letterSpacing: 0.3 },
@@ -9904,7 +9914,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
   tabTextOn: { color: C.bone },
   castCard: { width: 110, marginRight: 12 },
   castPhoto: { width: 110, height: 140, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  actionPill: { borderColor: C.border, borderWidth: 1, borderRadius: L.chip,
+  actionPill: { borderColor: C.border, borderWidth: 1, borderRadius: 999,
     paddingHorizontal: 16, paddingVertical: 10, marginTop: 12, marginRight: 8,
     backgroundColor: C.card },
   actionOn: { backgroundColor: C.actionOn, borderColor: C.amber },
@@ -9933,7 +9943,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
   libraryDetailRow: { flexDirection: "row", gap: 12, alignItems: "center",
     backgroundColor: C.card, borderColor: C.border, borderWidth: 1,
     borderRadius: L.radius, padding: 10, marginVertical: 4 },
-  libraryDetailPoster: { width: 54, height: 80, borderRadius: 10,
+  libraryDetailPoster: { width: 54, height: 80, borderRadius: 14,
     backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   posterCard: { width: 128, marginRight: 12 },
   posterBig: { width: 128, height: 188, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
@@ -9946,18 +9956,18 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     borderRadius: L.radius, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.petrol,
     alignItems: "center", justifyContent: "center" },
-  libraryPoster: { width: 40, height: 58, borderRadius: 8, backgroundColor: C.petrol },
+  libraryPoster: { width: 40, height: 58, borderRadius: 12, backgroundColor: C.petrol },
   libraryCount: { color: C.bone, fontSize: 18, fontWeight: "800" },
   shortcutIcon: { color: C.amber, fontSize: 22, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
-  commentImage: { width: "100%", height: 220, borderRadius: 18 },
+  commentImage: { width: "100%", height: 220, borderRadius: 24 },
   editBtn: { backgroundColor: C.petrol, borderColor: C.amber, borderWidth: 1,
     borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginLeft: 12 },
   imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   imageCell: { width: "48%" },
-  imageThumb: { width: "100%", height: 104, borderRadius: 14, backgroundColor: C.petrol },
+  imageThumb: { width: "100%", height: 104, borderRadius: 20, backgroundColor: C.petrol },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
-  episodeThumb: { width: 96, height: 56, borderRadius: 12, backgroundColor: C.petrol },
+  episodeThumb: { width: 96, height: 56, borderRadius: 16, backgroundColor: C.petrol },
   checkBtn: { width: 50, height: 50, borderRadius: 25, borderColor: C.amber, borderWidth: 2, backgroundColor: C.slate,
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: C.amber },
@@ -9970,12 +9980,12 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     alignItems: "center", justifyContent: "center" },
   markCheckText: { color: C.onAmber, backgroundColor: C.amberLight, fontSize: 18, fontWeight: "900",
     width: 34, height: 34, borderRadius: 17, textAlign: "center", lineHeight: 34, overflow: "hidden" },
-  watchPoster: { width: 76, height: 114, borderRadius: 12, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  watchPoster: { width: 76, height: 114, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   soonCard: { width: 120, marginRight: 14 },
   soonPoster: { width: 120, height: 180, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   catBox: { backgroundColor: C.slate, borderColor: C.border, borderWidth: 1,
     borderRadius: L.radius, padding: 12, marginVertical: 5 },
-  awardThumb: { width: 44, height: 64, borderRadius: 10, backgroundColor: C.petrol },
+  awardThumb: { width: 44, height: 64, borderRadius: 14, backgroundColor: C.petrol },
   pillOn: { backgroundColor: C.actionOn, borderColor: C.amber },
   genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 42,
     justifyContent: "center",
@@ -9984,7 +9994,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     backgroundColor: C.card },
   chipText: { color: C.bone, fontWeight: "800", fontSize: 15,
     lineHeight: 20, includeFontPadding: false },
-  seasonPoster: { width: 46, height: 69, borderRadius: 10,
+  seasonPoster: { width: 46, height: 69, borderRadius: 14,
     backgroundColor: C.petrol, borderColor: C.border,
     borderWidth: 1 },
   seasonCheck: { width: 44, height: 44, borderRadius: 22,
@@ -9992,7 +10002,7 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     alignItems: "center", justifyContent: "center" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: C.coal, zIndex: 50 },
-  backdrop: { width: "100%", height: 240, backgroundColor: C.petrol },
+  backdrop: { width: "100%", height: 240, backgroundColor: C.petrol, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
   shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: C.border,
     borderWidth: 1, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   sharePreview: { width: "100%", borderRadius: L.radius, overflow: "hidden", backgroundColor: C.slate },
@@ -10020,9 +10030,9 @@ function makeStyles(C) { const L = C.layout || { radius: 20, chip: 999,
     backgroundColor: C.card,
     borderColor: C.border, borderWidth: 1, borderRadius: L.radius,
     padding: 10 },
-  calPoster: { width: 58, height: 87, borderRadius: 10, backgroundColor: C.petrol,
+  calPoster: { width: 58, height: 87, borderRadius: 14, backgroundColor: C.petrol,
     borderColor: C.border, borderWidth: 1 },
   finaleBadge: { position: "absolute", top: 6, left: 6, backgroundColor: "#050508d9",
-    borderColor: C.amber, borderWidth: 1, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+    borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   finaleText: { color: C.amberLight, fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
 }); }
