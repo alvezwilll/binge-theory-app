@@ -38,6 +38,52 @@ function hasOffensiveWord(text) {
     .replace(/[\u0300-\u036f]/g, "").toLowerCase();
   return BAD_WORDS.some((w) => new RegExp("\\b" + w + "\\b").test(norm));
 }
+// Lei de Postel: o app arruma o que a pessoa digita (acento, @,
+// espaços sobrando) em vez de devolver erro/busca vazia. foldText é
+// só para COMPARAÇÃO local; para a API vai a query limpa de espaços
+// e @ inicial, mas com acentos preservados (o TMDB entende acento e
+// a busca atual não muda de comportamento).
+function foldText(text) {
+  return String(text || "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .replace(/\s+/g, " ").trim();
+}
+function cleanSearchQuery(q) {
+  return String(q || "").replace(/^\s*@+/, "")
+    .replace(/\s+/g, " ").trim();
+}
+function cleanUsernameInput(text) {
+  return String(text || "").trim().replace(/^@+/, "")
+    .replace(/\s+/g, "").replace(/[^A-Za-z0-9_]/g, "").toLowerCase();
+}
+function cleanEmailInput(text) {
+  return String(text || "").replace(/\s+/g, "").toLowerCase();
+}
+// Ano em qualquer formato razoável: "2.024", " 2024 ", "ano 2024".
+function parseYearInput(text) {
+  const digits = String(text || "").replace(/[^0-9]/g, "");
+  if (digits.length < 4) return null;
+  const y = parseInt(digits.slice(0, 4), 10);
+  return Number.isFinite(y) ? y : null;
+}
+function emailInlineError(email) {
+  const e = cleanEmailInput(email);
+  if (!e) return "Digite seu e-mail.";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(e))
+    return "E-mail incompleto — confira o @ e o domínio (ex.: nome@email.com).";
+  return "";
+}
+function passwordInlineError(password) {
+  if (!password) return "Digite sua senha.";
+  if (password.length < 6) return "Senha curta — mínimo 6 caracteres.";
+  return "";
+}
+function usernameInlineError(username) {
+  const u = cleanUsernameInput(username);
+  if (u.length < 3)
+    return "Use pelo menos 3 caracteres: letras, números ou _.";
+  return "";
+}
 function todayLocal() {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
@@ -2917,6 +2963,9 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [session, setSession] = useState(null);
   const [authMsg, setAuthMsg] = useState("");
+  const [authTouched, setAuthTouched] = useState({});
+  const [usernameTouched, setUsernameTouched] = useState(false);
+  const [syncStatus, setSyncStatus] = useState("");
   const [myState, setMyState] = useState({});
   const [comment, setComment] = useState("");
   const [discoverType, setDiscoverType] = useState("movie");
@@ -3569,7 +3618,7 @@ export default function App() {
     if (seq === searchSeqRef.current) setLoading(false);
   }
   async function runSearch(q, page) {
-    const enc = encodeURIComponent(q.trim());
+    const enc = encodeURIComponent(cleanSearchQuery(q));
     const calls = [
       tmdb(`/search/multi?query=${enc}&page=${page}`),
       tmdb(`/search/movie?query=${enc}&page=${page}`),
@@ -3581,9 +3630,8 @@ export default function App() {
     ];
     const settled = await Promise.allSettled(calls);
     const val = (i) => settled[i].status === "fulfilled" ? settled[i].value : { results: [] };
-    const norm = (t) => String(t || "").normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-    const nq = norm(q);
+    const norm = foldText;
+    const nq = foldText(cleanSearchQuery(q));
     const score = (x) => {
       const titles = [x.title, x.name, x.original_title, x.original_name].map(norm);
       let sc = Math.min(x.popularity || 0, 200);
@@ -3616,30 +3664,39 @@ export default function App() {
   }
   async function searchUsers(q) {
     const seq = ++searchSeqRef.current;
-    const clean = q.trim().replace(/^@/, "").replace(/[,()%_\\]/g, "");
+    const clean = cleanSearchQuery(q).replace(/[,()%_\\]/g, "");
     if (clean.length < 2) { setUserResults(null); setUserMsg(""); return; }
     setLoading(true);
     try {
       const h = { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` };
-      const pattern = clean.split(/\s+/).map(encodeURIComponent).join("*");
       const cols = "id,username,display_name,bio,instagram_handle,x_handle,bg_url,avatar_emoji";
-      let r = await fetch(
-        `${sbUrl}/rest/v1/profiles?select=${cols},avatar_url&or=(username.ilike.*${pattern}*,display_name.ilike.*${pattern}*)&limit=30`,
-        { headers: h });
-      let data = await r.json();
-      if (!Array.isArray(data)) {
-        r = await fetch(
-          `${sbUrl}/rest/v1/profiles?select=${cols}&or=(username.ilike.*${pattern}*,display_name.ilike.*${pattern}*)&limit=30`,
+      const fetchUsers = async (term) => {
+        const pattern = term.split(/\s+/).map(encodeURIComponent).join("*");
+        let r = await fetch(
+          `${sbUrl}/rest/v1/profiles?select=${cols},avatar_url&or=(username.ilike.*${pattern}*,display_name.ilike.*${pattern}*)&limit=30`,
           { headers: h });
-        data = await r.json();
-      }
+        let d = await r.json();
+        if (!Array.isArray(d)) {
+          r = await fetch(
+            `${sbUrl}/rest/v1/profiles?select=${cols}&or=(username.ilike.*${pattern}*,display_name.ilike.*${pattern}*)&limit=30`,
+            { headers: h });
+          d = await r.json();
+        }
+        return d;
+      };
+      let data = await fetchUsers(clean);
+      // Postel: "joão" também acha "joao" e vice-versa — se a forma
+      // digitada não trouxer ninguém, tenta a forma sem acento.
+      const folded = foldText(clean);
+      if (Array.isArray(data) && !data.length && folded !== clean.toLowerCase())
+        data = await fetchUsers(folded);
       if (seq !== searchSeqRef.current) return;
       if (!Array.isArray(data)) throw new Error("users");
       const rows = data
         .filter((u) => u.id !== session?.user?.id && !blocked.includes(u.id));
       setUserResults(rows);
       setUserMsg(rows.length ? "" :
-        `Nenhum usuário encontrado para "${q.trim()}". Confira o nome ou o @.`);
+        `Nenhum usuário encontrado para "${cleanSearchQuery(q)}". Confira o nome ou o @.`);
       const lv = {};
       await Promise.all(rows.slice(0, 12).map(async (u) => {
         try {
@@ -3666,11 +3723,11 @@ export default function App() {
     setQuery(q);
     if (searchTimer.current) clearTimeout(searchTimer.current);
     if ((typeOverride || discoverType) === "users") {
-      if (q.trim().length < 2) { setUserResults(null); setUserMsg(""); return; }
+      if (cleanSearchQuery(q).length < 2) { setUserResults(null); setUserMsg(""); return; }
       searchTimer.current = setTimeout(() => searchUsers(q), 350);
       return;
     }
-    if (q.trim().length < 2) { setSearchHasMore(false); setGenreFilter(null); loadTrending(); return; }
+    if (cleanSearchQuery(q).length < 2) { setSearchHasMore(false); setGenreFilter(null); loadTrending(); return; }
     searchTimer.current = setTimeout(async () => {
       setLoading(true);
       try {
@@ -3719,12 +3776,13 @@ export default function App() {
   }
   async function signIn() {
     if (authBusyRef.current) return;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || password.length < 6) {
-      setAuthMsg("Confira o email e a senha (mínimo 6 caracteres)."); return;
+    if (emailInlineError(email) || passwordInlineError(password)) {
+      setAuthTouched({ email: true, password: true });
+      setAuthMsg("Confira o e-mail e a senha (mínimo 6 caracteres)."); return;
     }
     authBusyRef.current = true; setAuthBusy(true);
     try {
-      const d = await sbAuth("token?grant_type=password", { email: email.trim(), password });
+      const d = await sbAuth("token?grant_type=password", { email: cleanEmailInput(email), password });
       const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
@@ -3737,12 +3795,13 @@ export default function App() {
   async function signUp() {
     if (!termsOk) { setAuthMsg("Para criar conta, aceite os Termos de Uso."); return; }
     if (authBusyRef.current) return;
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) || password.length < 6) {
-      setAuthMsg("Confira o email e a senha (mínimo 6 caracteres)."); return;
+    if (emailInlineError(email) || passwordInlineError(password)) {
+      setAuthTouched({ email: true, password: true });
+      setAuthMsg("Confira o e-mail e a senha (mínimo 6 caracteres)."); return;
     }
     authBusyRef.current = true; setAuthBusy(true);
     try {
-      const d = await sbAuth("signup", { email: email.trim(), password });
+      const d = await sbAuth("signup", { email: cleanEmailInput(email), password });
       if (d.access_token) {
         const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
         setSession(sess);
@@ -4548,22 +4607,34 @@ export default function App() {
     if (!sess?.access_token) return Promise.resolve(false);
     sessionRef.current = sess;
     return enqueueSync(async () => {
+      // Status real: cada texto é o passo que está rodando agora.
       try {
+        setSyncStatus("Sincronizando: conferindo sua conta…");
         await ensureDataOwner(sess);
         sessionRef.current = sess;
         loadModeration(sess);
+        setSyncStatus("Sincronizando: seu perfil…");
         await ensureProfileRaw(sess);
+        setSyncStatus("Sincronizando: suas marcações e notas…");
         await pullStateRaw(sess);
+        setSyncStatus("Sincronizando: sua lista Quero ver…");
         await syncSavedRaw(sess);
+        setSyncStatus("Sincronizando: suas listas…");
         await pullListsRaw(sess);
+        setSyncStatus("Sincronizando: foto e dados do perfil…");
         await pullProfileRaw(sess);
-        if (stateDirtyRef.current)
+        if (stateDirtyRef.current) {
+          setSyncStatus("Sincronizando: enviando o que mudou neste aparelho…");
           await pushStateRaw(myStateRef.current, sess);
+        }
         initialPullDoneRef.current = true;
+        setSyncStatus("Sincronização concluída ✓");
         loadCalendar(true);
         loadTitleMeta();
+        setTimeout(() => setSyncStatus(""), 3000);
         return true;
       } catch (e) {
+        setSyncStatus("");
         setAuthMsg("Login feito, mas a sincronização falhou: " + e.message);
         return false;
       }
@@ -6269,7 +6340,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     if (f.status !== null)
       parts.push({ 0: "Em exibição", 3: "Concluídas", 4: "Canceladas" }[f.status]);
     if (f.yearFrom || f.yearTo)
-      parts.push(`${f.yearFrom || "…"}–${f.yearTo || "hoje"}`);
+      parts.push(`${parseYearInput(f.yearFrom) || "…"}–${parseYearInput(f.yearTo) || "hoje"}`);
     if (f.minRating) parts.push(`★ ${f.minRating}+`);
     f.providers.forEach((id) => {
       const pr = FILTER_PROVIDERS.find((x) => x.id === id);
@@ -6295,7 +6366,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     if (country) params.set("with_origin_country", country);
     if (f.type === "tv" && f.status !== null)
       params.set("with_status", String(f.status));
-    const yFrom = parseInt(f.yearFrom, 10), yTo = parseInt(f.yearTo, 10);
+    const yFrom = parseYearInput(f.yearFrom), yTo = parseYearInput(f.yearTo);
     if (yFrom >= 1900 && yFrom <= 2100)
       params.set(dateField + ".gte", `${yFrom}-01-01`);
     if (yTo >= 1900 && yTo <= 2100)
@@ -6369,7 +6440,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     const yearNow = new Date().getFullYear();
     const yearStepper = (key, label, ph) => {
       const raw = f[key];
-      const num = raw === "" ? null : parseInt(raw, 10);
+      const num = parseYearInput(raw);
       return (
         <View style={[s.row, { alignItems: "center", flexWrap: "nowrap",
             marginVertical: SPACE.xs }]}>
@@ -6385,9 +6456,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   paddingHorizontal: SPACE.s, textAlign: "center",
                   color: C.bone, fontSize: TYPE.m, fontWeight: "800" }}
                 placeholder={ph} placeholderTextColor={C.muted}
-                value={raw} keyboardType="number-pad" maxLength={4}
-                onChangeText={(t) =>
-                  set({ [key]: t.replace(/[^0-9]/g, "") })} />)} />
+                value={raw} keyboardType="numbers-and-punctuation" maxLength={7}
+                onChangeText={(t) => {
+                  // Postel: "2.024"/" 2024 " viram 2024 sozinhos.
+                  const digits = t.replace(/[^0-9]/g, "");
+                  set({ [key]: digits.length >= 4 ? digits.slice(0, 4) : digits });
+                }} />)} />
         </View>);
     };
     return (
@@ -6838,8 +6912,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       </Tap>);
   }
   function librarySearchMatch(x, query) {
-    const q = String(query || "").trim().toLowerCase()
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const q = foldText(cleanSearchQuery(query));
     if (!q) return true;
     const meta = titleMeta[x.media_type + "-" + x.id] || {};
     const hay = [x.title, x.original_name, x.original_title,
@@ -6847,9 +6920,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       (meta.countries || []).join(" "),
       ((releasedInfo[x.id] || {}).networks || []).join(" "),
       statusLabelPT(meta.status || "")]
-      .join(" ").toLowerCase()
-      .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-    return q.split(/\s+/).every((w) => hay.includes(w));
+      .join(" ");
+    const hayFolded = foldText(hay);
+    return q.split(/\s+/).every((w) => hayFolded.includes(w));
   }
   function renderSeriesPage() {
     if (!seriesPageOpen) return null;
@@ -7109,13 +7182,18 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       loadActivityTimes();
   }, [tab, seriesPageOpen, filmsPageOpen, session]);
   async function runCountDiagnosis() {
-    setDataBusy("Analisando suas marcações série a série…"); setDataMsg("");
+    setDataBusy("Lendo seu histórico de atividade…"); setDataMsg("");
     try {
       const activity = await loadOwnActivity();
       // "Zerada" exige metadados de lançados; sem eles a série cai em
       // "outras" e a assinatura some. Calendário carrega/valida antes.
-      if (Object.keys(releasedInfoRef.current).length < 20)
+      if (Object.keys(releasedInfoRef.current).length < 20) {
+        setDataBusy("Carregando as datas de lançamento das suas séries…");
         await loadCalendar(true);
+      }
+      const seriesCount = libraryTitles()
+        .filter((x) => x.media_type === "tv").length;
+      setDataBusy(`Analisando suas marcações em ${seriesCount} séries…`);
       const diag = diagnoseSeriesRepair(myStateRef.current, activity,
         releasedInfoRef.current, titleMetaRef.current, libraryTitles());
       setRepairDiag(diag);
@@ -7149,16 +7227,21 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       [{ text: "Cancelar", style: "cancel" },
        { text: "Remover e sincronizar", style: "destructive",
          onPress: async () => {
-           setDataBusy("Removendo e sincronizando…");
+           setDataBusy(`Removendo ${keys.length.toLocaleString("pt-BR")} marcações de ${chosen.length} séries…`);
            try {
              const res = applyCountRepair(myStateRef.current, keys);
              myStateRef.current = res.state;
              setMyState(res.state);
+             setDataBusy("Salvando neste aparelho…");
              await AsyncStorage.setItem("binge_my_state",
                JSON.stringify(res.state)).catch(() => {});
+             setDataBusy("Sincronizando a remoção com o servidor…");
              const ok = await pushState(res.state);
              persistValidSnapshot();
-             if (ok) await reconcileAchievementsAfterCleanup();
+             if (ok) {
+               setDataBusy("Conferindo conquistas e nível…");
+               await reconcileAchievementsAfterCleanup();
+             }
              setRepairDiag(null); setRepairSel({});
              setDataMsg(ok
                ? `Pronto: ${res.removed.toLocaleString("pt-BR")} marcações removidas ` +
@@ -7223,7 +7306,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         multiple: true, copyToCacheDirectory: true,
         type: ["application/zip", "text/csv", "application/json", "text/plain", "*/*"] });
       if (res.canceled || !res.assets?.length) return;
-      setDataBusy("Lendo arquivo(s)…"); setDataMsg("");
+      setDataBusy(`Lendo ${res.assets.length} arquivo(s)…`); setDataMsg("");
       const files = await readImportFiles(res.assets);
       if (!files.length) {
         setDataMsg("Não achei CSV/JSON conhecido nesse arquivo. Se for o ZIP do " +
@@ -7282,14 +7365,15 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         "Confira se é o export (TV Time/Letterboxd/Trakt) ou um CSV com título, tipo e episódio.");
       return;
     }
-    setDataBusy(`Casando ${totalTitles} títulos com o catálogo…`);
+    setDataBusy(`Casando títulos com o catálogo… 0 de ${Math.min(totalTitles, 400)}`);
     const cap = 400;
     const series = [], movies = [], unmatched = [];
     let done = 0;
     for (const s of raw.series) {
       if (done >= cap) { unmatched.push(s.title + " (limite da rodada)"); continue; }
       done += 1;
-      if (done % 25 === 0) setDataBusy(`Casando títulos… ${done}/${Math.min(totalTitles, cap)}`);
+      if (done % 5 === 0 || done === Math.min(totalTitles, cap))
+        setDataBusy(`Casando títulos com o catálogo… ${done} de ${Math.min(totalTitles, cap)}`);
       const hit = await resolveImportTitle(s.title, "tv", null, s.tmdbId);
       if (hit) series.push({ ...s, hit });
       else unmatched.push(s.title || ("TVDB " + s.tvdbId));
@@ -7297,7 +7381,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     for (const m of raw.movies) {
       if (done >= cap) { unmatched.push(m.title + " (limite da rodada)"); continue; }
       done += 1;
-      if (done % 25 === 0) setDataBusy(`Casando títulos… ${done}/${Math.min(totalTitles, cap)}`);
+      if (done % 5 === 0 || done === Math.min(totalTitles, cap))
+        setDataBusy(`Casando títulos com o catálogo… ${done} de ${Math.min(totalTitles, cap)}`);
       const hit = await resolveImportTitle(m.title, "movie", m.year, m.tmdbId);
       if (hit) movies.push({ ...m, hit });
       else unmatched.push(m.title);
@@ -7308,13 +7393,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   }
   async function applyImport() {
     if (!importPreview) return;
-    setDataBusy("Importando para sua biblioteca…");
+    setDataBusy(`Importando ${importPreview.series.length} séries e ${importPreview.movies.length} filmes…`);
     try {
       let next = { ...myStateRef.current };
       const changed = [];
       const wantAdds = [];
       const now = Date.now();
+      let importedSeries = 0;
       for (const s of importPreview.series) {
+        importedSeries += 1;
+        if (importedSeries % 25 === 0) {
+          setDataBusy(`Importando séries… ${importedSeries} de ${importPreview.series.length}`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
         const sk = "tv-" + s.hit.id;
         const prev = next[sk] || {};
         next[sk] = { ...prev, tracked: true, source: prev.source || "import",
@@ -7335,7 +7426,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         }
         if (s.want && s.episodes.size === 0) wantAdds.push(s.hit);
       }
+      let importedMovies = 0;
       for (const m of importPreview.movies) {
+        importedMovies += 1;
+        if (importedMovies % 25 === 0) {
+          setDataBusy(`Importando filmes… ${importedMovies} de ${importPreview.movies.length}`);
+          await new Promise((r) => setTimeout(r, 0));
+        }
         const mk = "movie-" + m.hit.id;
         const prev = next[mk] || {};
         next[mk] = { ...prev, source: prev.source || "import",
@@ -7361,7 +7458,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         savedRef.current = merged; setSaved(merged);
         await AsyncStorage.setItem("binge_saved", JSON.stringify(merged)).catch(() => {});
       }
+      setDataBusy("Salvando a importação neste aparelho…");
       const stamped = commitState(next, changed);
+      setDataBusy("Sincronizando a importação com o servidor…");
       const ok = await pushState(stamped);
       setDataMsg(`Importação feita: ${importPreview.series.length} séries, ` +
         `${importPreview.epCount.toLocaleString("pt-BR")} episódios e ` +
@@ -7377,9 +7476,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     } finally { setDataBusy(""); }
   }
   async function runRebuildSearch() {
-    const q = rebuildQuery.trim();
+    const q = cleanSearchQuery(rebuildQuery);
     if (q.length < 2) return;
-    setDataBusy("Buscando…"); setRebuildPick(null);
+    setDataBusy(`Buscando “${q}” no catálogo…`); setRebuildPick(null);
     try {
       const d = await tmdb(`/search/${rebuildType}?query=${encodeURIComponent(q)}`);
       setRebuildResults((d.results || []).slice(0, 12)
@@ -7388,7 +7487,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     finally { setDataBusy(""); }
   }
   async function pickRebuild(item) {
-    setDataBusy("Carregando temporadas…");
+    setDataBusy(`Carregando as temporadas de ${item.title || item.name}…`);
     try {
       const d = await tmdb(`/${item.media_type}/${item.id}`);
       setRebuildPick({ ...item, title: d.title || d.name || item.title || item.name,
@@ -7412,7 +7511,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       let next = { ...myStateRef.current };
       const changed = [];
       let count = 0;
-      for (const sn of item.seasons.filter((x) => x.season_number <= seasonNumber)) {
+      const seasonsToMark = item.seasons
+        .filter((x) => x.season_number <= seasonNumber);
+      let seasonIdx = 0;
+      for (const sn of seasonsToMark) {
+        seasonIdx += 1;
+        setDataBusy(`Marcando ${item.title}: temporada ${sn.season_number} (${seasonIdx} de ${seasonsToMark.length})…`);
         const eps = await loadSeasonEpisodes(item.id, sn.season_number);
         for (const ep of eps) {
           if (!episodeAirReleased(ep.air_date, item.networks, today))
@@ -7798,6 +7902,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Tap style={s.bigGhost} onPress={() => syncAll(session)}>
                 <Text style={s.bigGhostText}>Sincronizar tudo</Text><Text style={s.amber}>↻</Text>
               </Tap>
+              {syncStatus ? <Text style={s.sub}>{syncStatus}</Text> : null}
               <Tap style={s.bigGhost} onPress={signOut}>
                 <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
               </Tap>
@@ -8185,10 +8290,20 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>G  Entrar com Google</Text>
           </Tap>
           <Text style={[s.sub,{textAlign:"center",marginTop:8}]}>ou com email</Text>
-          <TextInput style={s.search} placeholder="Seu email" placeholderTextColor={C.muted}
-            value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" />
+          <TextInput style={s.search} placeholder="Seu e-mail" placeholderTextColor={C.muted}
+            value={email} onChangeText={(t) => setEmail(cleanEmailInput(t))}
+            onBlur={() => setAuthTouched((p) => ({ ...p, email: true }))}
+            autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
+          {authTouched.email && emailInlineError(email) ? (
+            <Text style={{ fontSize: 13, color: "#ff9d8a", marginTop: -4 }}>
+              {emailInlineError(email)}</Text>) : null}
           <TextInput style={s.search} placeholder="Sua senha" placeholderTextColor={C.muted}
-            value={password} onChangeText={setPassword} secureTextEntry />
+            value={password} onChangeText={setPassword} secureTextEntry
+            onBlur={() => setAuthTouched((p) => ({ ...p, password: true }))} />
+          {(authTouched.password || password.length > 0) &&
+            passwordInlineError(password) ? (
+            <Text style={{ fontSize: 13, color: "#ff9d8a", marginTop: -4 }}>
+              {passwordInlineError(password)}</Text>) : null}
           {authMode === "criar" ? (
             <Tap style={[s.row,{alignItems:"center"}]} onPress={() => setTermsOk(!termsOk)}>
               <Text style={{fontSize:22,color:termsOk ? C.amber : C.muted}}>{termsOk ? "☑" : "☐"}</Text>
@@ -8206,6 +8321,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {authMode === "criar" ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar conta"}
             </Text>
           </Tap>
+          {syncStatus ? <Text style={[s.sub,{textAlign:"center"}]}>{syncStatus}</Text> : null}
           {authMsg ? <Text style={[s.sub,{textAlign:"center"}]}>{authMsg}</Text> : null}
           <Tap style={[s.bigGhost,{justifyContent:"center"}]} onPress={exploreGuest}>
             <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
@@ -8832,7 +8948,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:02</Text>
+        <Text style={s.brand}>● Binge Theory · v10:03</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9358,13 +9474,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <TextInput style={s.search} placeholder="seu_usuario"
                     placeholderTextColor={C.muted} value={profile.username || ""}
                     autoCapitalize="none" autoCorrect={false}
-                    onChangeText={(t)=>saveProfile({username:t.replace(/^@+/,"").replace(/[^A-Za-z0-9_]/g,"").toLowerCase()})} />
+                    onBlur={() => setUsernameTouched(true)}
+                    onChangeText={(t)=>saveProfile({username:cleanUsernameInput(t)})} />
+                  {usernameTouched && usernameInlineError(profile.username) ? (
+                    <Text style={{ fontSize: 13, color: "#ff9d8a" }}>
+                      {usernameInlineError(profile.username)}</Text>) : null}
                   <TextInput style={s.search} placeholder="Seu @ do Instagram"
                     placeholderTextColor={C.muted} value={profile.instagram} autoCapitalize="none"
-                    onChangeText={(t)=>saveProfile({instagram:t})} />
+                    autoCorrect={false}
+                    onChangeText={(t)=>saveProfile({instagram:cleanUsernameInput(t)})} />
                   <TextInput style={s.search} placeholder="Seu @ do X"
                     placeholderTextColor={C.muted} value={profile.x} autoCapitalize="none"
-                    onChangeText={(t)=>saveProfile({x:t})} />
+                    autoCorrect={false}
+                    onChangeText={(t)=>saveProfile({x:cleanUsernameInput(t)})} />
                   <Text style={s.h2}>Capa do perfil</Text>
                   <Text style={s.body}>Toque num pôster dos seus títulos para usar como capa. Na página de um filme/série, tocar numa imagem também define a capa.</Text>
                   {library.filter(x=>x.poster_path).length===0
@@ -9587,6 +9709,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.bigPrimaryText}>Entrar / Criar conta</Text>
                 </Tap>
               </>)}
+              {syncStatus ? <Text style={s.sub}>{syncStatus}</Text> : null}
               {authMsg ? <Text style={s.sub}>{authMsg}</Text> : null}
               <Text style={s.h2}>Ajuda e regras</Text>
               <Tap style={s.bigGhost} onPress={() => Linking.openURL(TERMS_URL)}>
@@ -9760,10 +9883,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </ScrollView>
       )}
       {tab === "Buscar" && discoverType !== "users" && (!!query || genreFilter) && (() => {
-        const normQ = (t) => String(t || "").normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+        const normQ = foldText;
         const isExact = (x) => !!query && [x.title, x.name, x.original_title, x.original_name]
-          .some((t) => normQ(t) === normQ(query));
+          .some((t) => normQ(t) === normQ(cleanSearchQuery(query)));
         const primary = items.filter((x) => x.media_type === discoverType);
         const secondary = items.filter((x) =>
           x.media_type !== "person" && x.media_type !== discoverType);
