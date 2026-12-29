@@ -174,6 +174,20 @@ const DEFAULT_PREFS = { theme: "ambar", ratingScale: 5, ratingSymbol: "star",
 // camadas sobre glow, imagem de ponta a ponta e luz ambiente.
 const TYPE = { s: 13, m: 16, l: 28, xl: 72 };
 const SPACE = { xs: 8, s: 16, m: 24, l: 32, xl: 40 };
+// Cantos concêntricos (29/12/2026, iOS 26/Liquid Glass): o raio
+// de dentro acompanha o de fora — interno = externo − padding
+// entre eles, com mínimo legível. Pílula/círculo continua pílula:
+// concêntrico de pílula é pílula. Deriva do layout do tema, então
+// vale pros 6 temas sem número mágico por tela.
+const concentric = (outer, pad, min = 8) =>
+  outer >= 999 ? 999 : Math.max(min, outer - pad);
+const radiusTokens = (L) => ({ card: L.radius,
+  inner: concentric(L.radius, SPACE.s),
+  innerTight: concentric(L.radius, SPACE.xs),
+  posterInCard: concentric(L.radius, SPACE.s),
+  sheet: L.radius, sheetInner: concentric(L.radius, SPACE.s),
+  button: L.button, chip: L.chip, dock: L.dock,
+  dockInner: concentric(L.dock, SPACE.xs), poster: L.poster });
 // Luz ambiente: o glow/veu acompanha a hora do aparelho (sem
 // permissão de localização). Manhã clara e quente, dia neutro,
 // entardecer âmbar forte, noite profunda. Recalculado ao abrir e
@@ -2127,7 +2141,7 @@ function SkeletonPosters({ count = 6 }) {
 }
 // Silhueta de linhas com miniatura (Ver tudo, usuários).
 function SkeletonRows({ count = 5, thumbW = 76, thumbH = 114,
-    thumbRadius = 16 }) {
+    thumbRadius }) {
   const T = CURRENT_THEME;
   const L = T.layout || {};
   return (<SkeletonPulse>
@@ -2137,7 +2151,7 @@ function SkeletonRows({ count = 5, thumbW = 76, thumbH = 114,
         borderRadius: L.radius || 24, padding: SPACE.s,
         marginVertical: SPACE.xs })}>
         <View style={skelBlock(T, { width: thumbW, height: thumbH,
-          borderRadius: thumbRadius })} />
+          borderRadius: thumbRadius ?? concentric(L.radius || 24, SPACE.s) })} />
         <View style={{ flex: 1, gap: SPACE.xs }}>
           <View style={skelBlock(T, { height: 16, borderRadius: 8 })} />
           <View style={skelBlock(T, { height: 16, width: "64%",
@@ -6651,7 +6665,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         onPress={() => openDetail(x)}>
                         {x.poster_path
                           ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${x.poster_path}` }}
-                              style={s.poster} />
+                              style={[s.poster, exact && s.posterExact]} />
                           : <View style={[s.poster, s.posterFallback]}>
                               <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
                         <Text style={s.tileTitle} numberOfLines={2}>{displayTitle(x)}</Text>
@@ -6715,7 +6729,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <PosterImage
                     uri={x.poster_path ? `https://image.tmdb.org/t/p/w185${x.poster_path}` : null}
                     title={displayTitle(x)} textStyle={s.posterText}
-                    style={{width:76,height:114,borderRadius:16,backgroundColor:C.petrol,
+                    style={{width:76,height:114,borderRadius:concentric(C.layout.radius,SPACE.s),backgroundColor:C.petrol,
                       borderColor:C.border,borderWidth:1}} />
                   <View style={{flex:1}}>
                     <Text style={[s.body,{fontWeight:"800",fontSize:16}]} numberOfLines={2}>
@@ -8576,8 +8590,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     backgroundColor:C.card,borderColor:C.border,borderWidth:1}}>
                   {w.logo
                     ? <Image source={{ uri: `https://image.tmdb.org/t/p/w92${w.logo}` }}
-                        style={{width:52,height:52,borderRadius:16}} />
-                    : <View style={{width:52,height:52,borderRadius:16,backgroundColor:C.petrol,
+                        style={{width:52,height:52,borderRadius:concentric(C.layout.radius,10)}} />
+                    : <View style={{width:52,height:52,borderRadius:concentric(C.layout.radius,10),backgroundColor:C.petrol,
                         alignItems:"center",justifyContent:"center"}}>
                         <Text style={{fontSize:22}}>▶</Text></View>}
                   <Text style={[s.body,{fontWeight:"800",textAlign:"center",marginVertical:0}]}
@@ -9080,7 +9094,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:16</Text>
+        <Text style={s.brand}>● Binge Theory · v10:23</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9999,8 +10013,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Tap key={"news"+item.id} style={s.calRow} onPress={() => openDetail(item)}>
                 {item.backdrop_path || item.poster_path
                   ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${item.backdrop_path || item.poster_path}` }}
-                      style={{width:104,height:64,borderRadius:16,backgroundColor:C.petrol}} />
-                  : <View style={[s.libraryIcon,{width:104,height:64,borderRadius:16}]}>
+                      style={{width:104,height:64,borderRadius:concentric(C.layout.radius,SPACE.s),backgroundColor:C.petrol}} />
+                  : <View style={[s.libraryIcon,{width:104,height:64,borderRadius:concentric(C.layout.radius,SPACE.s)}]}>
                       <Text style={s.shortcutIcon}>🎬</Text></View>}
                 <View style={{flex:1}}>
                   <Text style={s.amber}>{kind}{date ? " · " + date.split("-").reverse().join("/") : ""}</Text>
@@ -10030,7 +10044,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Tap style={[s.tile, exact && s.tileExact]} onPress={() => openDetail(item)}>
               {img
                 ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${img}` }} style={s.poster} />
-                : <View style={[s.poster, s.posterFallback]}><Text style={s.posterText}>{title}</Text></View>}
+                : <View style={[s.poster, exact && s.posterExact, s.posterFallback]}><Text style={s.posterText}>{title}</Text></View>}
               {exact ? <Text style={s.exactBadge}>★ Resultado principal</Text> : null}
               <Text style={s.tileTitle} numberOfLines={2}>{title}</Text>
               <Text style={s.amber}>
@@ -10436,7 +10450,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       onPress={()=>openDetail(x)}>
                       {x.poster_path
                         ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}}
-                            style={{width:44,height:66,borderRadius:14}} />
+                            style={{width:44,height:66,borderRadius:concentric(C.layout.radius,SPACE.s)}} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>🎬</Text></View>}
                       <Text style={[s.body,{flex:1,fontWeight:"700"}]}>{x.title}</Text>
                       <Text style={s.amber}>{x.media_type==="tv"?"Série":"Filme"} · ★ {(x.vote_average||0).toFixed(1)}</Text>
@@ -10591,7 +10605,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       onPress={() => openPublicList({ ...l, owner: vp })}>
                       {l.cover_poster
                         ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${l.cover_poster}` }}
-                            style={{ width: 44, height: 66, borderRadius: 14 }} />
+                            style={{ width: 44, height: 66, borderRadius: concentric(C.layout.radius, SPACE.s) }} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>☰</Text></View>}
                       <Text style={[s.body, { flex: 1, fontWeight: "700" }]}>{l.name}
                         <Text style={s.sub}>  · {(l.list_items || []).length} títulos</Text>
@@ -10610,7 +10624,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         poster_path: a.payload?.poster_path })}>
                       {a.payload?.poster_path
                         ? <Image source={{ uri: `https://image.tmdb.org/t/p/w185${a.payload.poster_path}` }}
-                            style={{ width: 44, height: 66, borderRadius: 14 }} />
+                            style={{ width: 44, height: 66, borderRadius: concentric(C.layout.radius, SPACE.s) }} />
                         : <View style={s.libraryIcon}><Text style={s.shortcutIcon}>
                             {a.kind === "list" ? "☰" : "🎬"}</Text></View>}
                       <View style={{ flex: 1 }}>
@@ -10700,6 +10714,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 
 function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   button: 999, dock: 999, poster: 16, pad: 16, gap: 32 };
+  const R = radiusTokens(L);
   // Vidro em camadas: translúcido sobre o glow/backdrop, borda
   // luminosa do tema e sombra — substitui o cartão opaco.
   const glassCard = { backgroundColor: C.glass, borderColor: C.glassBorder,
@@ -10733,7 +10748,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     shadowOffset: { width: 0, height: 5 }, elevation: 5 },
   searchIcon: { fontSize: TYPE.m },
   input: { backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
-    borderRadius: 24, color: C.bone, fontSize: TYPE.m, minHeight: 56,
+    borderRadius: R.card, color: C.bone, fontSize: TYPE.m, minHeight: 56,
     paddingHorizontal: SPACE.s, paddingVertical: SPACE.s, marginVertical: SPACE.xs },
   searchInput: { flex: 1, color: C.bone, fontSize: TYPE.m, minHeight: 56,
     paddingVertical: 0 },
@@ -10743,16 +10758,17 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   searchClear: { color: C.bone, fontSize: TYPE.m, fontWeight: "900", lineHeight: 16 },
   grid: { paddingHorizontal: SPACE.s, paddingBottom: 128 },
   resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
-  tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 24,
+  tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: R.card,
     padding: SPACE.xs, backgroundColor: C.actionOn },
   exactBadge: { color: C.amberLight, fontSize: TYPE.s, fontWeight: "900",
     marginTop: SPACE.xs, letterSpacing: 0.3 },
   tile: { width: "31%", margin: "1.1%" },
   poster: { width: "100%", height: 150, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  posterExact: { borderRadius: R.innerTight },
   posterFallback: { justifyContent: "flex-end", padding: SPACE.xs },
   posterText: { color: C.bone, fontSize: TYPE.s, fontWeight: "800" },
   tileTitle: { color: C.bone, fontSize: TYPE.s, lineHeight: 16, fontWeight: "800", marginTop: SPACE.xs },
-  hero: { height: 272, marginHorizontal: -L.pad, marginTop: -SPACE.s, marginBottom: SPACE.s, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, backgroundColor: C.petrol },
+  hero: { height: 272, marginHorizontal: -L.pad, marginTop: -SPACE.s, marginBottom: SPACE.s, borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, backgroundColor: C.petrol },
   row: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs },
   pill: {
     color: C.bone, backgroundColor: C.card,
@@ -10845,7 +10861,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   tabbar: { flex: 1, flexDirection: "row", borderRadius: L.dock, padding: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  tab: { flex: 1, minHeight: 64, borderRadius: L.dock >= 999 ? 999 : Math.max(8, L.dock - 6), alignItems: "center",
+  tab: { flex: 1, minHeight: 64, borderRadius: R.dockInner, alignItems: "center",
     justifyContent: "center", paddingHorizontal: 0, gap: 0 },
   tabOn: { backgroundColor: C.actionOn,
     borderColor: C.amber, borderWidth: 1 },
@@ -10863,13 +10879,13 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   dockSheetBackdrop: { position: "absolute", top: 0, left: 0, right: 0,
     bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" },
   dockSheetCard: { marginHorizontal: SPACE.s, marginBottom: 104 },
-  dockSheetGlass: { borderRadius: 24, padding: SPACE.s, gap: SPACE.xs,
+  dockSheetGlass: { borderRadius: R.sheet, padding: SPACE.s, gap: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
   dockSheetTitle: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16,
     fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase",
     paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs },
-  dockSheetAction: { minHeight: 48, borderRadius: 16, justifyContent: "center",
+  dockSheetAction: { minHeight: 48, borderRadius: R.sheetInner, justifyContent: "center",
     paddingHorizontal: SPACE.s, backgroundColor: C.card,
     borderColor: C.border, borderWidth: 1 },
   dockSheetActionText: { color: C.bone, fontSize: TYPE.m, lineHeight: 24,
@@ -10893,7 +10909,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     backgroundColor: C.card, marginRight: SPACE.xs },
   star: { color: C.muted, fontSize: TYPE.l },
   starOn: { color: C.amber },
-  cover: { height: 224, marginHorizontal: -L.pad, marginTop: -L.pad, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  cover: { height: 224, marginHorizontal: -L.pad, marginTop: -L.pad, borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card },
   avatarRing: { width: 128, height: 128, borderRadius: 64, alignSelf: "center",
     marginTop: -64, backgroundColor: C.slate, borderColor: C.amber, borderWidth: 3,
     alignItems: "center", justifyContent: "center" },
@@ -10910,7 +10926,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   profileTileTitle: { color: C.bone, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16, marginTop: SPACE.xs },
   libraryDetailRow: { flexDirection: "row", gap: SPACE.s, alignItems: "center",
     ...glassCard, borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
-  libraryDetailPoster: { width: 56, height: 80, borderRadius: 16,
+  libraryDetailPoster: { width: 56, height: 80, borderRadius: R.posterInCard,
     backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   posterCard: { width: 128, marginRight: SPACE.s },
   posterBig: { width: 128, height: 188, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
@@ -10921,18 +10937,18 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     borderRadius: L.radius, paddingVertical: SPACE.s, paddingHorizontal: SPACE.s, marginVertical: SPACE.xs },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.petrol,
     alignItems: "center", justifyContent: "center" },
-  libraryPoster: { width: 40, height: 56, borderRadius: 16, backgroundColor: C.petrol },
+  libraryPoster: { width: 40, height: 56, borderRadius: R.posterInCard, backgroundColor: C.petrol },
   libraryCount: { color: C.bone, fontSize: TYPE.m, fontWeight: "900" },
   shortcutIcon: { color: C.amber, fontSize: TYPE.l, lineHeight: 32, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
-  commentImage: { width: "100%", height: 220, borderRadius: 24 },
+  commentImage: { width: "100%", height: 220, borderRadius: R.inner },
   editBtn: { backgroundColor: C.petrol, borderColor: C.amber, borderWidth: 1,
     borderRadius: 999, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, marginLeft: SPACE.s },
   imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs },
   imageCell: { width: "48%" },
-  imageThumb: { width: "100%", height: 104, borderRadius: 24, backgroundColor: C.petrol },
+  imageThumb: { width: "100%", height: 104, borderRadius: R.poster, backgroundColor: C.petrol },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginVertical: SPACE.xs },
-  episodeThumb: { width: 96, height: 56, borderRadius: 16, backgroundColor: C.petrol },
+  episodeThumb: { width: 96, height: 56, borderRadius: R.poster, backgroundColor: C.petrol },
   checkBtn: { width: 56, height: 56, borderRadius: 28, borderColor: C.amberLight, borderWidth: 1, backgroundColor: C.amber,
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: C.amberLight },
@@ -10944,11 +10960,11 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     alignItems: "center", justifyContent: "center" },
   markCheckText: { color: C.onAmber, backgroundColor: C.amberLight, fontSize: TYPE.m, fontWeight: "900",
     width: 32, height: 32, borderRadius: 16, textAlign: "center", lineHeight: 32, overflow: "hidden" },
-  watchPoster: { width: 80, height: 120, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  watchPoster: { width: 80, height: 120, borderRadius: R.posterInCard, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   soonCard: { width: 120, marginRight: SPACE.s },
   soonPoster: { width: 120, height: 180, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   catBox: { ...glassCard, borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
-  awardThumb: { width: 48, height: 64, borderRadius: 16, backgroundColor: C.petrol },
+  awardThumb: { width: 48, height: 64, borderRadius: R.posterInCard, backgroundColor: C.petrol },
   pillOn: { backgroundColor: C.actionOn, borderColor: C.amber },
   genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 48,
     justifyContent: "center",
@@ -10957,7 +10973,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     backgroundColor: C.card },
   chipText: { color: C.bone, fontWeight: "800", fontSize: TYPE.s,
     lineHeight: 16, includeFontPadding: false },
-  seasonPoster: { width: 48, height: 72, borderRadius: 16,
+  seasonPoster: { width: 48, height: 72, borderRadius: R.posterInCard,
     backgroundColor: C.petrol, borderColor: C.border,
     borderWidth: 1 },
   seasonCheck: { width: 48, height: 48, borderRadius: 24,
@@ -10965,7 +10981,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     alignItems: "center", justifyContent: "center" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: C.coal, zIndex: 50 },
-  backdrop: { height: 256, marginBottom: SPACE.s, backgroundColor: C.petrol, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  backdrop: { height: 256, marginBottom: SPACE.s, backgroundColor: C.petrol, borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card },
   shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: C.border,
     borderWidth: 1, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   sharePreview: { width: "100%", borderRadius: L.radius, overflow: "hidden", backgroundColor: C.slate },
@@ -10988,13 +11004,13 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   emptyBadgeText: { color: C.amberLight, fontSize: TYPE.l, lineHeight: 32, fontWeight: "900" },
   calRow: { flexDirection: "row", gap: SPACE.s, alignItems: "center", marginVertical: SPACE.xs,
     ...glassCard, borderRadius: L.radius, padding: SPACE.s },
-  calPoster: { width: 56, height: 80, borderRadius: 16, backgroundColor: C.petrol,
+  calPoster: { width: 56, height: 80, borderRadius: R.posterInCard, backgroundColor: C.petrol,
     borderColor: C.border, borderWidth: 1 },
   finaleBadge: { position: "absolute", top: SPACE.xs, left: SPACE.xs, backgroundColor: "#050508d9",
     borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: SPACE.xs, paddingVertical: 0 },
   todayHero: { height: 320, marginHorizontal: -L.pad, marginTop: SPACE.s,
-    marginBottom: SPACE.s, borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24, overflow: "hidden", backgroundColor: C.petrol },
+    marginBottom: SPACE.s, borderBottomLeftRadius: R.card,
+    borderBottomRightRadius: R.card, overflow: "hidden", backgroundColor: C.petrol },
   todayHeroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   todayHeroShade: { flex: 1, justifyContent: "flex-end", padding: SPACE.m,
     backgroundColor: "rgba(5,5,8,0.42)" },
