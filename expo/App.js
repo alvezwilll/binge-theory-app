@@ -188,6 +188,41 @@ const radiusTokens = (L) => ({ card: L.radius,
   sheet: L.radius, sheetInner: concentric(L.radius, SPACE.s),
   button: L.button, chip: L.chip, dock: L.dock,
   dockInner: concentric(L.dock, SPACE.xs), poster: L.poster });
+// Pico-Fim (29/12/2026, reel do Will): a tarefa principal não
+// termina caindo na tela inicial — marco concluído ganha tela
+// própria de celebração, e avaliação (da obra agora; da App Store
+// só depois do lançamento) vem depois desse momento, nunca antes.
+// Gatilho é função pura p/ simular em Node: só celebra quando a
+// marcação CRUZA a linha de chegada (antes < total <= depois),
+// série só quando encerrada/cancelada e todos os lançados vistos
+// (ficar em dia no meio da temporada não é fim de nada), temporada
+// só quando completa. Quem chama garante marcação individual:
+// importação/reconstrução/reparo/massa antiga nunca chamam isto.
+function celebrationKeyPure(kind, id, season) {
+  if (kind === "movie") return "movie-" + id;
+  if (kind === "series") return "tv-" + id + "-series";
+  return "tv-" + id + "-s" + season;
+}
+function episodeMilestonePure(o) {
+  const seasonDone = o.seasonTotal > 0 &&
+    o.seasonWatchedBefore < o.seasonTotal &&
+    o.seasonWatchedAfter >= o.seasonTotal;
+  const seriesDone = (o.status === "Ended" || o.status === "Canceled") &&
+    o.releasedTotal > 0 && o.watchedBefore < o.releasedTotal &&
+    o.watchedAfter >= o.releasedTotal;
+  // Série encerrada terminando na última temporada: um momento só,
+  // o maior — nunca duas telas empilhadas pelo mesmo episódio.
+  if (seriesDone) return "series";
+  if (seasonDone) return "season";
+  return null;
+}
+function fmtMarathonPure(minutes) {
+  const m = Math.round(Number(minutes) || 0);
+  if (m <= 0) return null;
+  if (m < 60) return m + " min";
+  const h = Math.floor(m / 60), r = m % 60;
+  return r ? h + "h" + String(r).padStart(2, "0") : h + "h";
+}
 // Luz ambiente: o glow/veu acompanha a hora do aparelho (sem
 // permissão de localização). Manhã clara e quente, dia neutro,
 // entardecer âmbar forte, noite profunda. Recalculado ao abrir e
@@ -3125,6 +3160,17 @@ export default function App() {
   // nativo fica só para destrutivo/escolha/erro que exige decisão.
   // Um toast por vez: o novo substitui o anterior e reinicia o timer.
   const [toast, setToast] = useState(null);
+  // Celebração Pico-Fim: tela própria de marco (filme/série/
+  // temporada terminados). Marcos já celebrados ficam no aparelho
+  // (binge_celebrated) e nunca repetem; fila curta p/ dois marcos
+  // seguidos não empilharem. Conquista que coincidir espera: o
+  // banner fica oculto enquanto a celebração está aberta e aparece
+  // ao fechar (prioridade do momento, documentado em renderAchBanner).
+  const [celebration, setCelebration] = useState(null);
+  const celebrationAnim = useRef(new Animated.Value(0)).current;
+  const celebratedRef = useRef(null); // null = ainda não lido do disco
+  const celebrationQueueRef = useRef([]);
+  const celebrationOpenRef = useRef(false);
   const toastAnim = useRef(new Animated.Value(0)).current;
   const toastTimerRef = useRef(null);
   function showToast(title, body) {
@@ -3145,6 +3191,104 @@ export default function App() {
   useEffect(() => () => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
+  // Minutos conhecidos de episódios assistidos (só runtime gravado;
+  // sem runtime conhecido, não inventa — devolve 0 e a tela omite).
+  function watchedMinutes(state, id, season) {
+    let total = 0;
+    for (const [k, v] of Object.entries(state || {})) {
+      const e = epParse(k);
+      if (!e || e.id !== Number(id) || !v?.watched) continue;
+      if (season && e.season !== season) continue;
+      if (v.runtime > 0) total += v.runtime;
+    }
+    return total;
+  }
+  function seasonWatchedCount(state, id, season) {
+    let n = 0;
+    for (const [k, v] of Object.entries(state || {})) {
+      const e = epParse(k);
+      if (e && e.id === Number(id) && e.season === season && v?.watched) n += 1;
+    }
+    return n;
+  }
+  // Abre a celebração de um marco novo. Chamar SÓ depois da
+  // marcação salva (commitState) e só de ação individual do Will:
+  // importação/reconstrução/reparo/marcação em massa não passam
+  // por aqui. Payload: { kind, season?, item, episodes?, minutes? }.
+  async function maybeCelebrate(payload) {
+    try {
+      const key = celebrationKeyPure(payload.kind, payload.item.id,
+        payload.season);
+      if (!celebratedRef.current) {
+        const raw = await AsyncStorage.getItem("binge_celebrated");
+        celebratedRef.current = new Set(raw ? JSON.parse(raw) : []);
+      }
+      if (celebratedRef.current.has(key)) return;
+      celebratedRef.current.add(key);
+      AsyncStorage.setItem("binge_celebrated",
+        JSON.stringify([...celebratedRef.current])).catch(() => {});
+      const show = () => {
+        celebrationOpenRef.current = true;
+        setCelebration(payload);
+        celebrationAnim.stopAnimation();
+        celebrationAnim.setValue(prefs.animations ? 0 : 1);
+        Animated.timing(celebrationAnim, { toValue: 1,
+          duration: prefs.animations ? 300 : 0,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true }).start();
+      };
+      if (celebrationOpenRef.current) {
+        celebrationQueueRef.current.push(payload);
+        return;
+      }
+      // Respiro curto: o check/pulso confirma primeiro, a tela
+      // entra depois — celebração nunca bloqueia a marcação.
+      setTimeout(show, prefs.animations ? 380 : 0);
+    } catch (e) {}
+  }
+  function closeCelebration() {
+    const next = celebrationQueueRef.current.shift();
+    const finish = () => {
+      if (next) {
+        setCelebration(next);
+        celebrationAnim.stopAnimation();
+        celebrationAnim.setValue(prefs.animations ? 0 : 1);
+        Animated.timing(celebrationAnim, { toValue: 1,
+          duration: prefs.animations ? 300 : 0,
+          easing: Easing.inOut(Easing.cubic),
+          useNativeDriver: true }).start();
+      } else {
+        celebrationOpenRef.current = false;
+        setCelebration(null);
+      }
+    };
+    celebrationAnim.stopAnimation(); // interrompível
+    Animated.timing(celebrationAnim, { toValue: 0,
+      duration: prefs.animations ? 200 : 0,
+      easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true }).start(({ finished }) => {
+        if (finished) finish();
+      });
+    // PONTO DE ENTRADA FUTURO — avaliação na App Store: só depois
+    // do lançamento, aqui, ao fechar uma celebração (momento de
+    // maior satisfação, regra Pico-Fim), via expo-store-review
+    // (módulo NATIVO: exige build nova, não entra por OTA e não
+    // foi adicionado agora de propósito). Respeitar limite da
+    // Apple (máx. 3 pedidos/ano) e nunca pedir antes de um marco.
+  }
+  // Gatilho de episódio marcado individualmente: compara antes/
+  // depois e só celebra cruzando temporada/série. newlyMarked
+  // diferente de 1 (marcar anteriores/temporada em massa) não
+  // celebra — massa antiga não é momento, é faxina.
+  function maybeCelebrateEpisode(o) {
+    if (o.newlyMarked !== 1) return;
+    const kind = episodeMilestonePure(o);
+    if (!kind) return;
+    maybeCelebrate({ kind, season: o.season, item: o.item,
+      episodes: kind === "series" ? o.watchedAfter : o.seasonWatchedAfter,
+      minutes: watchedMinutes(myStateRef.current, o.item.id,
+        kind === "series" ? null : o.season) });
+  }
   // Dock vivo (29/12/2026, itens 1+5+8 do reel de barras de menu):
   // encolhe ao rolar para baixo (rótulos somem, escala cai), volta ao
   // subir/parar/no topo; ícone ativo pulsa ao trocar de aba; segurar
@@ -4758,8 +4902,29 @@ export default function App() {
     }
     if (patch.rating) postActivity("rated", item, { rating: patch.rating });
     else if (patch.watched) postActivity("watched", item);
-    else if (patch.favorite) postActivity("liked", item);
-    else if (patch.liked) postActivity("liked", item);
+    // Pico-Fim: filme marcado assistido (toque explícito, não via
+    // nota nem reconstrução) e série encerrada marcada inteira
+    // ganham celebração depois de salvar. Série em exibição marcada
+    // inteira não é "terminada" — sem tela falsa.
+    if (patch.watched === true && !base[id]?.watched &&
+        !patch.rating && !patch.source) {
+      if (item.media_type === "movie") {
+        maybeCelebrate({ kind: "movie", item,
+          minutes: item.runtime || entry.runtime || 0 });
+      } else if (item.media_type === "tv" &&
+          (item.status === "Ended" || item.status === "Canceled")) {
+        const eps = releasedInfoRef.current[item.id]?.releasedCount ||
+          item.number_of_episodes || 0;
+        maybeCelebrate({ kind: "series", item, episodes: eps || null,
+          minutes: watchedMinutes(next, item.id, null) ||
+            (eps && item.episode_run_time?.[0]
+              ? eps * item.episode_run_time[0] : 0) });
+      }
+    }
+    if (patch.favorite && !patch.watched && !patch.rating)
+      postActivity("liked", item);
+    else if (patch.liked && !patch.watched && !patch.rating)
+      postActivity("liked", item);
   }
   const sectionsSeqRef = useRef(0);
   async function loadSections(type) {
@@ -5375,6 +5540,20 @@ export default function App() {
         resolveNextEpisode(series.id, null, total).catch(() => {});
       }
       finishFx();
+      // Pico-Fim: último episódio da temporada/série marcado no
+      // Hoje celebra (individual, depois de salvo).
+      const counts2 = seasonCountsFor(series.id) || {};
+      maybeCelebrateEpisode({
+        newlyMarked: 1, season: ep.season_number,
+        seasonTotal: counts2[ep.season_number] || 0,
+        seasonWatchedBefore: seasonWatchedCount(base, series.id,
+          ep.season_number),
+        seasonWatchedAfter: seasonWatchedCount(next, series.id,
+          ep.season_number),
+        releasedTotal: total, watchedBefore: doneBefore,
+        watchedAfter: doneBefore + 1,
+        status: info0?.status || series.status,
+        item: { ...series, media_type: "tv" } });
       return true;
     };
     try {
@@ -6196,6 +6375,32 @@ export default function App() {
         `ep-${detail.id}-${ep.season_number}-${ep.episode_number}`), sk]);
       updateNextEpisode(detail.id, null);
       ensureSeriesReleasedInfo(detail.id, detail);
+      // Pico-Fim: temporada que faltava 1 episódio e fechou agora
+      // celebra; marcar a temporada inteira de uma vez é massa
+      // antiga e não celebra (newlyMarked !== 1 barra no gatilho).
+      if (!complete) {
+        const infoS = normalizeReleasedInfo(
+          releasedInfoRef.current[detail.id], todayLocal());
+        maybeCelebrateEpisode({
+          newlyMarked: released.filter((ep) =>
+            !base[`ep-${detail.id}-${ep.season_number}-${ep.episode_number}`]
+              ?.watched).length,
+          season: season.season_number,
+          seasonTotal: released.length,
+          seasonWatchedBefore: seasonWatchedCount(base, detail.id,
+            season.season_number),
+          seasonWatchedAfter: seasonWatchedCount(next, detail.id,
+            season.season_number),
+          releasedTotal: infoS?.releasedCount || 0,
+          watchedBefore: watchedEpisodeCount(detail.id),
+          watchedAfter: watchedEpisodeCount(detail.id) + 1,
+          status: detail.status,
+          item: { id: detail.id, media_type: "tv",
+            title: detail.name || detail.title,
+            poster_path: detail.poster_path,
+            backdrop_path: detail.backdrop_path,
+            vote_average: detail.vote_average || 0 } });
+      }
       if (!complete) postActivity("watched",
         { id: detail.id, media_type: "tv", title: detail.name || detail.title,
           poster_path: detail.poster_path },
@@ -6819,8 +7024,92 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </View>
       </View>);
   }
+  // Tela de celebração Pico-Fim: backdrop full-bleed + véu + glow
+  // ambiente, cartão de vidro embaixo, grade de 8, 13/16/28,
+  // cantos concêntricos. Fechar volta pra onde estava (overlay,
+  // nada de navegação). Avaliar com corações só depois do momento.
+  function renderCelebration() {
+    if (!celebration) return null;
+    const c = celebration;
+    const item = c.item || {};
+    const title = displayTitle(item) || item.title || item.name || "";
+    const img = item.backdrop_path || item.poster_path;
+    const amb = ambientLight();
+    const eyebrow = c.kind === "series" ? "● Série terminada"
+      : c.kind === "season" ? `● Temporada ${c.season} terminada`
+      : "● Filme terminado";
+    const marathon = fmtMarathonPure(c.minutes);
+    const doneLine = c.kind === "movie"
+      ? (marathon ? `${marathon} de filme, créditos e tudo.` : "Créditos e tudo.")
+      : [c.episodes ? `${c.episodes} episódio(s)` : null,
+         marathon ? `${marathon} de maratona` : null]
+          .filter(Boolean).join(" · ") || "Maratona concluída.";
+    const mine = myState[(item.media_type || "movie") + "-" + item.id] || {};
+    const rated = mine.rating > 0;
+    return (
+      <Animated.View style={[s.celebrationWrap, {
+        opacity: celebrationAnim,
+        transform: [{ translateY: celebrationAnim.interpolate(
+          { inputRange: [0, 1], outputRange: [SPACE.m, 0] }) }] }]}
+        {...swipeBack(closeCelebration).panHandlers}>
+        <ThemeBackground />
+        {img ? <CurtainImage
+          uri={`https://image.tmdb.org/t/p/w1280${img}`}
+          style={s.loginBackdrop} /> : null}
+        <View pointerEvents="none" style={s.loginVeil} />
+        <View pointerEvents="none" style={[s.loginAmbient,
+          { backgroundColor: amb.glow }]} />
+        <View style={s.celebrationBody}>
+          <Glass style={s.celebrationCard} intensity={65}>
+            <Text style={s.celebrationEyebrow}>{eyebrow}</Text>
+            <Text style={s.celebrationTitle}>{title}</Text>
+            <Text style={s.celebrationLine}>{doneLine}</Text>
+            <Text style={s.celebrationAsk}>
+              {rated ? "Sua nota ficou registrada. Boa maratona."
+                : "E aí, quantos corações essa história merece?"}
+            </Text>
+            <View style={s.celebrationHearts}>
+              {Array.from({ length: prefs.ratingScale }, (_, i) => i + 1)
+                .map((n) => {
+                  const filled = prefs.ratingScale === 10
+                    ? (mine.rating || 0) * 2 >= n
+                    : (mine.rating || 0) >= n;
+                  const value = prefs.ratingScale === 10 ? n / 2 : n;
+                  return (
+                    <Tap key={n} style={s.celebrationHeartBtn}
+                      accessibilityLabel={`Avaliar com ${n} de ${prefs.ratingScale} corações`}
+                      onPress={() => updateMy(
+                        { ...item, media_type: item.media_type || "movie" },
+                        { rating: value, watched: true })}>
+                      <Text style={[s.celebrationHeart,
+                        { color: filled ? C.amber : C.muted }]}>
+                        {filled ? "♥" : "♡"}</Text>
+                    </Tap>);
+                })}
+            </View>
+            <Tap style={s.bigGhost}
+              accessibilityLabel="Compartilhar cartão"
+              onPress={() => {
+                closeCelebration();
+                setShareCard({ ...item,
+                  media_type: item.media_type || "movie" });
+              }}>
+              <Text style={s.bigGhostText}>Compartilhar cartão</Text>
+              <Text style={s.amber}>↗</Text>
+            </Tap>
+            <Tap style={[s.bigPrimary, { marginTop: SPACE.xs }]}
+              accessibilityLabel="Continuar"
+              onPress={closeCelebration}>
+              <Text style={s.bigPrimaryText}>Continuar</Text>
+            </Tap>
+          </Glass>
+        </View>
+      </Animated.View>);
+  }
   function renderAchBanner() {
-    if (!achBanner) return null;
+    // Prioridade Pico-Fim: celebração aberta manda; o banner da
+    // conquista espera oculto e aparece ao fechar, sem empilhar.
+    if (!achBanner || celebration) return null;
     const a = achBanner;
     return (
       <View style={{ position: "absolute", top: 54, left: 16, right: 16, zIndex: 99 }}>
@@ -8787,6 +9076,35 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               `ep-${detail.id}-${x.season_number}-${x.episode_number}`) : [])]);
                           updateNextEpisode(detail.id, null);
                           ensureSeriesReleasedInfo(detail.id, detail);
+                          // Pico-Fim: fechou temporada/série neste
+                          // check individual, celebra. Com anteriores
+                          // em massa, não (newlyMarked > 1).
+                          if (!done) {
+                            const infoD = normalizeReleasedInfo(
+                              releasedInfoRef.current[detail.id],
+                              todayLocal());
+                            const seasonTotalD = (detail.seasons || [])
+                              .find((x) => x.season_number ===
+                                ep.season_number)?.episode_count || 0;
+                            maybeCelebrateEpisode({
+                              newlyMarked: 1 +
+                                (markPrevious ? previous.length : 0),
+                              season: ep.season_number,
+                              seasonTotal: seasonTotalD,
+                              seasonWatchedBefore: seasonWatchedCount(
+                                base, detail.id, ep.season_number),
+                              seasonWatchedAfter: seasonWatchedCount(
+                                next, detail.id, ep.season_number),
+                              releasedTotal: infoD?.releasedCount || 0,
+                              watchedBefore: watchedEpisodeCount(detail.id),
+                              watchedAfter: watchedEpisodeCount(detail.id) + 1,
+                              status: detail.status,
+                              item: { id: detail.id, media_type: "tv",
+                                title: detail.name || detail.title,
+                                poster_path: detail.poster_path,
+                                backdrop_path: detail.backdrop_path,
+                                vote_average: detail.vote_average || 0 } });
+                          }
                           if (!done) postActivity("watched",
                             { id: detail.id, media_type: "tv",
                               title: detail.name || detail.title,
@@ -9081,6 +9399,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderFilterResults()}
       {renderFilterSheet()}
       {renderShareCard()}
+      {renderCelebration()}
       {toastNode}
       </SafeAreaView>
     );
@@ -9094,7 +9413,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:23</Text>
+        <Text style={s.brand}>● Binge Theory · v10:30</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -10192,6 +10511,38 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         vote_average:0}}};
                   commitState(next,[eid,sk]);
                   updateNextEpisode(episodeDetail.series.id,null);
+                  // Pico-Fim: marcar assistido aqui também fecha
+                  // temporada/série. Nota/sentimento/voto que marcam
+                  // junto não disparam (só o toque explícito).
+                  if (patch.watched === true && !st.watched) {
+                    const infoE = normalizeReleasedInfo(
+                      releasedInfoRef.current[episodeDetail.series.id],
+                      todayLocal());
+                    const countsE = seasonCountsFor(
+                      episodeDetail.series.id) || {};
+                    maybeCelebrateEpisode({
+                      newlyMarked: 1,
+                      season: episodeDetail.ep.season_number,
+                      seasonTotal: countsE[episodeDetail.ep.season_number] || 0,
+                      seasonWatchedBefore: seasonWatchedCount(base,
+                        episodeDetail.series.id,
+                        episodeDetail.ep.season_number),
+                      seasonWatchedAfter: seasonWatchedCount(next,
+                        episodeDetail.series.id,
+                        episodeDetail.ep.season_number),
+                      releasedTotal: infoE?.releasedCount || 0,
+                      watchedBefore: watchedEpisodeCount(
+                        episodeDetail.series.id),
+                      watchedAfter: watchedEpisodeCount(
+                        episodeDetail.series.id) + 1,
+                      status: infoE?.status,
+                      item: { id: episodeDetail.series.id,
+                        media_type: "tv",
+                        title: episodeDetail.series.title,
+                        poster_path: episodeDetail.series.poster_path,
+                        backdrop_path: episodeDetail.ep.still_path,
+                        vote_average: 0 } });
+                  }
                   if (patch.watched !== undefined)
                     ensureSeriesReleasedInfo(episodeDetail.series.id);
                   if (patch.watched && !st.watched) postActivity("watched",
@@ -10668,6 +11019,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderFilmsPage()}
       {renderSeal()}
       {renderAchBanner()}
+      {renderCelebration()}
       {dockSheetNode}
       <Animated.View style={[s.dockWrap, {
         transform: [
@@ -10849,6 +11201,31 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     textAlign: "center" },
   loginLegalLink: { color: C.amberLight, fontSize: TYPE.s,
     lineHeight: 16, fontWeight: "800" },
+  // Celebração Pico-Fim: overlay full-bleed, cartão de vidro
+  // ancorado embaixo (grade 8, raio de sheet, dentro concêntrico).
+  celebrationWrap: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, zIndex: 95, backgroundColor: C.coal },
+  celebrationBody: { flex: 1, justifyContent: "flex-end",
+    paddingHorizontal: SPACE.s, paddingBottom: SPACE.l,
+    paddingTop: SPACE.xl },
+  celebrationCard: { ...glassCard, borderRadius: R.sheet,
+    padding: SPACE.m, gap: SPACE.xs },
+  celebrationEyebrow: { color: C.amberLight, fontSize: TYPE.s,
+    lineHeight: 16, fontWeight: "900", letterSpacing: 1.6,
+    textTransform: "uppercase" },
+  celebrationTitle: { color: "#fff8ea", fontSize: TYPE.l,
+    lineHeight: 32, fontWeight: "900", letterSpacing: 0.2 },
+  celebrationLine: { color: "#e8dcc4", fontSize: TYPE.m,
+    lineHeight: 24, fontWeight: "700" },
+  celebrationAsk: { color: C.bone, fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "800", marginTop: SPACE.xs },
+  celebrationHearts: { flexDirection: "row", flexWrap: "wrap",
+    gap: SPACE.xs, marginVertical: SPACE.xs },
+  celebrationHeartBtn: { width: 48, height: 48, borderRadius: 24,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: C.card, borderColor: C.border, borderWidth: 1 },
+  celebrationHeart: { fontSize: TYPE.l, lineHeight: 32,
+    fontWeight: "900" },
   round: {
     width: 48, height: 48, borderRadius: 24,
     borderColor: C.border, borderWidth: 1,
