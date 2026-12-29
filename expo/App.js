@@ -2028,6 +2028,28 @@ function SkeletonPulse({ style, children }) {
   return (<Animated.View pointerEvents="none"
     style={[{ opacity: anim }, style]}>{children}</Animated.View>);
 }
+// Atalho do sheet do dock com stagger leve (40ms entre itens,
+// fade + subida curta, <300ms no total, easing suave).
+function DockShortcut({ index, label, onPress, s, animations }) {
+  const anim = useRef(new Animated.Value(animations ? 0 : 1)).current;
+  useEffect(() => {
+    if (!animations) { anim.setValue(1); return undefined; }
+    const a = Animated.timing(anim, { toValue: 1, duration: 180,
+      delay: index * 40, easing: Easing.inOut(Easing.cubic),
+      useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [anim, index, animations]);
+  return (
+    <Animated.View style={{ opacity: anim,
+      transform: [{ translateY: anim.interpolate(
+        { inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
+      <Tap style={s.dockSheetAction} onPress={onPress}
+        accessibilityLabel={label}>
+        <Text style={s.dockSheetActionText} numberOfLines={1}>{label}</Text>
+      </Tap>
+    </Animated.View>);
+}
 function skelBlock(T, extra) {
   return { backgroundColor: T.glass, borderColor: T.glassBorder,
     borderWidth: 1, ...extra };
@@ -2939,6 +2961,56 @@ export default function App() {
   useEffect(() => () => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
+  // Dock vivo (29/12/2026, itens 1+5+8 do reel de barras de menu):
+  // encolhe ao rolar para baixo (rótulos somem, escala cai), volta ao
+  // subir/parar/no topo; ícone ativo pulsa ao trocar de aba; segurar
+  // uma aba abre atalhos em sheet de vidro. Tudo Animated nativo.
+  const dockAnim = useRef(new Animated.Value(0)).current; // 0 aberto, 1 encolhido
+  const dockIconAnim = useRef(new Animated.Value(1)).current;
+  const dockShrunkRef = useRef(false);
+  const dockIdleTimerRef = useRef(null);
+  const lastScrollYRef = useRef(0);
+  const mainScrollRef = useRef(null);
+  const emBreveYRef = useRef(null);
+  const dockLongPressAtRef = useRef(0);
+  const [dockSheet, setDockSheet] = useState(null);
+  function setDockShrunk(shrunk) {
+    if (dockShrunkRef.current === shrunk) return;
+    dockShrunkRef.current = shrunk;
+    dockAnim.stopAnimation(); // interruptível: reverte do ponto atual
+    Animated.timing(dockAnim, { toValue: shrunk ? 1 : 0,
+      duration: prefs.animations ? 220 : 0,
+      easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+  }
+  // onScroll das telas principais (só rolagem vertical; fileiras
+  // horizontais não chamam isto, sem conflito de gesto).
+  function handleMainScroll(e) {
+    const y = e.nativeEvent.contentOffset.y;
+    const dy = y - lastScrollYRef.current;
+    lastScrollYRef.current = y;
+    if (y < 40) setDockShrunk(false);
+    else if (dy > 6) setDockShrunk(true);
+    else if (dy < -6) setDockShrunk(false);
+    if (dockIdleTimerRef.current) clearTimeout(dockIdleTimerRef.current);
+    dockIdleTimerRef.current = setTimeout(() => setDockShrunk(false), 1100);
+  }
+  useEffect(() => () => {
+    if (dockIdleTimerRef.current) clearTimeout(dockIdleTimerRef.current);
+  }, []);
+  // Título compacto do detalhe (item 9): barra de vidro com o título
+  // em 16 aparece quando o título 28 sai da tela ao rolar.
+  const detailCompactAnim = useRef(new Animated.Value(0)).current;
+  const detailCompactRef = useRef(false);
+  function handleDetailScroll(e) {
+    const y = e.nativeEvent.contentOffset.y;
+    const compact = y > 300;
+    if (detailCompactRef.current === compact) return;
+    detailCompactRef.current = compact;
+    detailCompactAnim.stopAnimation(); // interruptível
+    Animated.timing(detailCompactAnim, { toValue: compact ? 1 : 0,
+      duration: prefs.animations ? 220 : 0,
+      easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+  }
   // Voltar arrastando da borda esquerda para a direita (swipe-back).
   // Só captura gesto horizontal que começa na borda (x < 28), para não
   // brigar com a rolagem vertical nem com os carrosséis horizontais.
@@ -2966,9 +3038,23 @@ export default function App() {
     tabAnim.setValue(prefs.animations ? 0 : 1);
     Animated.timing(tabAnim, { toValue: 1, duration: prefs.animations ? 280 : 0,
       easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    // Trocar de aba reabre o dock e pulsa o ícone ativo (item 5).
+    setDockShrunk(false);
+    lastScrollYRef.current = 0;
+    if (prefs.animations) {
+      dockIconAnim.stopAnimation();
+      Animated.sequence([
+        Animated.timing(dockIconAnim, { toValue: 1.28, duration: 130,
+          easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        Animated.spring(dockIconAnim, { toValue: 1, friction: 5,
+          tension: 160, useNativeDriver: true }),
+      ]).start();
+    } else dockIconAnim.setValue(1);
   }, [tab]);
   useEffect(() => {
     swipeX.setValue(0);
+    detailCompactRef.current = false;
+    detailCompactAnim.setValue(0);
     if (!detail) return;
     detailAnim.setValue(prefs.animations ? 0 : 1);
     Animated.timing(detailAnim, { toValue: 1, duration: prefs.animations ? 300 : 0,
@@ -7869,6 +7955,86 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     );
   }
 
+  // Atalhos do long-press no dock (item 8): só ações que já existem.
+  function dockShortcuts(t) {
+    const close = (fn) => () => { setDockSheet(null); fn(); };
+    if (t === "Hoje") {
+      const next = libraryTitles().filter((x) =>
+        x.media_type === "tv" && hasPendingReleasedEpisode(x))[0];
+      return [
+        ...(next ? [{ label: `✓ Marcar próximo · ${next.title}`,
+          run: close(() => { goTab("Hoje"); markNextEpisode(next); }) }] : []),
+        { label: "◷ Ir para Em breve", run: close(() => {
+            goTab("Hoje");
+            setTimeout(() => mainScrollRef.current?.scrollTo(
+              { y: Math.max(0, (emBreveYRef.current || 0) - 16),
+                animated: prefs.animations }), 60);
+          }) },
+      ];
+    }
+    if (t === "Buscar") return [
+      { label: "⧩ Abrir Filtrar", run: close(() => {
+          goTab("Buscar");
+          setFilters((f) => ({ ...f,
+            type: discoverType === "movie" ? "movie" : "tv",
+            genres: f.type === discoverType ? f.genres : [] }));
+          setFilterOpen(true);
+        }) },
+      { label: "◎ Buscar usuários", run: close(() => {
+          goTab("Buscar"); setDiscoverType("users"); loadPeople();
+        }) },
+    ];
+    if (t === "Premiações") {
+      const today = todayLocal();
+      const upcoming = AWARDS.map((a) => {
+        const m = a.name.match(/(\d{4}).*?(\d{2})\/(\d{2})/);
+        return m ? { name: a.name, date: `${m[1]}-${m[3]}-${m[2]}` } : null;
+      }).filter(Boolean).filter((a) => a.date >= today)
+        .sort((a, b) => a.date.localeCompare(b.date))[0];
+      return [
+        ...(upcoming ? [{ label: `★ Próxima cerimônia · ${upcoming.name}`,
+          run: close(() => { goTab("Premiações"); setOpenAward(upcoming.name); }) }] : []),
+        { label: "↑ Voltar ao topo", run: close(() => {
+            goTab("Premiações");
+            setTimeout(() => mainScrollRef.current?.scrollTo(
+              { y: 0, animated: prefs.animations }), 60);
+          }) },
+      ];
+    }
+    if (t === "Social") return [
+      { label: "◎ Buscar usuários", run: close(() => {
+          goTab("Buscar"); setDiscoverType("users"); loadPeople();
+        }) },
+    ];
+    if (t === "Perfil") return [
+      { label: "▦ Minhas Séries", run: close(() => {
+          goTab("Perfil"); setSeriesQuery(""); setSeriesPageOpen(true);
+        }) },
+      { label: "⚙ Configurações", run: close(() => {
+          goTab("Perfil"); setSettingsPage("menu");
+        }) },
+    ];
+    return [];
+  }
+  const dockSheetNode = dockSheet ? (
+    <View style={s.dockSheetWrap}>
+      <Tap style={s.dockSheetBackdrop} accessibilityLabel="Fechar atalhos"
+        onPress={() => setDockSheet(null)} />
+      {/* Origin awareness: o sheet nasce do lado da aba segurada
+          (deslocamento horizontal proporcional ao índice da aba). */}
+      <View style={[s.dockSheetCard, {
+        transform: [{ translateX: (TABS.indexOf(dockSheet) - 2) * 24 }] }]}>
+        <Glass style={s.dockSheetGlass} intensity={70}>
+          <Text style={s.dockSheetTitle}>{dockSheet} · atalhos</Text>
+          {dockShortcuts(dockSheet).map((a, i) => (
+            <DockShortcut key={a.label} index={i} label={a.label}
+              onPress={a.run} s={s} animations={prefs.animations} />
+          ))}
+        </Glass>
+      </View>
+    </View>
+  ) : null;
+
   // Toast renderizado nos três returns (login, detalhe, principal),
   // sempre por cima (zIndex) e sem capturar toque (pointerEvents none).
   const toastNode = toast ? (
@@ -7965,6 +8131,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             swipeX) }] }}>
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 112 }]}
           decelerationRate="normal" scrollEventThrottle={16}
+          onScroll={handleDetailScroll}
           showsVerticalScrollIndicator={false}>
           {img ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${img}` }} style={s.hero} /> : null}
           <Text style={s.h1}>{title}</Text>
@@ -8500,7 +8667,16 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <Tap onPress={goBack} accessibilityLabel="Voltar">
             <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>←</Text></Glass>
           </Tap>
-          <View style={{ flex: 1 }} />
+          {/* Título compacto (item 9): surge em vidro quando o
+              título 28 sai da tela; no topo, invisível. */}
+          <Animated.View pointerEvents="none" style={[s.detailCompactWrap, {
+            opacity: detailCompactAnim,
+            transform: [{ translateY: detailCompactAnim.interpolate(
+              { inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
+            <Glass style={s.detailCompactPill} pointerEvents="none">
+              <Text style={s.detailCompactTitle} numberOfLines={1}>{title}</Text>
+            </Glass>
+          </Animated.View>
           {!detail.person && (
             <View style={[s.row, { flexWrap: "nowrap" }]}>
               <Tap onPress={() => setShareCard(detail)}
@@ -8537,7 +8713,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v09:50</Text>
+        <Text style={s.brand}>● Binge Theory · v09:56</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8578,8 +8754,9 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </>
         )}
         {tab !== "Buscar" && (
-          <ScrollView showsVerticalScrollIndicator={false}
-            decelerationRate="normal" scrollEventThrottle={16}>
+          <ScrollView ref={mainScrollRef} showsVerticalScrollIndicator={false}
+            decelerationRate="normal" scrollEventThrottle={16}
+            onScroll={handleMainScroll}>
             {tab === "Hoje" && (<>
               <Text style={s.sub}>Sua maratona, suas regras.</Text>
               <View style={s.row}>
@@ -8664,7 +8841,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>);})}
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.{watching.length>30?` Mostrando 30 de ${watching.length}.`:""}</Text>
                 </>); })()}
-              <Text style={s.h2}>Em breve</Text>
+              <Text style={s.h2} onLayout={(e)=>{ emBreveYRef.current = e.nativeEvent.layout.y; }}>Em breve</Text>
               {visibleCalendar().length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
                 : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -9328,7 +9505,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       )}
       {tab === "Buscar" && discoverType !== "users" && !query && !genreFilter && (
         <ScrollView contentContainerStyle={[s.pad,{paddingTop:6}]}
-          decelerationRate="normal" scrollEventThrottle={16}
+          decelerationRate="normal" scrollEventThrottle={16} onScroll={handleMainScroll}
           showsVerticalScrollIndicator={false}>
           <View style={[s.sectionHead,{marginTop:14,marginBottom:6}]}>
             <Text style={[s.h2,{marginTop:0,marginBottom:0}]}>Listas prontas para você</Text>
@@ -9485,7 +9662,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         </>) : null;
         return (
         <ScrollView contentContainerStyle={s.grid}
-          decelerationRate="normal" scrollEventThrottle={16}
+          decelerationRate="normal" scrollEventThrottle={16} onScroll={handleMainScroll}
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {items.length === 0
             ? (loading
@@ -9508,7 +9685,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       })()}
       {tab === "Buscar" && discoverType === "users" && (
         <ScrollView contentContainerStyle={[s.pad, { paddingTop: 6, paddingBottom: 130 }]}
-          decelerationRate="normal" showsVerticalScrollIndicator={false}
+          decelerationRate="normal" scrollEventThrottle={16} onScroll={handleMainScroll}
+          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled">
           {(() => {
             const searching = query.trim().length >= 2;
@@ -10090,20 +10268,45 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderFilmsPage()}
       {renderSeal()}
       {renderAchBanner()}
-      <View style={s.dockWrap}>
+      {dockSheetNode}
+      <Animated.View style={[s.dockWrap, {
+        transform: [
+          { scale: dockAnim.interpolate(
+            { inputRange: [0, 1], outputRange: [1, 0.92] }) },
+          { translateY: dockAnim.interpolate(
+            { inputRange: [0, 1], outputRange: [0, 8] }) },
+        ] }]}>
         <Glass style={s.tabbar} intensity={65}>
           {TABS.map((t) => (
             <Tap key={t} style={[s.tab, tab === t && s.tabOn]}
-              onPress={() => goTab(t)} accessibilityLabel={t}>
-              <Text style={s.tabIcon}>
-                {{ "Hoje": "⌂", "Calendário": "▦", "Buscar": "⌕",
-                   "Premiações": "★", "Social": "◎", "Perfil": "◉" }[t]}
-              </Text>
-              <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
+              onPress={() => {
+                // Long-press não troca de aba: ignora o release dele.
+                if (Date.now() - dockLongPressAtRef.current < 700) return;
+                goTab(t);
+              }}
+              onLongPress={() => {
+                dockLongPressAtRef.current = Date.now();
+                setDockShrunk(false);
+                setDockSheet(t);
+              }}
+              delayLongPress={350}
+              accessibilityLabel={t}
+              accessibilityHint="Segure para atalhos">
+              <Animated.View style={tab === t
+                ? { transform: [{ scale: dockIconAnim }] } : null}>
+                <Text style={[s.tabIcon, tab === t && s.tabIconOn]}>
+                  {{ "Hoje": "⌂", "Calendário": "▦", "Buscar": "⌕",
+                     "Premiações": "★", "Social": "◎", "Perfil": "◉" }[t]}
+                </Text>
+              </Animated.View>
+              <Animated.View style={{ opacity: dockAnim.interpolate(
+                { inputRange: [0, 1], outputRange: [1, 0] }) }}>
+                <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
+              </Animated.View>
             </Tap>
           ))}
         </Glass>
-      </View>
+      </Animated.View>
       {toastNode}
     </SafeAreaView>
   );
@@ -10204,6 +10407,31 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   tabIcon: { color: C.amberLight, fontSize: TYPE.l, fontWeight: "700", lineHeight: 32 },
   tabText: { color: C.muted, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
   tabTextOn: { color: C.bone },
+  tabIconOn: { color: C.amber },
+  // Sheet de atalhos do dock (long-press): vidro acima do dock.
+  dockSheetWrap: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, zIndex: 35, justifyContent: "flex-end" },
+  dockSheetBackdrop: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" },
+  dockSheetCard: { marginHorizontal: SPACE.s, marginBottom: 104 },
+  dockSheetGlass: { borderRadius: 24, padding: SPACE.s, gap: SPACE.xs,
+    shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
+    shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  dockSheetTitle: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16,
+    fontWeight: "800", letterSpacing: 1.2, textTransform: "uppercase",
+    paddingHorizontal: SPACE.xs, paddingTop: SPACE.xs },
+  dockSheetAction: { minHeight: 48, borderRadius: 16, justifyContent: "center",
+    paddingHorizontal: SPACE.s, backgroundColor: C.card,
+    borderColor: C.border, borderWidth: 1 },
+  dockSheetActionText: { color: C.bone, fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "800" },
+  // Título compacto do detalhe ao rolar (item 9).
+  detailCompactWrap: { flex: 1, alignItems: "center",
+    paddingHorizontal: SPACE.xs },
+  detailCompactPill: { borderRadius: 999, paddingHorizontal: SPACE.s,
+    paddingVertical: SPACE.xs, maxWidth: "100%" },
+  detailCompactTitle: { color: C.bone, fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "900" },
   castCard: { width: 112, marginRight: SPACE.s },
   castPhoto: { width: 112, height: 144, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
   actionPill: { borderColor: C.borderAccent, borderWidth: 1, borderRadius: 999,
