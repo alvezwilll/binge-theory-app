@@ -56,17 +56,17 @@ if (Notifications) {
 // Temas do Binge Theory (Configurações → Aparência). O padrão é o
 // Preto & Âmbar Cinema; os outros trocam as cores do app inteiro.
 const THEMES = {
-  ambar: { name: "Preto & Âmbar Cinema", desc: "Fundo âmbar de cinema · cartões bem redondos", dark: true,
-    bg: "cinema", bgGlow: "rgba(201,151,79,0.20)", bgGlow2: "rgba(138,106,59,0.16)", pattern: "rgba(232,192,122,0.10)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 20, pad: 20, gap: 28 },
+  ambar: { name: "Preto & Âmbar Cinema", desc: "Cinema Vivo · glow quente, vidro em camadas", dark: true,
+    bg: "cinema", bgGlow: "rgba(232,170,80,0.34)", bgGlow2: "rgba(170,80,40,0.26)", pattern: "rgba(232,192,122,0.10)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
     coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
     amber: "#c9974f", amberLight: "#e8c07a", bone: "#e8e0d0", muted: "#a9b4ba",
     card: "rgba(255,255,255,0.06)", border: "rgba(255,235,200,0.22)",
     borderAccent: "rgba(201,151,79,0.55)", actionOn: "#3a2a16",
     onAmber: "#1c1408", glow: "rgba(201,151,79,0.13)",
-    glass: "rgba(26,20,14,0.52)", glassSolid: "rgba(28,22,16,0.92)",
+    glass: "rgba(40,30,18,0.46)", glassSolid: "rgba(28,22,16,0.92)",
     glassBorder: "rgba(255,235,200,0.22)" },
   polar: { name: "Polar", desc: "Fundo claro gelado · cartões amplos e arejados", dark: false,
-    bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 28, chip: 999, button: 999, dock: 999, poster: 22, pad: 24, gap: 34 },
+    bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 24, pad: 24, gap: 32 },
     coal: "#f4f0e8", slate: "#ffffff", petrol: "#e9e0cf", teal: "#b08a4f",
     amber: "#8a5a12", amberLight: "#6e470c", bone: "#1d1710", muted: "#6f6455",
     card: "rgba(255,255,255,0.72)", border: "rgba(29,23,16,0.16)",
@@ -75,7 +75,7 @@ const THEMES = {
     glass: "rgba(255,255,255,0.55)", glassSolid: "rgba(255,255,255,0.94)",
     glassBorder: "rgba(29,23,16,0.16)" },
   pbEscuro: { name: "Noir", desc: "Fundo granulado · cartões redondos, denso", dark: true,
-    bg: "grain", bgGlow: "rgba(255,255,255,0.10)", bgGlow2: "rgba(255,255,255,0.06)", pattern: "rgba(255,255,255,0.16)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 16, gap: 20 },
+    bg: "grain", bgGlow: "rgba(255,255,255,0.10)", bgGlow2: "rgba(255,255,255,0.06)", pattern: "rgba(255,255,255,0.16)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#000000", slate: "#111111", petrol: "#1e1e1e", teal: "#8a8a8a",
     amber: "#f5f5f5", amberLight: "#ffffff", bone: "#ffffff", muted: "#a8a8a8",
     card: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.24)",
@@ -84,7 +84,7 @@ const THEMES = {
     glass: "rgba(18,18,18,0.55)", glassSolid: "rgba(18,18,18,0.94)",
     glassBorder: "rgba(255,255,255,0.24)" },
   pbClaro: { name: "Estúdio", desc: "Fundo de estúdio em grade · cartões redondos", dark: false,
-    bg: "studio", bgGlow: "rgba(0,0,0,0.07)", bgGlow2: "rgba(0,0,0,0.05)", pattern: "rgba(10,10,10,0.09)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 20, gap: 26 },
+    bg: "studio", bgGlow: "rgba(0,0,0,0.07)", bgGlow2: "rgba(0,0,0,0.05)", pattern: "rgba(10,10,10,0.09)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#fafafa", slate: "#ffffff", petrol: "#e8e8e8", teal: "#777777",
     amber: "#111111", amberLight: "#000000", bone: "#0a0a0a", muted: "#666666",
     card: "rgba(255,255,255,0.8)", border: "rgba(10,10,10,0.16)",
@@ -93,7 +93,7 @@ const THEMES = {
     glass: "rgba(255,255,255,0.6)", glassSolid: "rgba(255,255,255,0.95)",
     glassBorder: "rgba(10,10,10,0.16)" },
   vermelho: { name: "Cortina Vermelha", desc: "Cortina com vinheta · veludo arredondado", dark: true,
-    bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 20, pad: 20, gap: 30 },
+    bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
     coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
     amber: "#ff6b6f", amberLight: "#ffb3b5", bone: "#f8e9e9", muted: "#c9a6a6",
     card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.22)",
@@ -102,7 +102,7 @@ const THEMES = {
     glass: "rgba(34,10,12,0.55)", glassSolid: "rgba(34,10,12,0.94)",
     glassBorder: "rgba(255,205,205,0.22)" },
   verde: { name: "Neon da Madrugada", desc: "Grade neon brilhante · chips redondos", dark: true,
-    bg: "neon", bgGlow: "rgba(47,224,122,0.20)", bgGlow2: "rgba(20,180,160,0.14)", pattern: "rgba(47,224,122,0.14)", layout: { radius: 22, chip: 999, button: 999, dock: 999, poster: 18, pad: 18, gap: 24 },
+    bg: "neon", bgGlow: "rgba(47,224,122,0.20)", bgGlow2: "rgba(20,180,160,0.14)", pattern: "rgba(47,224,122,0.14)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#03110a", slate: "#071a10", petrol: "#0d2b1a", teal: "#3f9e68",
     amber: "#2fe07a", amberLight: "#7dffb0", bone: "#e6fff0", muted: "#9fc7ae",
     card: "rgba(255,255,255,0.06)", border: "rgba(190,255,215,0.22)",
@@ -113,7 +113,31 @@ const THEMES = {
 };
 const DEFAULT_PREFS = { theme: "ambar", ratingScale: 5, ratingSymbol: "star",
   animations: true, hideSpoilers: true, originalTitles: false,
-  region: "PT", notifications: false };
+  region: "PT", notifications: false, cinemaVivoV1: true };
+// Cinema Vivo — sistema visual (29/12/2026, pedido do Will):
+// tipografia em 4 tamanhos, espaçamento em grade de 8, vidro em
+// camadas sobre glow, imagem de ponta a ponta e luz ambiente.
+const TYPE = { s: 13, m: 16, l: 28, xl: 72 };
+const SPACE = { xs: 8, s: 16, m: 24, l: 32, xl: 40 };
+// Luz ambiente: o glow/veu acompanha a hora do aparelho (sem
+// permissão de localização). Manhã clara e quente, dia neutro,
+// entardecer âmbar forte, noite profunda. Recalculado ao abrir e
+// a cada minuto com o app aberto (ThemeBackground).
+function ambientLight(date) {
+  const h = (date || new Date()).getHours();
+  if (h >= 6 && h < 10) return { fase: "manhã",
+    glow: "rgba(255,196,110,0.30)",
+    veilDark: "rgba(255,190,110,0.05)", veilLight: "rgba(255,190,110,0.04)" };
+  if (h >= 10 && h < 17) return { fase: "dia",
+    glow: "rgba(255,214,140,0.20)",
+    veilDark: "rgba(255,220,160,0.02)", veilLight: "rgba(255,220,160,0.02)" };
+  if (h >= 17 && h < 20) return { fase: "entardecer",
+    glow: "rgba(232,140,60,0.38)",
+    veilDark: "rgba(201,120,40,0.10)", veilLight: "rgba(201,120,40,0.06)" };
+  return { fase: "noite",
+    glow: "rgba(150,100,50,0.16)",
+    veilDark: "rgba(0,0,12,0.20)", veilLight: "rgba(10,10,30,0.08)" };
+}
 // Níveis 1 a 100 do Perfil, calculados pelo que foi assistido:
 // episódio = 10 XP, filme = 25 XP (dura ~2,5 episódios), série marcada
 // inteira sem episódios individuais = 100 XP. A curva é longa de
@@ -403,6 +427,12 @@ function Glass({ style, children, intensity = 55, pointerEvents }) {
 // (brilho, grade, grão, cortina...) e um layout (raio/densidade/dock).
 function ThemeBackground() {
   const T = CURRENT_THEME;
+  const [amb, setAmb] = useState(() => ambientLight());
+  useEffect(() => {
+    setAmb(ambientLight());
+    const t = setInterval(() => setAmb(ambientLight()), 60000);
+    return () => clearInterval(t);
+  }, []);
   const dots = [];
   if (T.bg === "grain") {
     for (let i = 0; i < 90; i++) {
@@ -435,6 +465,9 @@ function ThemeBackground() {
         borderRadius: 170, backgroundColor: T.bgGlow }} />
       <View style={{ position: "absolute", bottom: -170, left: -120, width: 360, height: 360,
         borderRadius: 180, backgroundColor: T.bgGlow2 }} />
+      {/* Luz ambiente: glow quente cuja força/cor segue a hora do dia */}
+      <View style={{ position: "absolute", top: -120, left: -80, width: 320, height: 320,
+        borderRadius: 160, backgroundColor: amb.glow }} />
       {T.bg === "cinema" ? (<>
         <View style={{ position: "absolute", top: 90, left: -60, width: 420, height: 46,
           backgroundColor: T.pattern, transform: [{ rotate: "-14deg" }] }} />
@@ -456,6 +489,8 @@ function ThemeBackground() {
         <View style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 120,
           backgroundColor: "rgba(0,0,0,0.30)" }} />
       </>) : null}
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
+        backgroundColor: T.dark ? amb.veilDark : amb.veilLight }} />
     </View>
   );
 }
@@ -1954,7 +1989,7 @@ function SocialButtons({ instagram, x, colors }) {
       {clean(x) ? (
         <Tap style={btn} accessibilityLabel={"Abrir X de @" + clean(x)}
           onPress={() => Linking.openURL("https://x.com/" + clean(x))}>
-          <Text style={{ color: colors.bone, fontSize: 22, fontWeight: "900",
+          <Text style={{ color: colors.bone, fontSize: 16, fontWeight: "900",
             lineHeight: 26 }}>𝕏</Text>
         </Tap>) : null}
     </View>);
@@ -1977,7 +2012,7 @@ function PosterImage({ uri, style, title, textStyle }) {
   if (!uri || failed) return (
     <View style={[style, { justifyContent: "flex-end", padding: 8,
       backgroundColor: CURRENT_THEME.petrol }]}>
-      <Text style={textStyle || { color: CURRENT_THEME.bone, fontSize: 12,
+      <Text style={textStyle || { color: CURRENT_THEME.bone, fontSize: 13,
         fontWeight: "800" }} numberOfLines={3}>{title || "🎬"}</Text>
     </View>);
   return <Image source={{ uri }} style={style} fadeDuration={0}
@@ -3064,7 +3099,18 @@ export default function App() {
       setAuthReady(true);
     }).catch(() => setAuthReady(true));
     AsyncStorage.getItem("binge_prefs").then((v) => {
-      if (v) { try { setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(v) }); } catch (e) {} }
+      if (v) { try {
+        const parsed = JSON.parse(v);
+        // Migração única Cinema Vivo (29/12/2026): quem estava salvo
+        // num tema antigo (ex.: Noir) abre uma vez no Preto & Âmbar
+        // novo; a flag impede repetir — depois pode voltar ao Noir.
+        if (!parsed.cinemaVivoV1) {
+          const migrated = { ...parsed, theme: "ambar", cinemaVivoV1: true };
+          setPrefs({ ...DEFAULT_PREFS, ...migrated });
+          AsyncStorage.setItem("binge_prefs",
+            JSON.stringify({ ...DEFAULT_PREFS, ...migrated })).catch(() => {});
+        } else setPrefs({ ...DEFAULT_PREFS, ...parsed });
+      } catch (e) {} }
     });
     AsyncStorage.getItem("binge_onboarded").then((v) => { if (!v) setOnboardStep(0); });
     AsyncStorage.getItem("binge_following").then((v) => {
@@ -6073,7 +6119,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={[s.h1, { flex: 1 }]}>Filtro</Text>
             <Tap accessibilityLabel="Ajustar filtro" onPress={() => setFilterOpen(true)}>
               <Glass style={s.glassRound} pointerEvents="none">
-                <Text style={[s.roundText, { fontSize: 15 }]}>⧩</Text></Glass>
+                <Text style={[s.roundText, { fontSize: 16 }]}>⧩</Text></Glass>
             </Tap>
           </View>
           <Text style={[s.sub, { textAlign: "center" }]}>
@@ -6216,23 +6262,23 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             backgroundColor: "#0a0705", borderColor: "#c9974f", borderWidth: 2,
             borderRadius: 28, paddingVertical: 30, paddingHorizontal: 24 }}>
           <Text style={{ color: "#c9974f", fontWeight: "900", letterSpacing: 2,
-            fontSize: 12 }}>● BINGE THEORY</Text>
+            fontSize: 13 }}>● BINGE THEORY</Text>
           <View style={{ width: 132, height: 132, borderRadius: 66, marginVertical: 20,
             alignItems: "center", justifyContent: "center",
             backgroundColor: "#241708", borderColor: "#e8c07a", borderWidth: 3 }}>
             <View style={{ width: 108, height: 108, borderRadius: 54,
               alignItems: "center", justifyContent: "center",
               borderColor: "rgba(232,192,122,0.55)", borderWidth: 1.5 }}>
-              <Text style={{ fontSize: 56 }}>{a.icon}</Text>
+              <Text style={{ fontSize: 72 }}>{a.icon}</Text>
             </View>
           </View>
-          <Text style={{ color: "#f5ead2", fontSize: 24, fontWeight: "900",
+          <Text style={{ color: "#f5ead2", fontSize: 28, fontWeight: "900",
             textAlign: "center" }}>{a.name}</Text>
-          <Text style={{ color: "#cbb28a", fontSize: 14, textAlign: "center",
+          <Text style={{ color: "#cbb28a", fontSize: 13, textAlign: "center",
             marginTop: 8 }}>{a.desc}</Text>
           <Text style={{ color: "#c9974f", fontWeight: "800", marginTop: 16 }}>
             Conquista {a.num} de 100 · {sealDateText(a)}</Text>
-          <Text style={{ color: "#8a7a5c", fontSize: 12, marginTop: 6 }}>
+          <Text style={{ color: "#8a7a5c", fontSize: 13, marginTop: 8 }}>
             Minha maratona, minhas regras. 🎬</Text>
         </View>
         <View style={{ width: "100%", maxWidth: 360, gap: 10, marginTop: 18 }}>
@@ -6258,7 +6304,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <View style={{ width: 54, height: 54, borderRadius: 27,
               alignItems: "center", justifyContent: "center",
               backgroundColor: C.actionOn, borderColor: C.amber, borderWidth: 2 }}>
-              <Text style={{ fontSize: 26 }}>{a.icon}</Text>
+              <Text style={{ fontSize: 28 }}>{a.icon}</Text>
             </View>
             <Tap style={{ flex: 1 }} onPress={() => { dismissAchBanner(); setSealAch(a); }}>
               <Text style={{ color: C.amberLight, fontWeight: "900", fontSize: 13 }}>
@@ -6268,7 +6314,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </Tap>
             <Tap onPress={dismissAchBanner}
               accessibilityLabel="Fechar aviso de conquista">
-              <Text style={{ color: C.muted, fontSize: 20, padding: 6 }}>✕</Text>
+              <Text style={{ color: C.muted, fontSize: 16, padding: 8 }}>✕</Text>
             </Tap>
           </View>
         </Glass>
@@ -6600,20 +6646,20 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         backgroundColor: a.unlocked ? C.actionOn : C.petrol,
                         borderColor: a.unlocked ? C.amber : C.border, borderWidth: 1.5,
                         opacity: a.unlocked ? 1 : 0.45 }}>
-                        <Text style={{ fontSize: 30 }}>{hidden ? "?" : a.icon}</Text>
+                        <Text style={{ fontSize: 28 }}>{hidden ? "?" : a.icon}</Text>
                       </View>
                       <Text style={[s.body, { textAlign: "center", fontWeight: "700",
-                        fontSize: 12, marginVertical: 8,
+                        fontSize: 13, marginVertical: 8,
                         opacity: a.unlocked ? 1 : 0.65 }]} numberOfLines={3}>
                         {hidden ? "Conquista secreta" : a.name}</Text>
                       {a.unlocked
-                        ? <Text style={[s.amber, { fontSize: 12 }]}>Desbloqueada ✓</Text>
+                        ? <Text style={[s.amber, { fontSize: 13 }]}>Desbloqueada ✓</Text>
                         : hidden
-                          ? <Text style={[s.sub, { fontSize: 12 }]}>🤫 segredo</Text>
+                          ? <Text style={[s.sub, { fontSize: 13 }]}>🤫 segredo</Text>
                           : (<View style={{ alignSelf: "stretch", paddingHorizontal: 4 }}>
                               <View style={s.progressTrack}><View style={[s.progressFill,
                                 { width: Math.round(a.value / a.goal * 100) + "%" }]} /></View>
-                              <Text style={[s.sub, { textAlign: "center", fontSize: 12 }]}>
+                              <Text style={[s.sub, { textAlign: "center", fontSize: 13 }]}>
                                 {a.value.toLocaleString("pt-PT")} / {a.goal.toLocaleString("pt-PT")}</Text>
                             </View>)}
                     </Tap>);
@@ -7588,7 +7634,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <ScrollView contentContainerStyle={{padding:20,paddingTop:104,gap:14}}>
             <View style={s.sectionHead}>
               <Text style={s.h1}>Compartilhe este título</Text>
-              <Tap onPress={()=>setShareCard(null)}><Text style={{color:C.bone,fontSize:24}}>✕</Text></Tap>
+              <Tap onPress={()=>setShareCard(null)}><Text style={{color:C.bone,fontSize:16}}>✕</Text></Tap>
             </View>
             {(()=>{ const formats=[["Story (9:16) · Pôster",9/16],["Story (9:16) · Fundo",9/16],
               ["Publicação (4:5) · Pôster",4/5],["Publicação (4:5) · Fundo",4/5],
@@ -7608,7 +7654,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <View style={s.shareShade}>
                     <Text style={[s.h1,{textAlign:"center",color:"#f5ead2"}]}>{shareCard.title||shareCard.name}</Text>
                     <Text style={[s.sub,{textAlign:"center",color:"#e8dcc2"}]}>{(shareCard.release_date||shareCard.first_air_date||"").slice(0,4)} · TMDB ★ {(shareCard.vote_average||0).toFixed(1)}</Text>
-                    {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:20}]}>{myStars} <Text style={{fontSize:14}}>minha nota {mine.rating}/5</Text></Text>
+                    {mine.rating ? <Text style={[s.amber,{textAlign:"center",fontSize:16}]}>{myStars} <Text style={{fontSize:13}}>minha nota {mine.rating}/5</Text></Text>
                       : <Text style={[s.sub,{textAlign:"center",color:"#e8dcc2"}]}>Avalie o título para sua nota entrar no cartão</Text>}
                     <View style={s.sectionHead}>
                       <Text style={[s.sub,{color:"#e8dcc2"}]}>@{profile.instagram?profile.instagram.replace("@",""):"bingetheory"}</Text>
@@ -7621,7 +7667,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   {formats.map(([fl],i)=>(
                     <Tap key={fl} style={[s.genreChip,shareFormat===i&&s.pillOn]}
                       onPress={()=>setShareFormat(i)}>
-                      <Text style={[s.actionText,{fontSize:12}]}>{fl}</Text>
+                      <Text style={[s.actionText,{fontSize:13}]}>{fl}</Text>
                     </Tap>))}
                 </View>
                 <Tap style={s.bigPrimary} onPress={()=>shareCardImage(img,msg)}>
@@ -7648,8 +7694,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         <StatusBar style={C.dark ? "light" : "dark"} />
         <ThemeBackground />
         <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:"center",padding:28,gap:12}}>
-          <Text style={{fontSize:64,textAlign:"center"}}>🎬</Text>
-          <Text style={[s.h1,{textAlign:"center",fontSize:30}]}>Binge Theory</Text>
+          <Text style={{fontSize:72,textAlign:"center"}}>🎬</Text>
+          <Text style={[s.h1,{textAlign:"center",fontSize:28}]}>Binge Theory</Text>
           <Text style={[s.body,{textAlign:"center"}]}>
             Sua maratona, suas regras. Entre para sincronizar sua lista,
             avaliações e comentários em qualquer aparelho.
@@ -7720,7 +7766,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           transform: [{ translateX: Animated.add(
             detailAnim.interpolate({ inputRange: [0, 1], outputRange: [28, 0] }),
             swipeX) }] }}>
-        <ScrollView contentContainerStyle={[s.pad, { paddingTop: 124 }]}
+        <ScrollView contentContainerStyle={[s.pad, { paddingTop: 112 }]}
           decelerationRate="normal" scrollEventThrottle={16}
           showsVerticalScrollIndicator={false}>
           {img ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${img}` }} style={s.hero} /> : null}
@@ -8056,10 +8102,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${detail.belongs_to_collection.poster_path}`}} style={s.watchPoster} />
                 : <View style={[s.watchPoster,s.posterFallback]} />}
               <View style={{flex:1}}>
-                <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{detail.belongs_to_collection.name}</Text>
+                <Text style={[s.body,{fontWeight:"900",fontSize:16}]}>{detail.belongs_to_collection.name}</Text>
                 <Text style={s.sub}>Toque para ver todos os filmes da coleção</Text>
               </View>
-              <Text style={[s.amber,{fontSize:20}]}>›</Text>
+              <Text style={[s.amber,{fontSize:16}]}>›</Text>
             </Tap>
           </> : null}
           {detail.crew?.length ? <>
@@ -8132,7 +8178,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     onPress={() => updateMy(detail,
                       { rating: isCurrent ? 0 : value, watched: true })}>
                     <Text style={[s.star, filled && s.starOn,
-                      prefs.ratingScale === 10 && { fontSize: 17 }]}>
+                      prefs.ratingScale === 10 && { fontSize: 16 }]}>
                       {prefs.ratingSymbol === "heart" ? (filled ? "♥" : "♡") : "★"}
                     </Text>
                   </Tap>);
@@ -8293,7 +8339,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v21:13</Text>
+        <Text style={s.brand}>● Binge Theory · v09:38</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8346,12 +8392,44 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="tv").length} séries</Text>
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
+              {(()=>{ const watching=libraryTitles().filter(x=>x.media_type==="tv" && hasPendingReleasedEpisode(x));
+                const x=watching[0]; if (!x) return null;
+                const nextEp=nextEpisodes[x.id];
+                const done=watchedEpisodeCount(x.id);
+                const total=releasedInfo[x.id]?.releasedCount||done+1;
+                const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
+                const img=x.backdrop_path||x.poster_path;
+                return (
+                <View style={s.todayHero}>
+                  {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}}
+                    style={s.todayHeroImg} /> : null}
+                  <View style={s.todayHeroShade}>
+                    <Text style={s.todayHeroEyebrow}>Próximo episódio</Text>
+                    <Tap onPress={()=>key&&openDetail(x)}>
+                      <Text style={s.todayHeroTitle} numberOfLines={2}>{x.title}</Text>
+                      <Text style={s.todayHeroEp} numberOfLines={2}>
+                        {nextEp ? `T${nextEp.season} E${nextEp.episode}${nextEp.name ? " · " + nextEp.name : ""}`
+                          : "Próximo episódio para assistir"}</Text>
+                    </Tap>
+                    <View style={[s.row,{alignItems:"center",flexWrap:"nowrap",marginTop:8}]}>
+                      <View style={{flex:1}}>
+                        <Text style={[s.amber,{color:C.amberLight}]}>{done}/{total} episódios lançados</Text>
+                        <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                      </View>
+                      <Tap style={s.checkBtn} onPress={()=>markNextEpisode(x)}
+                        accessibilityLabel="Marcar próximo episódio como assistido">
+                        <Text style={{color:C.onAmber,fontWeight:"900",fontSize:16}}>✓</Text></Tap>
+                    </View>
+                  </View>
+                </View>); })()}
               <Text style={s.h2}>Assistindo · Próximo</Text>
               {(()=>{ const watching=libraryTitles().filter(x=>x.media_type==="tv" && hasPendingReleasedEpisode(x));
                 if (watching.length===0) return (
                   <Text style={[s.body,{textAlign:"center"}]}>Nenhum episódio lançado esperando por você. Quando sair um novo das suas séries, ele aparece aqui.</Text>);
+                if (watching.length===1) return (
+                  <Text style={s.sub}>O destaque acima é o seu próximo episódio. Marque o ✓ quando assistir.</Text>);
                 return (<>
-                  {watching.slice(0,30).map(x=>{
+                  {watching.slice(1,30).map(x=>{
                     const isMarking = marking && marking.id===x.id;
                     const stWhole=myStateRef.current["tv-"+x.id]||{};
                     const doneRaw=watchedEpisodeCount(x.id);
@@ -8378,7 +8456,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           : <View style={[s.watchPoster,s.posterFallback]} />}
                       </Tap>
                       <Tap style={{flex:1}} onPress={()=>key&&openDetail(x)}>
-                        <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{x.title}</Text>
+                        <Text style={[s.body,{fontWeight:"900",fontSize:16,lineHeight:24,marginVertical:0}]}>{x.title}</Text>
                         <Text style={[s.body,{fontWeight:"700"}]} numberOfLines={2}>
                           {nextEp ? `T${nextEp.season} E${nextEp.episode}${nextEp.name ? " · " + nextEp.name : ""}`
                             : "Próximo episódio para assistir"}</Text>
@@ -8387,7 +8465,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       </Tap>
                       <Tap style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color: isMarking ? C.onAmber : C.amber,fontWeight:"800",fontSize:20}}>✓</Text></Tap>
+                        <Text style={{color: C.onAmber,fontWeight:"900",fontSize:16}}>✓</Text></Tap>
                     </View>);})}
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.{watching.length>30?` Mostrando 30 de ${watching.length}.`:""}</Text>
                 </>); })()}
@@ -8428,7 +8506,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>✓</Text></View>
                     <Text style={[s.body,{textAlign:"center"}]}>Nenhum filme esperando. Adicione um filme ao Quero ver a partir da página dele e ele fica aqui, pronto para a próxima sessão.</Text>
                     <Tap onPress={()=>setTab("Buscar")}>
-                      <Text style={[s.amber,{textAlign:"center",fontSize:15}]}>Descubra novos filmes</Text>
+                      <Text style={[s.amber,{textAlign:"center",fontSize:16}]}>Descubra novos filmes</Text>
                     </Tap>
                   </View>);
                 return (<ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -8452,7 +8530,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <View style={s.emptyBadge}><Text style={s.emptyBadgeText}>▦</Text></View>
                     <Text style={[s.body,{textAlign:"center"}]}>Nada com data marcada por aqui. Salve séries e filmes no Quero ver e as próximas estreias aparecem neste calendário.</Text>
                     <Tap onPress={()=>setTab("Buscar")}>
-                      <Text style={[s.amber,{textAlign:"center",fontSize:15}]}>Descubra o que assistir</Text>
+                      <Text style={[s.amber,{textAlign:"center",fontSize:16}]}>Descubra o que assistir</Text>
                     </Tap>
                   </View>
                 : (()=>{ const groups = [];
@@ -8485,7 +8563,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               {c.finale && <View style={s.finaleBadge}><Text style={s.finaleText}>FINAL</Text></View>}
                             </View>
                             <View style={{flex:1}}>
-                              <Text style={[s.body,{fontWeight:"800",fontSize:15}]}>{c.title}</Text>
+                              <Text style={[s.body,{fontWeight:"900",fontSize:16,lineHeight:24,marginVertical:0}]}>{c.title}</Text>
                               <Text style={s.sub}>{c.media_type==="tv"
                                 ? `T${c.season_number} E${c.episode_number}${c.ep_name ? " · " + c.ep_name : ""}`
                                 : "Filme · estreia"}</Text>
@@ -8514,13 +8592,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <View style={{position:"absolute",bottom:-46,left:-30,width:130,height:130,
                       borderRadius:65,backgroundColor:"rgba(0,0,0,0.28)"}} />
                     <View style={{flex:1,padding:16,justifyContent:"space-between"}}>
-                      <Text style={{fontSize:44}}>{art.emoji}</Text>
+                      <Text style={{fontSize:28}}>{art.emoji}</Text>
                       <View>
-                        <Text style={{color:"#fff",fontSize:17,fontWeight:"900",
+                        <Text style={{color:"#fff",fontSize:16,fontWeight:"900",
                           letterSpacing:0.6}}>{art.label}</Text>
-                        <Text style={{color:"rgba(255,255,255,0.88)",fontSize:12,marginTop:3}}>
+                        <Text style={{color:"rgba(255,255,255,0.88)",fontSize:13,marginTop:8}}>
                           {a.name.replace(new RegExp(art.label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"), "").replace(/^\s*·\s*/,"").trim() || a.categories.length + " categorias"}</Text>
-                        <Text style={{color:"#ffd98a",fontSize:12,fontWeight:"800",marginTop:6}}>
+                        <Text style={{color:"#ffd98a",fontSize:13,fontWeight:"800",marginTop:8}}>
                           {a.categories.length} categorias · {selected ? "fechar ↑" : "abrir ↓"}</Text>
                       </View>
                     </View>
@@ -8554,7 +8632,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               {awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())]?.img
                                 ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())].img}`}} style={s.awardThumb} />
                                 : <View style={[s.awardThumb,s.posterFallback,{justifyContent:"center",alignItems:"center"}]}>
-                                    <Text style={{fontSize:20}}>🎬</Text></View>}
+                                    <Text style={{fontSize:16}}>🎬</Text></View>}
                             </Tap>
                             <Tap style={{flex:1}} onPress={async()=>{
                               const hit=awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())] || await resolveAwardItem(title, a.name);
@@ -8741,6 +8819,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>
                     <Text style={s.amber}>›</Text>
                   </Tap>
+                  <View style={s.heroStatCard}>
+                    <Text style={s.heroNum}>{Number(watchedCount||0).toLocaleString("pt-BR")}</Text>
+                    <Text style={s.sub}>episódios e filmes assistidos</Text>
+                  </View>
                   <View style={s.statsGrid}>
                     {[[watchedCount,"Assistidos"],[movieWatched.length,"Filmes"],[hours+"h","Tempo total"],
                       [followCounts.seguindo,"Seguindo"],[followCounts.seguidores,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
@@ -8838,7 +8920,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         {data.length ? (
                           <Tap onPress={onSeeAll} hitSlop={12}
                             style={{paddingVertical:8,paddingLeft:16}}>
-                            <Text style={[s.amber,{fontSize:14}]}>
+                            <Text style={[s.amber,{fontSize:13}]}>
                               {expandRow===title ? "Mostrar menos" : `Ver tudo (${data.length}) ›`}
                             </Text>
                           </Tap>) : null}
@@ -9076,11 +9158,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <View style={{flex:1,justifyContent:"flex-end",padding:14,gap:3,
                   backgroundColor:"rgba(0,0,0,0.38)"}}>
                   <Text style={{fontSize:24}}>{list.emoji}</Text>
-                  <Text style={{color:"#fff",fontSize:17,fontWeight:"900"}} numberOfLines={2}>
+                  <Text style={{color:"#fff",fontSize:16,fontWeight:"900"}} numberOfLines={2}>
                     {list.title}</Text>
-                  <Text style={{color:"rgba(255,255,255,0.85)",fontSize:12}} numberOfLines={2}>
+                  <Text style={{color:"rgba(255,255,255,0.85)",fontSize:13}} numberOfLines={2}>
                     {list.subtitle}</Text>
-                  <Text style={{color:C.amberLight,fontSize:12,fontWeight:"800"}}>
+                  <Text style={{color:C.amberLight,fontSize:13,fontWeight:"800"}}>
                     Ver lista ›</Text>
                 </View>
               </Tap>))}
@@ -9092,7 +9174,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Tap onPress={() => setSectionPage(sec)} hitSlop={12}
                   style={{paddingVertical:8,paddingLeft:16}}
                   accessibilityLabel={`Ver todos: ${sec.title}`}>
-                  <Text style={[s.amber,{fontSize:14}]}>Ver todos ›</Text>
+                  <Text style={[s.amber,{fontSize:13}]}>Ver todos ›</Text>
                 </Tap>
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false}>
@@ -9284,7 +9366,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             {episodeDetail.ep.still_path
               ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
               : null}
-            <View style={{padding:20,paddingTop:120,gap:10}}>
+            <View style={{padding:16,paddingTop:16,gap:8}}>
               <Tap style={s.genreChip} onPress={goBack}>
                 <Text style={s.actionText}>‹ Voltar</Text></Tap>
               <Tap onPress={()=>{ const sr=episodeDetail.series;
@@ -9366,7 +9448,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <View style={s.row}>
                     {[1,2,3,4,5,6,7,8,9,10].map(n=>(
                       <Tap key={n} onPress={()=>save({rating:n,watched:true})}>
-                        <Text style={{fontSize:24,color:(st.rating||0)>=n?C.amber:C.muted}}>♥</Text>
+                        <Text style={{fontSize:28,color:(st.rating||0)>=n?C.amber:C.muted}}>♥</Text>
                       </Tap>))}
                   </View>
                   <Text style={s.h2}>Como isso fez você se sentir?</Text>
@@ -9700,7 +9782,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <View style={{ width: 54, height: 54, borderRadius: 27,
                       backgroundColor: C.actionOn, borderColor: C.amber, borderWidth: 1.5,
                       alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ color: C.amberLight, fontSize: 20, fontWeight: "900" }}>
+                      <Text style={{ color: C.amberLight, fontSize: 16, fontWeight: "900" }}>
                         {li.level}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
@@ -9711,7 +9793,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         {li.exact ? "" : " · estimado pela atividade pública"}</Text>
                     </View>
                     <View style={{ alignItems: "center" }}>
-                      <Text style={{ fontSize: 22 }}>🏆</Text>
+                      <Text style={{ fontSize: 28 }}>🏆</Text>
                       <Text style={[s.amber, { fontWeight: "800" }]}>{trophies} / 100</Text>
                     </View>
                   </View>
@@ -9823,7 +9905,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
 }
 
 function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
-  button: 999, dock: 999, poster: 20, pad: 20, gap: 28 };
+  button: 999, dock: 999, poster: 16, pad: 16, gap: 32 };
+  // Vidro em camadas: translúcido sobre o glow/backdrop, borda
+  // luminosa do tema e sombra — substitui o cartão opaco.
+  const glassCard = { backgroundColor: C.glass, borderColor: C.borderAccent,
+    borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.35,
+    shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 };
   return StyleSheet.create({
   root: { flex: 1, backgroundColor: C.coal },
   glow: { position: "absolute", top: -140, right: -90, width: 320, height: 320,
@@ -9832,207 +9919,209 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     alignItems: "center", justifyContent: "center",
     shadowColor: "#000", shadowOpacity: 0.35, shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  detailTopBar: { position: "absolute", top: 58, left: 16, right: 16,
+  detailTopBar: { position: "absolute", top: 56, left: 16, right: 16,
     flexDirection: "row", alignItems: "center", zIndex: 40 },
-  pad: { padding: L.pad, paddingBottom: 130 },
-  brand: { color: C.bone, fontSize: 20, fontWeight: "800", textAlign: "center", letterSpacing: 0.4 },
-  h1: { color: C.bone, fontSize: 24, fontWeight: "800", marginVertical: 10, textAlign: "center", letterSpacing: 0.3 },
-  h2: { color: C.bone, fontSize: 16, fontWeight: "800", marginTop: L.gap, marginBottom: 12, textAlign: "center", letterSpacing: 0.4 },
-  sub: { color: C.muted, marginBottom: 12 },
-  body: { color: C.bone, fontSize: 14, lineHeight: 20, marginVertical: 6 },
-  amber: { color: C.amber, fontSize: 13, fontWeight: "700" },
+  pad: { padding: L.pad, paddingBottom: 128 },
+  brand: { color: C.amber, fontSize: TYPE.s, fontWeight: "800", letterSpacing: 1.6, textTransform: "uppercase" },
+  h1: { color: C.bone, fontSize: TYPE.l, lineHeight: 32, fontWeight: "900", marginVertical: SPACE.xs, letterSpacing: 0.2 },
+  h2: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "900", marginTop: L.gap, marginBottom: SPACE.s, paddingLeft: SPACE.xs, borderLeftWidth: 4, borderLeftColor: C.amber, letterSpacing: 0.3 },
+  sub: { color: C.muted, fontSize: TYPE.s, lineHeight: 16, marginBottom: SPACE.s },
+  body: { color: C.bone, fontSize: TYPE.s, lineHeight: 24, marginVertical: SPACE.xs },
+  amber: { color: C.amber, fontSize: TYPE.s, lineHeight: 16, fontWeight: "800" },
   search: {
     backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
-    borderRadius: L.button, color: C.bone, fontSize: 16, minHeight: 56,
-    paddingHorizontal: 22, marginVertical: 10,
+    borderRadius: L.button, color: C.bone, fontSize: TYPE.m, minHeight: 56,
+    paddingHorizontal: SPACE.m, marginVertical: SPACE.xs,
   },
-  searchWrap: { flexDirection: "row", alignItems: "center", gap: 10,
-    borderRadius: L.button, minHeight: 56, paddingHorizontal: 20, marginVertical: 10,
+  searchWrap: { flexDirection: "row", alignItems: "center", gap: SPACE.xs,
+    borderRadius: L.button, minHeight: 56, paddingHorizontal: SPACE.s, marginVertical: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 14,
     shadowOffset: { width: 0, height: 5 }, elevation: 5 },
-  searchIcon: { fontSize: 18 },
+  searchIcon: { fontSize: TYPE.m },
   input: { backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
-    borderRadius: 24, color: C.bone, fontSize: 16, minHeight: 56,
-    paddingHorizontal: 20, paddingVertical: 14, marginVertical: 8 },
-  searchInput: { flex: 1, color: C.bone, fontSize: 16, minHeight: 54,
+    borderRadius: 24, color: C.bone, fontSize: TYPE.m, minHeight: 56,
+    paddingHorizontal: SPACE.s, paddingVertical: SPACE.s, marginVertical: SPACE.xs },
+  searchInput: { flex: 1, color: C.bone, fontSize: TYPE.m, minHeight: 56,
     paddingVertical: 0 },
   searchClearBtn: { width: 34, height: 34, borderRadius: 17,
     backgroundColor: C.actionOn, borderColor: C.borderAccent, borderWidth: 1,
     alignItems: "center", justifyContent: "center" },
-  searchClear: { color: C.bone, fontSize: 16, fontWeight: "900", lineHeight: 19 },
-  grid: { paddingHorizontal: 14, paddingBottom: 130 },
+  searchClear: { color: C.bone, fontSize: TYPE.m, fontWeight: "900", lineHeight: 16 },
+  grid: { paddingHorizontal: SPACE.s, paddingBottom: 128 },
   resultsGrid: { flexDirection: "row", flexWrap: "wrap" },
   tileExact: { borderColor: C.amber, borderWidth: 1.5, borderRadius: 24,
-    padding: 4, backgroundColor: C.actionOn },
-  exactBadge: { color: C.amberLight, fontSize: 11, fontWeight: "900",
-    marginTop: 6, letterSpacing: 0.3 },
+    padding: SPACE.xs, backgroundColor: C.actionOn },
+  exactBadge: { color: C.amberLight, fontSize: TYPE.s, fontWeight: "900",
+    marginTop: SPACE.xs, letterSpacing: 0.3 },
   tile: { width: "31%", margin: "1.1%" },
   poster: { width: "100%", height: 150, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  posterFallback: { justifyContent: "flex-end", padding: 8 },
-  posterText: { color: C.bone, fontWeight: "800" },
-  tileTitle: { color: C.bone, fontWeight: "700", marginTop: 8 },
-  hero: { width: "100%", height: 200, borderRadius: L.radius + 6, marginVertical: 14 },
-  row: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  posterFallback: { justifyContent: "flex-end", padding: SPACE.xs },
+  posterText: { color: C.bone, fontSize: TYPE.s, fontWeight: "800" },
+  tileTitle: { color: C.bone, fontSize: TYPE.s, lineHeight: 16, fontWeight: "800", marginTop: SPACE.xs },
+  hero: { height: 272, marginHorizontal: -L.pad, marginTop: -SPACE.s, marginBottom: SPACE.s, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, backgroundColor: C.petrol },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs },
   pill: {
     color: C.bone, backgroundColor: C.card,
     borderColor: C.border, borderWidth: 1,
-    borderRadius: L.chip, paddingHorizontal: 14, paddingVertical: 7, overflow: "hidden",
-    fontWeight: "700", fontSize: 13,
+    borderRadius: L.chip, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, overflow: "hidden",
+    fontWeight: "800", fontSize: TYPE.s,
   },
   bigPrimary: {
     backgroundColor: C.amber, borderRadius: L.button, minHeight: 56,
-    alignItems: "center", justifyContent: "center", marginTop: 20, paddingHorizontal: 22,
+    alignItems: "center", justifyContent: "center", marginTop: SPACE.m, paddingHorizontal: SPACE.m,
   },
-  bigPrimaryText: { color: C.onAmber, fontSize: 17, fontWeight: "800" },
+  bigPrimaryText: { color: C.onAmber, fontSize: TYPE.m, fontWeight: "900" },
   bigGhost: {
     backgroundColor: C.card,
     borderColor: C.border, borderWidth: 1, borderRadius: L.button,
     shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 }, elevation: 4,
     minHeight: 56, flexDirection: "row", alignItems: "center", justifyContent: "space-between",
-    paddingHorizontal: 22, marginVertical: 5,
+    paddingHorizontal: SPACE.m, marginVertical: SPACE.xs,
   },
-  bigGhostText: { color: C.bone, fontSize: 16, fontWeight: "700", flex: 1 },
+  bigGhostText: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "800", flex: 1 },
   round: {
     width: 48, height: 48, borderRadius: 24,
     borderColor: C.border, borderWidth: 1,
     backgroundColor: C.card,
     alignItems: "center", justifyContent: "center",
   },
-  roundText: { color: C.bone, fontSize: 20 },
-  dockWrap: { position: "absolute", bottom: 16, left: 16, right: 16,
+  roundText: { color: C.bone, fontSize: TYPE.m, fontWeight: "900" },
+  dockWrap: { position: "absolute", bottom: SPACE.s, left: SPACE.s, right: SPACE.s,
     flexDirection: "row", alignItems: "stretch", zIndex: 30 },
-  tabbar: { flex: 1, flexDirection: "row", borderRadius: L.dock, padding: 6,
+  tabbar: { flex: 1, flexDirection: "row", borderRadius: L.dock, padding: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  tab: { flex: 1, minHeight: 60, borderRadius: L.dock >= 999 ? 999 : Math.max(8, L.dock - 6), alignItems: "center",
-    justifyContent: "center", paddingHorizontal: 1, gap: 1 },
+  tab: { flex: 1, minHeight: 64, borderRadius: L.dock >= 999 ? 999 : Math.max(8, L.dock - 6), alignItems: "center",
+    justifyContent: "center", paddingHorizontal: 0, gap: 0 },
   tabOn: { backgroundColor: C.actionOn,
     borderColor: C.amber, borderWidth: 1 },
-  tabIcon: { color: C.amberLight, fontSize: 22, fontWeight: "700", lineHeight: 25 },
-  tabText: { color: C.muted, fontWeight: "800", fontSize: 11.5, lineHeight: 15 },
+  tabIcon: { color: C.amberLight, fontSize: TYPE.l, fontWeight: "700", lineHeight: 32 },
+  tabText: { color: C.muted, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
   tabTextOn: { color: C.bone },
-  castCard: { width: 110, marginRight: 12 },
-  castPhoto: { width: 110, height: 140, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  actionPill: { borderColor: C.border, borderWidth: 1, borderRadius: 999,
-    paddingHorizontal: 16, paddingVertical: 10, marginTop: 12, marginRight: 8,
+  castCard: { width: 112, marginRight: SPACE.s },
+  castPhoto: { width: 112, height: 144, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  actionPill: { borderColor: C.borderAccent, borderWidth: 1, borderRadius: 999,
+    paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, marginTop: SPACE.s, marginRight: SPACE.xs,
     backgroundColor: C.card },
   actionOn: { backgroundColor: C.actionOn, borderColor: C.amber },
-  actionText: { color: C.bone, fontWeight: "800", fontSize: 16,
-    lineHeight: 21, includeFontPadding: false },
+  actionText: { color: C.bone, fontWeight: "800", fontSize: TYPE.m,
+    lineHeight: 24, includeFontPadding: false },
   starBtn: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center",
-    backgroundColor: C.card, marginRight: 8 },
-  star: { color: C.muted, fontSize: 24 },
+    backgroundColor: C.card, marginRight: SPACE.xs },
+  star: { color: C.muted, fontSize: TYPE.l },
   starOn: { color: C.amber },
-  cover: { width: "100%", height: 210, borderRadius: L.radius + 8 },
-  avatarRing: { width: 118, height: 118, borderRadius: 59, alignSelf: "center",
-    marginTop: -59, backgroundColor: C.slate, borderColor: C.amber, borderWidth: 3,
+  cover: { height: 224, marginHorizontal: -L.pad, marginTop: -L.pad, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
+  avatarRing: { width: 128, height: 128, borderRadius: 64, alignSelf: "center",
+    marginTop: -64, backgroundColor: C.slate, borderColor: C.amber, borderWidth: 3,
     alignItems: "center", justifyContent: "center" },
-  levelCard: { backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1,
-    borderRadius: L.radius + 4, padding: 18, marginVertical: 10 },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginVertical: 8 },
-  statBox: { width: "31%", backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1, borderRadius: L.radius,
-    paddingVertical: 14, alignItems: "center" },
-  statNum: { color: C.bone, fontSize: 20, fontWeight: "800" },
+  levelCard: { ...glassCard,
+    borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs, marginVertical: SPACE.xs },
+  statBox: { width: "31%", ...glassCard, borderRadius: L.radius,
+    paddingVertical: SPACE.s, paddingHorizontal: SPACE.xs, alignItems: "center" },
+  statNum: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "900" },
+  heroNum: { color: C.amberLight, fontSize: TYPE.xl, lineHeight: 72, fontWeight: "900", letterSpacing: 0.2 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  profilePosterCard: { width: 92, marginRight: 10 },
-  profilePoster: { width: 92, height: 136, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  profileTileTitle: { color: C.bone, fontWeight: "700", fontSize: 12, marginTop: 6 },
-  libraryDetailRow: { flexDirection: "row", gap: 12, alignItems: "center",
-    backgroundColor: C.card, borderColor: C.border, borderWidth: 1,
-    borderRadius: L.radius, padding: 10, marginVertical: 4 },
-  libraryDetailPoster: { width: 54, height: 80, borderRadius: 14,
+  profilePosterCard: { width: 96, marginRight: SPACE.s },
+  profilePoster: { width: 96, height: 144, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  profileTileTitle: { color: C.bone, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16, marginTop: SPACE.xs },
+  libraryDetailRow: { flexDirection: "row", gap: SPACE.s, alignItems: "center",
+    ...glassCard, borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
+  libraryDetailPoster: { width: 56, height: 80, borderRadius: 16,
     backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  posterCard: { width: 128, marginRight: 12 },
+  posterCard: { width: 128, marginRight: SPACE.s },
   posterBig: { width: 128, height: 188, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  progressTrack: { height: 5, borderRadius: 3, backgroundColor: C.border, marginTop: 8, overflow: "hidden" },
-  progressFill: { height: 5, borderRadius: 3, backgroundColor: C.amber },
-  libraryRow: { flexDirection: "row", alignItems: "center", gap: 14,
-    backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1,
-    borderLeftColor: C.amber, borderLeftWidth: 3,
-    borderRadius: L.radius, paddingVertical: 12, paddingHorizontal: 16, marginVertical: 5 },
+  progressTrack: { height: 8, borderRadius: 8, backgroundColor: C.border, marginTop: SPACE.xs, overflow: "hidden" },
+  progressFill: { height: 8, borderRadius: 8, backgroundColor: C.amber },
+  libraryRow: { flexDirection: "row", alignItems: "center", gap: SPACE.s,
+    ...glassCard, borderLeftColor: C.amber, borderLeftWidth: 4,
+    borderRadius: L.radius, paddingVertical: SPACE.s, paddingHorizontal: SPACE.s, marginVertical: SPACE.xs },
   libraryIcon: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.petrol,
     alignItems: "center", justifyContent: "center" },
-  libraryPoster: { width: 40, height: 58, borderRadius: 12, backgroundColor: C.petrol },
-  libraryCount: { color: C.bone, fontSize: 18, fontWeight: "800" },
-  shortcutIcon: { color: C.amber, fontSize: 22, fontWeight: "800" },
+  libraryPoster: { width: 40, height: 56, borderRadius: 16, backgroundColor: C.petrol },
+  libraryCount: { color: C.bone, fontSize: TYPE.m, fontWeight: "900" },
+  shortcutIcon: { color: C.amber, fontSize: TYPE.l, lineHeight: 32, fontWeight: "800" },
   avatarPhoto: { width: 112, height: 112, borderRadius: 56 },
   commentImage: { width: "100%", height: 220, borderRadius: 24 },
   editBtn: { backgroundColor: C.petrol, borderColor: C.amber, borderWidth: 1,
-    borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10, marginLeft: 12 },
-  imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    borderRadius: 999, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, marginLeft: SPACE.s },
+  imageGrid: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs },
   imageCell: { width: "48%" },
-  imageThumb: { width: "100%", height: 104, borderRadius: 20, backgroundColor: C.petrol },
-  episodeRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 },
+  imageThumb: { width: "100%", height: 104, borderRadius: 24, backgroundColor: C.petrol },
+  episodeRow: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginVertical: SPACE.xs },
   episodeThumb: { width: 96, height: 56, borderRadius: 16, backgroundColor: C.petrol },
-  checkBtn: { width: 50, height: 50, borderRadius: 25, borderColor: C.amber, borderWidth: 2, backgroundColor: C.slate,
+  checkBtn: { width: 56, height: 56, borderRadius: 28, borderColor: C.amberLight, borderWidth: 1, backgroundColor: C.amber,
     alignItems: "center", justifyContent: "center" },
-  checkOn: { backgroundColor: C.amber },
-  watchCard: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 6,
-    backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1, borderRadius: L.radius,
-    padding: 12, overflow: "hidden", position: "relative" },
-  sweep: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: C.amber },
-  markCheck: { position: "absolute", top: 10, right: 10,
+  checkOn: { backgroundColor: C.amberLight },
+  watchCard: { flexDirection: "row", gap: SPACE.s, alignItems: "center", marginVertical: SPACE.xs,
+    ...glassCard, borderRadius: L.radius,
+    padding: SPACE.s, position: "relative" },
+  sweep: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: L.radius, backgroundColor: C.amber },
+  markCheck: { position: "absolute", top: SPACE.xs, right: SPACE.xs,
     alignItems: "center", justifyContent: "center" },
-  markCheckText: { color: C.onAmber, backgroundColor: C.amberLight, fontSize: 18, fontWeight: "900",
-    width: 34, height: 34, borderRadius: 17, textAlign: "center", lineHeight: 34, overflow: "hidden" },
-  watchPoster: { width: 76, height: 114, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  soonCard: { width: 120, marginRight: 14 },
+  markCheckText: { color: C.onAmber, backgroundColor: C.amberLight, fontSize: TYPE.m, fontWeight: "900",
+    width: 32, height: 32, borderRadius: 16, textAlign: "center", lineHeight: 32, overflow: "hidden" },
+  watchPoster: { width: 80, height: 120, borderRadius: 16, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
+  soonCard: { width: 120, marginRight: SPACE.s },
   soonPoster: { width: 120, height: 180, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  catBox: { backgroundColor: C.slate, borderColor: C.border, borderWidth: 1,
-    borderRadius: L.radius, padding: 12, marginVertical: 5 },
-  awardThumb: { width: 44, height: 64, borderRadius: 14, backgroundColor: C.petrol },
+  catBox: { ...glassCard, borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
+  awardThumb: { width: 48, height: 64, borderRadius: 16, backgroundColor: C.petrol },
   pillOn: { backgroundColor: C.actionOn, borderColor: C.amber },
-  genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 42,
+  genreChip: { alignSelf: "center", flexShrink: 0, minHeight: 48,
     justifyContent: "center",
     borderColor: C.border, borderWidth: 1,
-    borderRadius: L.chip, paddingHorizontal: 16, paddingVertical: 9, marginRight: 8,
+    borderRadius: L.chip, paddingHorizontal: SPACE.s, paddingVertical: SPACE.xs, marginRight: SPACE.xs,
     backgroundColor: C.card },
-  chipText: { color: C.bone, fontWeight: "800", fontSize: 15,
-    lineHeight: 20, includeFontPadding: false },
-  seasonPoster: { width: 46, height: 69, borderRadius: 14,
+  chipText: { color: C.bone, fontWeight: "800", fontSize: TYPE.s,
+    lineHeight: 16, includeFontPadding: false },
+  seasonPoster: { width: 48, height: 72, borderRadius: 16,
     backgroundColor: C.petrol, borderColor: C.border,
     borderWidth: 1 },
-  seasonCheck: { width: 44, height: 44, borderRadius: 22,
+  seasonCheck: { width: 48, height: 48, borderRadius: 24,
     borderColor: C.border, borderWidth: 2, backgroundColor: "transparent",
     alignItems: "center", justifyContent: "center" },
   episodeOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
     backgroundColor: C.coal, zIndex: 50 },
-  backdrop: { width: "100%", height: 240, backgroundColor: C.petrol, borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  backdrop: { height: 256, marginBottom: SPACE.s, backgroundColor: C.petrol, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
   shareBtn: { flex: 1, minHeight: 48, height: 48, borderRadius: 999, borderColor: C.border,
     borderWidth: 1, backgroundColor: C.card, alignItems: "center", justifyContent: "center" },
   sharePreview: { width: "100%", borderRadius: L.radius, overflow: "hidden", backgroundColor: C.slate },
   shareImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  shareShade: { flex: 1, justifyContent: "flex-end", padding: 18, gap: 6,
+  shareShade: { flex: 1, justifyContent: "flex-end", padding: SPACE.s, gap: SPACE.xs,
     backgroundColor: "rgba(5,5,8,0.45)" },
-  smallBtn: { flex: 1, minHeight: 44, borderRadius: L.chip,
+  smallBtn: { flex: 1, minHeight: 48, borderRadius: L.chip,
     borderColor: C.border,
     borderWidth: 1, backgroundColor: C.card,
     alignItems: "center", justifyContent: "center",
-    paddingHorizontal: 6 },
-  smallBtnText: { color: C.bone, fontWeight: "800", fontSize: 13, textAlign: "center" },
-  calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
+    paddingHorizontal: SPACE.xs },
+  smallBtnText: { color: C.bone, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16, textAlign: "center" },
+  calendarGrid: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.s },
   calendarCell: { width: "30%", flexGrow: 1, maxWidth: "32%" },
   calendarPoster: { width: "100%", aspectRatio: 2/3, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
-  card: { backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1,
-    borderRadius: L.radius, padding: 16, marginVertical: 6 },
-  emptyCard: { backgroundColor: C.slate, borderColor: C.borderAccent, borderWidth: 1,
-    borderRadius: L.radius, padding: 22, marginVertical: 6, alignItems: "center", gap: 10 },
-  emptyBadge: { width: 52, height: 52, borderRadius: 26, borderColor: C.amber, borderWidth: 1.5,
+  card: { ...glassCard, borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
+  emptyCard: { ...glassCard, borderRadius: L.radius, padding: SPACE.m, marginVertical: SPACE.xs, alignItems: "center", gap: SPACE.xs },
+  emptyBadge: { width: 56, height: 56, borderRadius: 28, borderColor: C.amber, borderWidth: 1.5,
     backgroundColor: C.actionOn, alignItems: "center", justifyContent: "center" },
-  emptyBadgeText: { color: C.amberLight, fontSize: 24, fontWeight: "900" },
-  calRow: { flexDirection: "row", gap: 14, alignItems: "center", marginVertical: 5,
-    backgroundColor: C.card,
-    borderColor: C.border, borderWidth: 1, borderRadius: L.radius,
-    padding: 10 },
-  calPoster: { width: 58, height: 87, borderRadius: 14, backgroundColor: C.petrol,
+  emptyBadgeText: { color: C.amberLight, fontSize: TYPE.l, lineHeight: 32, fontWeight: "900" },
+  calRow: { flexDirection: "row", gap: SPACE.s, alignItems: "center", marginVertical: SPACE.xs,
+    ...glassCard, borderRadius: L.radius, padding: SPACE.s },
+  calPoster: { width: 56, height: 80, borderRadius: 16, backgroundColor: C.petrol,
     borderColor: C.border, borderWidth: 1 },
-  finaleBadge: { position: "absolute", top: 6, left: 6, backgroundColor: "#050508d9",
-    borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  finaleText: { color: C.amberLight, fontSize: 10, fontWeight: "900", letterSpacing: 0.6 },
+  finaleBadge: { position: "absolute", top: SPACE.xs, left: SPACE.xs, backgroundColor: "#050508d9",
+    borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: SPACE.xs, paddingVertical: 0 },
+  todayHero: { height: 320, marginHorizontal: -L.pad, marginTop: SPACE.s,
+    marginBottom: SPACE.s, borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24, overflow: "hidden", backgroundColor: C.petrol },
+  todayHeroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  todayHeroShade: { flex: 1, justifyContent: "flex-end", padding: SPACE.m,
+    backgroundColor: "rgba(5,5,8,0.42)" },
+  todayHeroEyebrow: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16,
+    fontWeight: "900", letterSpacing: 1.6, textTransform: "uppercase" },
+  todayHeroTitle: { color: "#ffffff", fontSize: TYPE.l, lineHeight: 32,
+    fontWeight: "900", marginVertical: SPACE.xs },
+  todayHeroEp: { color: "#ffffff", fontSize: TYPE.m, lineHeight: 24, fontWeight: "800" },
+  heroStatCard: { ...glassCard, borderRadius: L.radius, padding: SPACE.m,
+    marginVertical: SPACE.xs, alignItems: "flex-start" },
+  finaleText: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16, fontWeight: "900", letterSpacing: 0.6 },
 }); }

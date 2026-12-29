@@ -33,6 +33,17 @@
       "expo-notifications",
       "expo-image-picker",
       "expo-apple-authentication"
-    ]
+    ],
+    "updates": {
+      "url": "https://u.expo.dev/e0904860-9a46-4a32-824a-151890b03ab5"
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "e0904860-9a46-4a32-824a-151890b03ab5"
+      }
+    }
   }
 }
