@@ -2689,6 +2689,41 @@ function releasedCapOf(info) {
       info.status !== "Ended" && info.status !== "Canceled") return null;
   return info.releasedCount;
 }
+// Zeigarnik gentil (29/12/2026): tarefa quase fechada puxa à
+// conclusão — microtexto discreto quando faltam 1-3 episódios pra
+// fechar a temporada. Sem culpa, sem urgência, sem notificação:
+// só aparece com total conhecido, temporada já começada e TODOS os
+// episódios restantes já lançados (fechar depende só de assistir;
+// se ainda há episódio por sair, "faltam X pra fechar" seria falso).
+function seasonClosingHintPure(seasonTotal, releasedInSeason, watchedInSeason) {
+  if (![seasonTotal, releasedInSeason, watchedInSeason].every(
+      (v) => typeof v === "number" && Number.isFinite(v))) return null;
+  if (seasonTotal <= 0 || watchedInSeason <= 0) return null;
+  const remaining = seasonTotal - watchedInSeason;
+  if (remaining < 1 || remaining > 3) return null;
+  if (releasedInSeason < seasonTotal) return null;
+  return remaining === 1
+    ? "Falta 1 pra fechar a temporada"
+    : `Faltam ${remaining} pra fechar a temporada`;
+}
+// Episódios já lançados dentro de uma temporada, a partir do
+// releasedCount ordinal e dos tamanhos por temporada. Sem
+// metadados completos (temporada anterior sem tamanho conhecido
+// furaria a conta), devolve null — nunca inventa número.
+function releasedInSeasonOf(info, seasonNumber, today) {
+  const norm = normalizeReleasedInfo(info, today);
+  const cap = releasedCapOf(norm);
+  if (cap === null || !seasonNumber) return null;
+  const counts = seasonCountMap(norm?.seasons);
+  if (!counts || !counts[seasonNumber]) return null;
+  let before = 0;
+  for (const sn of norm.seasons || []) {
+    if (sn.n >= seasonNumber) continue;
+    if (!(sn.count > 0)) return null;
+    before += sn.count;
+  }
+  return Math.max(0, Math.min(counts[seasonNumber].count, cap - before));
+}
 function episodeInvalidReason(e, info, meta, today, pre) {
   // Episódio que sai hoje não é "futuro" nem pode ser podado, mesmo
   // que o TMDB ainda o chame de next_episode_to_air.
@@ -3360,7 +3395,7 @@ export default function App() {
   const achQueueRef = useRef([]);
   const shareCardRef = useRef(null);
   const markingRef = useRef(null);
-  const epIndexRef = useRef({ countBySeries: {}, started: new Set(), rawStarted: new Set() });
+  const epIndexRef = useRef({ countBySeries: {}, countBySeason: {}, started: new Set(), rawStarted: new Set() });
   const usernameDirtyRef = useRef(false);
   const followingRef = useRef([]);
   const episodeDetailRef = useRef(null);
@@ -3841,6 +3876,7 @@ export default function App() {
     const entries = validEpisodeEntriesPure(myState, releasedInfo,
       titleMeta, todayLocal());
     const countBySeries = {};
+    const countBySeason = {};
     const started = new Set();
     const rawStarted = new Set();
     for (const k of Object.keys(myState)) {
@@ -3851,14 +3887,29 @@ export default function App() {
     for (const [k] of entries) {
       const id = k.split("-")[1];
       countBySeries[id] = (countBySeries[id] || 0) + 1;
+      const e = epParse(k);
+      if (e) countBySeason[e.id + "-" + e.season] =
+        (countBySeason[e.id + "-" + e.season] || 0) + 1;
       started.add(id);
     }
-    const idx = { entries, countBySeries, started, rawStarted };
+    const idx = { entries, countBySeries, countBySeason, started, rawStarted };
     epIndexRef.current = idx;
     return idx;
   }, [myState, releasedInfo, titleMeta]);
   function watchedEpisodeCount(id) {
     return epIndexRef.current.countBySeries[String(id)] || 0;
+  }
+  // Microtexto Zeigarnik da temporada em andamento (ver
+  // seasonClosingHintPure): total e lançados vêm dos metadados já
+  // carregados, assistidos do índice válido. Sem total, sem texto.
+  function seasonClosingHint(id, seasonNumber) {
+    if (!seasonNumber) return null;
+    const info = releasedInfoRef.current[id] || releasedInfo[id];
+    const total = seasonCountMap(info?.seasons)?.[seasonNumber]?.count;
+    if (!total) return null;
+    return seasonClosingHintPure(total,
+      releasedInSeasonOf(info, seasonNumber, todayLocal()),
+      epIndexRef.current.countBySeason?.[id + "-" + seasonNumber] || 0);
   }
   // Quero ver lógico: começou a ver (filme assistido, série assistida ou
   // qualquer episódio marcado), sai do Quero ver automaticamente. O
@@ -9295,6 +9346,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 : (season.episode_count>0 && watchedInSeason>=season.episode_count);
               const isOpen = openSeason===season.season_number;
               const seasonPartial = !seasonComplete && watchedInSeason > 0;
+              const closingHint = seasonClosingHint(detail.id, season.season_number);
               return (
               <View key={season.id}>
                 <View style={s.libraryRow}>
@@ -9316,6 +9368,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <View style={s.progressTrack}><View style={[s.progressFill,
                           {width: Math.min(100, Math.round(watchedInSeason/season.episode_count*100))+"%"}]} /></View>
                       ) : null}
+                      {closingHint ? <Text style={s.closingHint}>{closingHint}</Text> : null}
                     </View>
                     <Text style={s.amber}>{isOpen?"↑":"↓"}</Text>
                   </Tap>
@@ -9731,7 +9784,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:57</Text>
+        <Text style={s.brand}>● Binge Theory · v11:38</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9788,6 +9841,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 const done=watchedEpisodeCount(x.id);
                 const total=releasedInfo[x.id]?.releasedCount||done+1;
                 const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
+                const closingHint=seasonClosingHint(x.id,nextEp?.season);
                 const img=x.backdrop_path||x.poster_path;
                 return (
                 <View style={s.todayHero}>
@@ -9805,6 +9859,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <View style={{flex:1}}>
                         <Text style={[s.amber,{color:C.amberLight}]}>{done}/{total} episódios lançados</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                        {closingHint ? <Text style={[s.closingHint,{color:"#ffffff",opacity:0.85}]}>{closingHint}</Text> : null}
                       </View>
                       <ConfirmPulse signal={done}>
                       <Tap style={s.checkBtn} onPress={()=>markNextEpisode(x)}
@@ -9832,6 +9887,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     const total=isMarking ? marking.total : (releasedInfo[x.id]?.releasedCount||done+1);
                     const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
                     const nextEp = nextEpisodes[x.id];
+                    const closingHint=isMarking ? null : seasonClosingHint(x.id,nextEp?.season);
                     return (<View key={"watch"+x.id} style={s.watchCard}>
                       {isMarking && prefs.animations && (<>
                         <Animated.View pointerEvents="none" style={[s.sweep,{
@@ -9854,6 +9910,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             : "Próximo episódio para assistir"}</Text>
                         <Text style={s.amber}>{done}/{total} episódios lançados</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
+                        {closingHint ? <Text style={s.closingHint}>{closingHint}</Text> : null}
                       </Tap>
                       <ConfirmPulse on={!!isMarking}>
                       <Tap style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
@@ -11451,6 +11508,8 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   sub: { color: C.muted, fontSize: TYPE.s, lineHeight: 16, marginBottom: SPACE.s },
   body: { color: C.bone, fontSize: TYPE.s, lineHeight: 24, marginVertical: SPACE.xs },
   amber: { color: C.amber, fontSize: TYPE.s, lineHeight: 16, fontWeight: "800" },
+  // Zeigarnik gentil: microtexto discreto, muted, sem urgência.
+  closingHint: { color: C.muted, fontSize: TYPE.s, lineHeight: 16, marginTop: SPACE.xs },
   search: {
     backgroundColor: C.card, borderColor: C.borderAccent, borderWidth: 1,
     borderRadius: L.button, color: C.bone, fontSize: TYPE.m, minHeight: 56,
