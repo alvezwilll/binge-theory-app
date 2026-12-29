@@ -134,15 +134,19 @@ const THEMES = {
     onAmber: "#000000", glow: "rgba(255,255,255,0.10)",
     glass: "rgba(18,18,18,0.55)", glassSolid: "rgba(18,18,18,0.94)",
     glassBorder: "rgba(255,255,255,0.16)" },
-  pbClaro: { name: "Estúdio", desc: "Fundo de estúdio em grade · cartões redondos", dark: false,
-    bg: "studio", bgGlow: "rgba(0,0,0,0.05)", bgGlow2: "rgba(0,0,0,0.03)", pattern: "rgba(10,10,10,0.06)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
-    coal: "#fafafa", slate: "#ffffff", petrol: "#e8e8e8", teal: "#777777",
-    amber: "#111111", amberLight: "#000000", bone: "#0a0a0a", muted: "#666666",
-    card: "rgba(255,255,255,0.8)", border: "rgba(10,10,10,0.16)",
-    borderAccent: "rgba(10,10,10,0.35)", actionOn: "#e2e2e2",
-    onAmber: "#ffffff", glow: "rgba(0,0,0,0.08)",
-    glass: "rgba(255,255,255,0.6)", glassSolid: "rgba(255,255,255,0.95)",
-    glassBorder: "rgba(10,10,10,0.16)" },
+  // Technicolor substituiu o Estúdio (29/12/2026, escolha do Will):
+  // mesma chave pbClaro, então quem tinha Estúdio salvo abre direto
+  // nele, sem migração. 60% azul-noite, 30% superfície azulada com
+  // texto creme, 10% coral só em check/CTA/progresso/selo.
+  pbClaro: { name: "Technicolor", desc: "Sala escura azul-noite · impacto coral", dark: true,
+    bg: "technicolor", bgGlow: "rgba(255,90,78,0.12)", bgGlow2: "rgba(80,140,180,0.10)", pattern: "rgba(242,234,216,0.06)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
+    coal: "#101820", slate: "#16222c", petrol: "#1d2b36", teal: "#7fa3b8",
+    amber: "#ff5a4e", amberLight: "#ff8a7d", bone: "#f2ead8", muted: "#aebfc9",
+    card: "rgba(255,255,255,0.06)", border: "rgba(242,234,216,0.16)",
+    borderAccent: "rgba(255,90,78,0.42)", actionOn: "#402722",
+    onAmber: "#1a0d0b", glow: "rgba(255,90,78,0.15)",
+    glass: "rgba(23,38,49,0.55)", glassSolid: "rgba(23,38,49,0.94)",
+    glassBorder: "rgba(242,234,216,0.16)" },
   vermelho: { name: "Cortina Vermelha", desc: "Cortina com vinheta · veludo arredondado", dark: true,
     bg: "curtain", bgGlow: "rgba(229,72,77,0.14)", bgGlow2: "rgba(120,20,28,0.18)", pattern: "rgba(0,0,0,0.18)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
     coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
@@ -501,7 +505,7 @@ function ThemeBackground() {
     }
   }
   const grid = [];
-  if (T.bg === "neon" || T.bg === "studio") {
+  if (T.bg === "neon" || T.bg === "technicolor") {
     for (let i = 1; i < 8; i++) {
       grid.push(<View key={"v"+i} style={{ position: "absolute", top: 0, bottom: 0,
         left: (i * 12.5) + "%", width: 1, backgroundColor: T.pattern }} />);
@@ -7977,7 +7981,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   {t.bg === "curtain" ? [0,1,2,3].map((i)=>(
                     <View key={i} style={{position:"absolute",top:0,bottom:0,
                       left:(i*25)+"%",width:"12%",backgroundColor:t.pattern}} />)) : null}
-                  {(t.bg === "neon" || t.bg === "studio") ? [1,2,3].map((i)=>(
+                  {(t.bg === "neon" || t.bg === "technicolor") ? [1,2,3].map((i)=>(
                     <View key={i} style={{position:"absolute",top:0,bottom:0,
                       left:(i*25)+"%",width:1,backgroundColor:t.pattern}} />)) : null}
                   {t.bg === "grain" ? [12,38,64,84].map((x,i)=>(
@@ -9076,7 +9080,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:14</Text>
+        <Text style={s.brand}>● Binge Theory · v10:16</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
