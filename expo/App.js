@@ -101,61 +101,66 @@ if (Notifications) {
 // paleta Nolan, botões grandes arredondados, botões pequenos circulares.
 // Temas do Binge Theory (Configurações → Aparência). O padrão é o
 // Preto & Âmbar Cinema; os outros trocam as cores do app inteiro.
+// Regra 60-30-10 (29/12/2026, reel do Will): coal/fundo = 60%
+// principal; slate/petrol/card/glass/bone/muted = 30% secundária;
+// amber/amberLight (CTA, check, progresso, selo) = 10% impacto.
+// Glow/pattern/borda são tempero da secundária, não um segundo
+// acento — alphas baixos pra o impacto continuar raro e legível.
 const THEMES = {
   ambar: { name: "Preto & Âmbar Cinema", desc: "Cinema Vivo · glow quente, vidro em camadas", dark: true,
-    bg: "cinema", bgGlow: "rgba(232,170,80,0.34)", bgGlow2: "rgba(170,80,40,0.26)", pattern: "rgba(232,192,122,0.10)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
+    bg: "cinema", bgGlow: "rgba(232,170,80,0.20)", bgGlow2: "rgba(170,80,40,0.14)", pattern: "rgba(232,192,122,0.06)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
     coal: "#050508", slate: "#141210", petrol: "#2a2118", teal: "#8a6a3b",
-    amber: "#c9974f", amberLight: "#e8c07a", bone: "#e8e0d0", muted: "#a9b4ba",
-    card: "rgba(255,255,255,0.06)", border: "rgba(255,235,200,0.22)",
-    borderAccent: "rgba(201,151,79,0.55)", actionOn: "#3a2a16",
+    amber: "#c9974f", amberLight: "#e8c07a", bone: "#e8e0d0", muted: "#b8a894",
+    card: "rgba(255,255,255,0.06)", border: "rgba(255,235,200,0.14)",
+    borderAccent: "rgba(201,151,79,0.38)", actionOn: "#3a2a16",
     onAmber: "#1c1408", glow: "rgba(201,151,79,0.13)",
     glass: "rgba(40,30,18,0.46)", glassSolid: "rgba(28,22,16,0.92)",
-    glassBorder: "rgba(255,235,200,0.22)" },
+    glassBorder: "rgba(255,235,200,0.14)" },
   polar: { name: "Polar", desc: "Fundo claro gelado · cartões amplos e arejados", dark: false,
-    bg: "polar", bgGlow: "rgba(185,126,44,0.20)", bgGlow2: "rgba(140,180,220,0.22)", pattern: "rgba(29,23,16,0.08)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 24, pad: 24, gap: 32 },
+    bg: "polar", bgGlow: "rgba(185,126,44,0.12)", bgGlow2: "rgba(140,180,220,0.10)", pattern: "rgba(29,23,16,0.05)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 24, pad: 24, gap: 32 },
     coal: "#f4f0e8", slate: "#ffffff", petrol: "#e9e0cf", teal: "#b08a4f",
-    amber: "#8a5a12", amberLight: "#6e470c", bone: "#1d1710", muted: "#6f6455",
+    amber: "#8a5a12", amberLight: "#6e470c", bone: "#1d1710", muted: "#655847",
     card: "rgba(255,255,255,0.72)", border: "rgba(29,23,16,0.16)",
-    borderAccent: "rgba(185,126,44,0.6)", actionOn: "#f3dfba",
+    borderAccent: "rgba(185,126,44,0.42)", actionOn: "#f3dfba",
     onAmber: "#ffffff", glow: "rgba(185,126,44,0.16)",
     glass: "rgba(255,255,255,0.55)", glassSolid: "rgba(255,255,255,0.94)",
     glassBorder: "rgba(29,23,16,0.16)" },
   pbEscuro: { name: "Noir", desc: "Fundo granulado · cartões redondos, denso", dark: true,
-    bg: "grain", bgGlow: "rgba(255,255,255,0.10)", bgGlow2: "rgba(255,255,255,0.06)", pattern: "rgba(255,255,255,0.16)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
+    bg: "grain", bgGlow: "rgba(255,255,255,0.06)", bgGlow2: "rgba(255,255,255,0.04)", pattern: "rgba(255,255,255,0.08)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#000000", slate: "#111111", petrol: "#1e1e1e", teal: "#8a8a8a",
     amber: "#f5f5f5", amberLight: "#ffffff", bone: "#ffffff", muted: "#a8a8a8",
-    card: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.24)",
-    borderAccent: "rgba(255,255,255,0.6)", actionOn: "#2c2c2c",
+    card: "rgba(255,255,255,0.07)", border: "rgba(255,255,255,0.16)",
+    borderAccent: "rgba(255,255,255,0.45)", actionOn: "#2c2c2c",
     onAmber: "#000000", glow: "rgba(255,255,255,0.10)",
     glass: "rgba(18,18,18,0.55)", glassSolid: "rgba(18,18,18,0.94)",
-    glassBorder: "rgba(255,255,255,0.24)" },
+    glassBorder: "rgba(255,255,255,0.16)" },
   pbClaro: { name: "Estúdio", desc: "Fundo de estúdio em grade · cartões redondos", dark: false,
-    bg: "studio", bgGlow: "rgba(0,0,0,0.07)", bgGlow2: "rgba(0,0,0,0.05)", pattern: "rgba(10,10,10,0.09)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
+    bg: "studio", bgGlow: "rgba(0,0,0,0.05)", bgGlow2: "rgba(0,0,0,0.03)", pattern: "rgba(10,10,10,0.06)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#fafafa", slate: "#ffffff", petrol: "#e8e8e8", teal: "#777777",
     amber: "#111111", amberLight: "#000000", bone: "#0a0a0a", muted: "#666666",
     card: "rgba(255,255,255,0.8)", border: "rgba(10,10,10,0.16)",
-    borderAccent: "rgba(10,10,10,0.55)", actionOn: "#e2e2e2",
+    borderAccent: "rgba(10,10,10,0.35)", actionOn: "#e2e2e2",
     onAmber: "#ffffff", glow: "rgba(0,0,0,0.08)",
     glass: "rgba(255,255,255,0.6)", glassSolid: "rgba(255,255,255,0.95)",
     glassBorder: "rgba(10,10,10,0.16)" },
   vermelho: { name: "Cortina Vermelha", desc: "Cortina com vinheta · veludo arredondado", dark: true,
-    bg: "curtain", bgGlow: "rgba(229,72,77,0.22)", bgGlow2: "rgba(120,20,28,0.30)", pattern: "rgba(0,0,0,0.28)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
+    bg: "curtain", bgGlow: "rgba(229,72,77,0.14)", bgGlow2: "rgba(120,20,28,0.18)", pattern: "rgba(0,0,0,0.18)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 32 },
     coal: "#120405", slate: "#1e0a0c", petrol: "#351116", teal: "#a04a50",
     amber: "#ff6b6f", amberLight: "#ffb3b5", bone: "#f8e9e9", muted: "#c9a6a6",
-    card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.22)",
-    borderAccent: "rgba(229,72,77,0.6)", actionOn: "#47161b",
+    card: "rgba(255,255,255,0.06)", border: "rgba(255,205,205,0.16)",
+    borderAccent: "rgba(229,72,77,0.42)", actionOn: "#47161b",
     onAmber: "#2a0508", glow: "rgba(229,72,77,0.16)",
     glass: "rgba(34,10,12,0.55)", glassSolid: "rgba(34,10,12,0.94)",
-    glassBorder: "rgba(255,205,205,0.22)" },
+    glassBorder: "rgba(255,205,205,0.16)" },
   verde: { name: "Neon da Madrugada", desc: "Grade neon brilhante · chips redondos", dark: true,
-    bg: "neon", bgGlow: "rgba(47,224,122,0.20)", bgGlow2: "rgba(20,180,160,0.14)", pattern: "rgba(47,224,122,0.14)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
+    bg: "neon", bgGlow: "rgba(47,224,122,0.12)", bgGlow2: "rgba(20,180,160,0.08)", pattern: "rgba(47,224,122,0.08)", layout: { radius: 24, chip: 999, button: 999, dock: 999, poster: 16, pad: 16, gap: 24 },
     coal: "#03110a", slate: "#071a10", petrol: "#0d2b1a", teal: "#3f9e68",
     amber: "#2fe07a", amberLight: "#7dffb0", bone: "#e6fff0", muted: "#9fc7ae",
-    card: "rgba(255,255,255,0.06)", border: "rgba(190,255,215,0.22)",
-    borderAccent: "rgba(47,224,122,0.6)", actionOn: "#0f3d24",
+    card: "rgba(255,255,255,0.06)", border: "rgba(190,255,215,0.16)",
+    borderAccent: "rgba(47,224,122,0.42)", actionOn: "#0f3d24",
     onAmber: "#04150a", glow: "rgba(47,224,122,0.15)",
     glass: "rgba(6,26,15,0.55)", glassSolid: "rgba(6,26,15,0.94)",
-    glassBorder: "rgba(190,255,215,0.22)" },
+    glassBorder: "rgba(190,255,215,0.16)" },
 };
 const DEFAULT_PREFS = { theme: "ambar", ratingScale: 5, ratingSymbol: "star",
   animations: true, hideSpoilers: true, originalTitles: false,
@@ -9071,7 +9076,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:06</Text>
+        <Text style={s.brand}>● Binge Theory · v10:14</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -10693,7 +10698,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   button: 999, dock: 999, poster: 16, pad: 16, gap: 32 };
   // Vidro em camadas: translúcido sobre o glow/backdrop, borda
   // luminosa do tema e sombra — substitui o cartão opaco.
-  const glassCard = { backgroundColor: C.glass, borderColor: C.borderAccent,
+  const glassCard = { backgroundColor: C.glass, borderColor: C.glassBorder,
     borderWidth: 1, shadowColor: "#000", shadowOpacity: 0.35,
     shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 6 };
   return StyleSheet.create({
