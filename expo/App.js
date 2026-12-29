@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator, Alert, Animated, Easing, FlatList, Image, Linking, PanResponder, Platform, Pressable, SafeAreaView, Share,
+  Alert, Animated, Easing, FlatList, Image, Linking, PanResponder, Platform, Pressable, SafeAreaView, Share,
   ScrollView, SectionList, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -2005,6 +2005,149 @@ function Tap({ style, children, ...rest }) {
       {children}
     </Pressable>);
 }
+// ===== Componentes Cinema Vivo (29/12/2026, pacote aprovado) =====
+// Skeleton, stepper e segmented em JS puro, vidro do tema atual
+// (CURRENT_THEME, como Glass/PosterImage), grade de 8, fontes 13/16.
+let ANIMATIONS_ON = true;
+// Pulso de opacidade do skeleton; sem animações nas preferências,
+// fica estático. Loop parado no unmount (some com os dados/erro,
+// na mesma condição em que o spinner aparecia).
+function SkeletonPulse({ style, children }) {
+  const anim = useRef(new Animated.Value(0.45)).current;
+  useEffect(() => {
+    if (!ANIMATIONS_ON) { anim.setValue(0.6); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(anim, { toValue: 0.9, duration: 700,
+        useNativeDriver: true }),
+      Animated.timing(anim, { toValue: 0.45, duration: 700,
+        useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [anim]);
+  return (<Animated.View pointerEvents="none"
+    style={[{ opacity: anim }, style]}>{children}</Animated.View>);
+}
+function skelBlock(T, extra) {
+  return { backgroundColor: T.glass, borderColor: T.glassBorder,
+    borderWidth: 1, ...extra };
+}
+// Silhueta de grade de pôsteres (Buscar, filtro, coleção).
+function SkeletonPosters({ count = 6 }) {
+  const T = CURRENT_THEME;
+  const L = T.layout || {};
+  return (<SkeletonPulse style={{ flexDirection: "row", flexWrap: "wrap" }}>
+    {Array.from({ length: count }).map((_, i) => (
+      <View key={i} style={{ width: "31%", margin: "1.1%" }}>
+        <View style={skelBlock(T, { height: 150,
+          borderRadius: L.poster || 16 })} />
+        <View style={skelBlock(T, { height: 16, borderRadius: 8,
+          marginTop: SPACE.xs })} />
+        <View style={skelBlock(T, { height: 16, width: "56%",
+          borderRadius: 8, marginTop: SPACE.xs })} />
+      </View>))}
+  </SkeletonPulse>);
+}
+// Silhueta de linhas com miniatura (Ver tudo, usuários).
+function SkeletonRows({ count = 5, thumbW = 76, thumbH = 114,
+    thumbRadius = 16 }) {
+  const T = CURRENT_THEME;
+  const L = T.layout || {};
+  return (<SkeletonPulse>
+    {Array.from({ length: count }).map((_, i) => (
+      <View key={i} style={skelBlock(T, { flexDirection: "row",
+        gap: SPACE.s, alignItems: "center",
+        borderRadius: L.radius || 24, padding: SPACE.s,
+        marginVertical: SPACE.xs })}>
+        <View style={skelBlock(T, { width: thumbW, height: thumbH,
+          borderRadius: thumbRadius })} />
+        <View style={{ flex: 1, gap: SPACE.xs }}>
+          <View style={skelBlock(T, { height: 16, borderRadius: 8 })} />
+          <View style={skelBlock(T, { height: 16, width: "64%",
+            borderRadius: 8 })} />
+          <View style={skelBlock(T, { height: 16, width: "40%",
+            borderRadius: 8 })} />
+        </View>
+      </View>))}
+  </SkeletonPulse>);
+}
+// Silhueta de linhas de texto (ferramentas de dados).
+function SkeletonLines({ count = 3 }) {
+  const T = CURRENT_THEME;
+  return (<SkeletonPulse style={{ gap: SPACE.xs,
+      marginVertical: SPACE.xs }}>
+    {Array.from({ length: count }).map((_, i) => (
+      <View key={i} style={skelBlock(T, { height: 16, borderRadius: 8,
+        width: i === count - 1 ? "56%" : "100%" })} />))}
+  </SkeletonPulse>);
+}
+// Stepper − valor + de vidro com borda âmbar. value null/"" é o
+// estado vazio (ex.: ano sem limite): o primeiro toque parte de
+// emptyValue. Segurar pula longStep (ano: 10) sem disparar o toque.
+function clampStep(value, delta, min, max) {
+  return Math.max(min, Math.min(max, value + delta));
+}
+function Stepper({ value, emptyValue, display, onChange, min = 0,
+    max = 999, step = 1, longStep, style, accessibilityLabel }) {
+  const T = CURRENT_THEME;
+  const longAtRef = useRef(0);
+  const empty = value === null || value === undefined || value === "";
+  const atMin = !empty && value <= min;
+  const atMax = !empty && value >= max;
+  const move = (dir, big) => {
+    const base = empty ? emptyValue : value;
+    if (base === null || base === undefined) return;
+    const next = empty ? clampStep(base, 0, min, max)
+      : clampStep(base, dir * (big && longStep ? longStep : step),
+          min, max);
+    if (next !== value) onChange(next);
+  };
+  const btn = (dir, glyph, disabled, label) => (
+    <Tap disabled={disabled} accessibilityLabel={label}
+      style={{ width: 48, height: 48, borderRadius: 24,
+        alignItems: "center", justifyContent: "center",
+        backgroundColor: T.glass, borderColor: T.borderAccent,
+        borderWidth: 1, opacity: disabled ? 0.35 : 1 }}
+      onLongPress={() => { longAtRef.current = Date.now();
+        move(dir, true); }}
+      onPress={() => {
+        if (Date.now() - longAtRef.current < 600) return;
+        move(dir, false);
+      }}>
+      <Text style={{ color: T.amber, fontSize: TYPE.m,
+        fontWeight: "900", lineHeight: 16 }}>{glyph}</Text>
+    </Tap>);
+  return (<View style={[{ flexDirection: "row", alignItems: "center",
+        gap: SPACE.xs }, style]} accessibilityLabel={accessibilityLabel}>
+    {btn(-1, "−", atMin, "Diminuir")}
+    {display}
+    {btn(1, "+", atMax, "Aumentar")}
+  </View>);
+}
+// Segmented de vidro: container translúcido, selecionado âmbar.
+// Só visual — estado/comportamento continuam os de cada tela.
+function Segmented({ options, value, onChange, style }) {
+  const T = CURRENT_THEME;
+  return (<View style={[{ flexDirection: "row", gap: 4, padding: 4,
+        borderRadius: 999, backgroundColor: T.glass,
+        borderColor: T.glassBorder, borderWidth: 1 }, style]}>
+    {options.map(([v, label]) => {
+      const on = value === v;
+      return (<Tap key={String(v)} onPress={() => onChange(v)}
+        accessibilityLabel={label}
+        style={{ flex: 1, minHeight: 40, borderRadius: 999,
+          alignItems: "center", justifyContent: "center",
+          paddingHorizontal: SPACE.xs, paddingVertical: SPACE.xs,
+          backgroundColor: on ? T.amber : "transparent",
+          borderColor: on ? T.amber : "transparent", borderWidth: 1 }}>
+        <Text style={{ color: on ? T.onAmber : T.bone,
+          fontSize: TYPE.s, lineHeight: 16, fontWeight: "800",
+          textAlign: "center" }}>{label}</Text>
+      </Tap>);
+    })}
+  </View>);
+}
+
 // Pôster com fallback de verdade: se a imagem falhar ao carregar
 // (URL morta/sem rede), mostra o título em vez de retângulo em branco.
 function PosterImage({ uri, style, title, textStyle }) {
@@ -2611,6 +2754,7 @@ export default function App() {
   const [prefs, setPrefs] = useState(DEFAULT_PREFS);
   const C = THEMES[prefs.theme] || THEMES.ambar;
   CURRENT_THEME = C;
+  ANIMATIONS_ON = prefs.animations !== false;
   const s = useMemo(() => makeStyles(C), [prefs.theme]);
   const [settingsPage, setSettingsPage] = useState(null);
   const [sectionPage, setSectionPage] = useState(null);
@@ -2770,6 +2914,31 @@ export default function App() {
   const [achBanner, setAchBanner] = useState(null);
   const [sealAch, setSealAch] = useState(null);
   const [achDates, setAchDates] = useState({});
+  // Toast de vidro global (29/12/2026): sucesso/info/validação leve
+  // sem bloquear a tela — substitui o Alert nesses casos. Alert
+  // nativo fica só para destrutivo/escolha/erro que exige decisão.
+  // Um toast por vez: o novo substitui o anterior e reinicia o timer.
+  const [toast, setToast] = useState(null);
+  const toastAnim = useRef(new Animated.Value(0)).current;
+  const toastTimerRef = useRef(null);
+  function showToast(title, body) {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ title: String(title || ""), body: body ? String(body) : "" });
+    toastAnim.stopAnimation();
+    Animated.timing(toastAnim, { toValue: 1,
+      duration: prefs.animations ? 220 : 0, useNativeDriver: true }).start();
+    // ~2,5s; texto mais longo ganha tempo de leitura (teto 4,5s).
+    const hold = Math.min(4500,
+      2500 + Math.max(0, String(body || "").length - 60) * 15);
+    toastTimerRef.current = setTimeout(() => {
+      Animated.timing(toastAnim, { toValue: 0,
+        duration: prefs.animations ? 200 : 0, useNativeDriver: true })
+        .start(({ finished }) => { if (finished) setToast(null); });
+    }, hold);
+  }
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+  }, []);
   // Voltar arrastando da borda esquerda para a direita (swipe-back).
   // Só captura gesto horizontal que começa na borda (x < 28), para não
   // brigar com a rolagem vertical nem com os carrosséis horizontais.
@@ -3612,7 +3781,7 @@ export default function App() {
   }
   function reportContent(kind, target) {
     if (!session?.access_token) {
-      Alert.alert("Entre na sua conta", "Para denunciar conteúdo, entre na sua conta primeiro.");
+      showToast("Entre na sua conta", "Para denunciar conteúdo, entre na sua conta primeiro.");
       return;
     }
     Alert.alert("Denunciar",
@@ -3640,7 +3809,7 @@ export default function App() {
                 reason: "conteudo_ofensivo" }) });
             serverOk = rr.ok;
           } catch (e) {}
-          Alert.alert(serverOk ? "Denúncia enviada" : "Conteúdo ocultado",
+          showToast(serverOk ? "Denúncia enviada" : "Conteúdo ocultado",
             serverOk
               ? "Obrigado. O conteúdo foi ocultado para você e será analisado em até 24 horas."
               : "O conteúdo foi ocultado neste aparelho, mas o servidor não confirmou a denúncia. Tente de novo mais tarde.");
@@ -3649,7 +3818,7 @@ export default function App() {
   function blockUser(userId, name) {
     if (!userId) return;
     if (!session?.access_token) {
-      Alert.alert("Entre na sua conta", "Para bloquear um usuário, entre na sua conta primeiro.");
+      showToast("Entre na sua conta", "Para bloquear um usuário, entre na sua conta primeiro.");
       return;
     }
     Alert.alert("Bloquear usuário",
@@ -3676,7 +3845,7 @@ export default function App() {
                 Authorization: `Bearer ${session.access_token}` } }).catch(() => {});
             setFollowing((prev) => prev.filter((x) => x !== userId));
           } catch (e) {}
-          Alert.alert("Usuário bloqueado",
+          showToast("Usuário bloqueado",
             serverOk ? "O conteúdo dele não aparece mais para você."
               : "Ele está bloqueado neste aparelho; o servidor não confirmou ainda.");
         } }]);
@@ -3703,7 +3872,7 @@ export default function App() {
               Prefer: "return=representation" } });
         if (!r.ok) throw new Error("blocks " + r.status);
       } catch (e) {
-        Alert.alert("Desbloqueio neste aparelho",
+        showToast("Desbloqueio neste aparelho",
           "O servidor não confirmou ainda, mas o desbloqueio ficou registrado e não volta atrás no próximo sync.");
       }
     }
@@ -3910,7 +4079,7 @@ export default function App() {
             body: JSON.stringify({ name: l.name, is_public: isPublic }) })
           .catch(() => null);
         if (!pr?.ok) {
-          Alert.alert("Lista não sincronizou",
+          showToast("Lista não sincronizou",
             "Não consegui confirmar a privacidade/nome da lista no servidor. Confira a conexão e tente de novo.");
           row = { ...row }; // mantém o estado real do servidor abaixo
         } else row = { ...row, name: l.name, is_public: isPublic };
@@ -4108,7 +4277,7 @@ export default function App() {
           body: JSON.stringify(body) });
         if (r.ok) { usernameDirtyRef.current = false; return true; }
         if (r.status === 409 && p.username) {
-          Alert.alert("@ já em uso",
+          showToast("@ já em uso",
             "Esse @ do Binge Theory já pertence a outra conta. Escolha outro em Editar perfil.");
           return false;
         }
@@ -4813,7 +4982,7 @@ export default function App() {
       if (ep.air_date && !episodeAirReleased(ep.air_date,
           releasedInfoRef.current[series.id]?.networks, todayLocal())) {
         markingRef.current = null; setMarking(null);
-        Alert.alert("Ainda não lançou",
+        showToast("Ainda não lançou",
           `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}.`);
         return false;
       }
@@ -4919,11 +5088,11 @@ export default function App() {
         }
       }
       markingRef.current = null; setMarking(null);
-      Alert.alert("Tudo assistido 🎬",
+      showToast("Tudo assistido 🎬",
         `Você já assistiu todos os episódios lançados de ${series.title || d.name}.`);
     } catch (e) {
       markingRef.current = null; setMarking(null);
-      Alert.alert("Não consegui marcar", "Confira sua conexão e tente de novo.");
+      showToast("Não consegui marcar", "Confira sua conexão e tente de novo.");
     }
   }
   // Página da coleção: o proxy não libera /collection, então buscamos os
@@ -4977,20 +5146,20 @@ export default function App() {
   }
   function shareOnX(text) {
     Linking.openURL("https://x.com/intent/post?text=" + encodeURIComponent(text))
-      .catch(() => Alert.alert("X", "Não consegui abrir o X neste aparelho."));
+      .catch(() => showToast("X", "Não consegui abrir o X neste aparelho."));
   }
   // Foto de perfil da galeria; tenta subir para a conta (bucket avatars) e,
   // se o storage ainda não existir, mantém no aparelho sem quebrar nada.
   async function pickProfilePhoto() {
     try {
       if (!ImagePicker) {
-        Alert.alert("Foto de perfil",
+        showToast("Foto de perfil",
           "O seletor de fotos não carregou nesta versão. Atualize o app pelo TestFlight e tente de novo.");
         return;
       }
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Permissão negada",
+        showToast("Permissão negada",
           "Ative o acesso às fotos em Ajustes → Binge Theory → Fotos para escolher sua foto de perfil.");
         return;
       }
@@ -5021,7 +5190,7 @@ export default function App() {
           }
         } catch (e) {}
       }
-      Alert.alert("Foto de perfil atualizada 📷",
+      showToast("Foto de perfil atualizada 📷",
         synced ? "Sua foto já aparece no perfil e está salva na sua conta."
           : "Sua foto já aparece no perfil neste aparelho. Para sincronizar na conta, o passo do SQL da foto precisa estar rodado no Supabase.");
     } catch (e) {
@@ -5144,12 +5313,12 @@ export default function App() {
   }, [detail]);
   async function ativarNotificacoes() {
     if (!Notifications) {
-      Alert.alert("Notificações", "Push de verdade só no app instalável. No Expo Go os avisos ficam dentro do Perfil.");
+      showToast("Notificações", "Push de verdade só no app instalável. No Expo Go os avisos ficam dentro do Perfil.");
       return false;
     }
     const { status } = await Notifications.requestPermissionsAsync();
     if (status !== "granted") {
-      Alert.alert("Notificações", "Permissão negada. Ative nas definições do iPhone para receber avisos de episódios.");
+      showToast("Notificações", "Permissão negada. Ative nas definições do iPhone para receber avisos de episódios.");
       return false;
     }
     await Notifications.cancelAllScheduledNotificationsAsync();
@@ -5165,7 +5334,7 @@ export default function App() {
         n++;
       }
     }
-    Alert.alert("Notificações ativadas", n
+    showToast("Notificações ativadas", n
       ? `${n} aviso(s) agendado(s) para os próximos episódios das suas séries.`
       : "Permissão dada. Assim que houver episódio novo das suas séries, o aviso é agendado aqui.");
     return true;
@@ -5541,7 +5710,7 @@ export default function App() {
       loadFollowCounts();
     } catch (err) {
       applyDelta(wasFollowing); // reverte sobre o estado atual, sem snapshot velho
-      Alert.alert("Não consegui atualizar",
+      showToast("Não consegui atualizar",
         "O seguir/deixar de seguir não foi confirmado no servidor. Confira a conexão e tente de novo.");
     } finally { followBusyRef.current.delete(u.id); }
   }
@@ -5614,9 +5783,9 @@ export default function App() {
     }
   }
   async function createList() {
-    if (!newList.trim()) { Alert.alert("Nome da lista", "Escreva um nome para a lista primeiro."); return; }
+    if (!newList.trim()) { showToast("Nome da lista", "Escreva um nome para a lista primeiro."); return; }
     if (lists.some((l) => l.name.toLowerCase() === newList.trim().toLowerCase())) {
-      Alert.alert("Lista já existe", "Você já tem uma lista com esse nome."); return;
+      showToast("Lista já existe", "Você já tem uma lista com esse nome."); return;
     }
     const next = [...lists, { name: newList.trim(), items: [], is_public: true }];
     commitState(withAlive(myStateRef.current, "list:" + newList.trim()), []);
@@ -5672,7 +5841,7 @@ export default function App() {
     const released = eps.filter((ep) =>
       episodeAirReleased(ep.air_date, detail.networks, today));
     if (!released.length) {
-      Alert.alert("Nada para marcar",
+      showToast("Nada para marcar",
         `A temporada ${season.season_number} ainda não tem episódios lançados.`);
       return;
     }
@@ -5885,7 +6054,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     } else if (seq === detailSeqRef.current) setEpisodes([]);
     } catch (e) {
       if (seq === detailSeqRef.current)
-        Alert.alert("Não consegui abrir",
+        showToast("Não consegui abrir",
           "O catálogo não respondeu agora. Confira sua conexão e toque de novo.");
     } finally { if (seq === detailSeqRef.current) setLoading(false); }
   }
@@ -5985,7 +6154,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         ? { ...prev, loading: false }
         : { items: [], total: 0, page: pg, loading: false,
             summary: filterSummary(f), type: f.type, error: true });
-      Alert.alert("Sem conexão", "Não consegui aplicar o filtro agora. Tente de novo.");
+      showToast("Sem conexão", "Não consegui aplicar o filtro agora. Tente de novo.");
     }
   }
   function renderFilterSheet() {
@@ -6002,13 +6171,33 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       <Text style={[s.h2, { textAlign: "left", marginTop: 22, marginBottom: 10 }]}>{title}</Text>
       <View style={s.row}>{children}</View>
     </>);
-    const yearInput = (key, ph) => (
-      <TextInput style={[s.searchInput, { flex: 1, minHeight: 48,
-          borderColor: C.border, borderWidth: 1, borderRadius: 999,
-          backgroundColor: C.card, paddingHorizontal: 16, textAlign: "center" }]}
-        placeholder={ph} placeholderTextColor={C.muted} value={f[key]}
-        keyboardType="number-pad" maxLength={4}
-        onChangeText={(t) => set({ [key]: t.replace(/[^0-9]/g, "") })} />);
+    // Ano com stepper −/+ (segurar pula 10) e campo editável no
+    // meio: vazio continua sendo "sem limite" e digitar continua
+    // valendo; o stepper respeita 1900 até ano atual + 2.
+    const yearNow = new Date().getFullYear();
+    const yearStepper = (key, label, ph) => {
+      const raw = f[key];
+      const num = raw === "" ? null : parseInt(raw, 10);
+      return (
+        <View style={[s.row, { alignItems: "center", flexWrap: "nowrap",
+            marginVertical: SPACE.xs }]}>
+          <Text style={[s.amber, { width: 40 }]}>{label}</Text>
+          <Stepper style={{ flex: 1 }} value={num} emptyValue={yearNow}
+            min={1900} max={yearNow + 2} step={1} longStep={10}
+            accessibilityLabel={`Ano ${label.toLowerCase()}`}
+            onChange={(v) => set({ [key]: String(v) })}
+            display={(
+              <TextInput style={{ flex: 1, minHeight: 48,
+                  borderColor: C.border, borderWidth: 1,
+                  borderRadius: 999, backgroundColor: C.card,
+                  paddingHorizontal: SPACE.s, textAlign: "center",
+                  color: C.bone, fontSize: TYPE.m, fontWeight: "800" }}
+                placeholder={ph} placeholderTextColor={C.muted}
+                value={raw} keyboardType="number-pad" maxLength={4}
+                onChangeText={(t) =>
+                  set({ [key]: t.replace(/[^0-9]/g, "") })} />)} />
+        </View>);
+    };
     return (
       <View style={s.episodeOverlay} {...swipeBack(() => setFilterOpen(false)).panHandlers}>
         <ThemeBackground />
@@ -6026,12 +6215,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <Text style={[s.sub, { textAlign: "center" }]}>
             Monte o filtro e toque em Filtrar — o catálogo responde na hora.
           </Text>
-          <Section title="Tipo">
-            <Chip on={f.type === "tv"} label="Séries"
-              onPress={() => set({ type: "tv", genres: [] })} />
-            <Chip on={f.type === "movie"} label="Filmes"
-              onPress={() => set({ type: "movie", genres: [], status: null })} />
-          </Section>
+          <Text style={[s.h2, { textAlign: "left", marginTop: 22, marginBottom: 10 }]}>Tipo</Text>
+          <Segmented options={[["tv","Séries"],["movie","Filmes"]]}
+            value={f.type}
+            onChange={(v) => v === "tv"
+              ? set({ type: "tv", genres: [] })
+              : set({ type: "movie", genres: [], status: null })} />
           <Section title="Gêneros">
             {FILTER_GENRES[f.type].map(([id, label]) => (
               <Chip key={id} on={f.genres.includes(id)} label={label}
@@ -6053,11 +6242,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             </Section>) : null}
           <Text style={[s.h2, { textAlign: "left", marginTop: 22, marginBottom: 10 }]}>
             Ano de lançamento</Text>
-          <View style={[s.row, { alignItems: "center" }]}>
-            {yearInput("yearFrom", "De (ex.: 2020)")}
-            <Text style={s.amber}>→</Text>
-            {yearInput("yearTo", "Até (ex.: 2026)")}
-          </View>
+          {yearStepper("yearFrom", "De", "ex.: 2020")}
+          {yearStepper("yearTo", "Até", "ex.: 2026")}
+          <Text style={s.sub}>
+            Toque em −/+ para ajustar o ano (segurar pula 10) ou digite.
+            Vazio = sem limite.
+          </Text>
           <Section title="Avaliação mínima">
             <Chip on={!f.minRating} label="Qualquer" onPress={() => set({ minRating: 0 })} />
             {[6, 7, 7.5, 8, 8.5, 9].map((v) => (
@@ -6128,7 +6318,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               ? ` · ${fr.total.toLocaleString("pt-BR")} no catálogo` : ""}
           </Text>
           {fr.loading && !fr.items.length
-            ? <ActivityIndicator color={C.amber} size="large" />
+            ? <SkeletonPosters count={9} />
             : fr.items.length === 0
               ? <Text style={[s.body, { textAlign: "center" }]}>
                   {fr.error ? "Não consegui carregar agora. Volte e tente de novo."
@@ -6190,7 +6380,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       : " · dos mais recentes aos mais antigos")}
             </Text>
             {sectionPage.loading
-              ? <ActivityIndicator color={C.amber} size="large" /> : null}
+              ? <SkeletonRows count={5} /> : null}
             {(sectionPage.allItems || []).map((x) => {
               const d = x.release_date || x.first_air_date || "";
               const mmYyyy = d ? d.slice(5,7) + "/" + d.slice(0,4) : "";
@@ -6587,7 +6777,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       achFilter === "desbloqueadas" ? a.unlocked : !a.unlocked);
     const openAch = (a) => {
       if (a.secret && !a.unlocked) {
-        Alert.alert("Conquista secreta 🤫",
+        showToast("Conquista secreta 🤫",
           "Esta medalha só se revela quando você desbloquear. Continue assistindo — ela está de olho em você.");
         return;
       }
@@ -6620,14 +6810,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 : `Faltam ${all.length - done} medalhas — algumas são secretas e só aparecem quando você menos espera.`}
             </Text>
           </View>
-          <View style={[s.row, { justifyContent: "center" }]}>
-            {[["todas", "Todas"], ["desbloqueadas", "Desbloqueadas"],
-              ["progresso", "Em progresso"]].map(([v, label]) => (
-              <Tap key={v} style={[s.genreChip, achFilter === v && s.pillOn]}
-                onPress={() => setAchFilter(v)}>
-                <Text style={s.chipText}>{label}</Text>
-              </Tap>))}
-          </View>
+          <Segmented
+            options={[["todas","Todas"],["desbloqueadas","Desbloqueadas"],
+              ["progresso","Em progresso"]]}
+            value={achFilter} onChange={setAchFilter} />
           {shown.length === 0
             ? <Text style={[s.body, { textAlign: "center" }]}>
                 Nada aqui ainda — assista, avalie e comente para encher a vitrine.</Text>
@@ -7103,7 +7289,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>✕</Text></Glass>
             </Tap>
           </View>
-          {dataBusy ? <><ActivityIndicator color={C.amber} size="large" />
+          {dataBusy ? <><SkeletonLines count={3} />
             <Text style={[s.body,{textAlign:"center"}]}>{dataBusy}</Text></> : null}
           {dataMsg ? <Text style={s.body}>{dataMsg}</Text> : null}
 
@@ -7261,13 +7447,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               busque a série, marque até a temporada que você já viu — ou
               filme assistido/quero ver direto da lista.
             </Text>
-            <View style={s.row}>
-              {[["tv","Séries"],["movie","Filmes"]].map(([v,label]) => (
-                <Tap key={v} style={[s.genreChip, rebuildType === v && s.pillOn]}
-                  onPress={() => { setRebuildType(v); setRebuildResults([]); setRebuildPick(null); }}>
-                  <Text style={s.chipText}>{label}</Text>
-                </Tap>))}
-            </View>
+            <Segmented options={[["tv","Séries"],["movie","Filmes"]]}
+              value={rebuildType}
+              onChange={(v) => { setRebuildType(v);
+                setRebuildResults([]); setRebuildPick(null); }} />
             <TextInput style={s.input} placeholder="Buscar título…"
               placeholderTextColor={C.muted} value={rebuildQuery}
               onChangeText={setRebuildQuery} onSubmitEditing={runRebuildSearch}
@@ -7575,7 +7758,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 await AsyncStorage.multiRemove(["binge_award_media",
                   "binge_title_meta", "binge_released_info",
                   "binge_next_episodes"]).catch(() => {});
-                Alert.alert("Cache limpo", "Pôsteres, metadados e calendário serão buscados de novo.");
+                showToast("Cache limpo", "Pôsteres, metadados e calendário serão buscados de novo.");
                 loadCalendar(true);
               }}>
               <Text style={s.bigGhostText}>Limpar cache (pôsteres e metadados)</Text>
@@ -7686,6 +7869,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     );
   }
 
+  // Toast renderizado nos três returns (login, detalhe, principal),
+  // sempre por cima (zIndex) e sem capturar toque (pointerEvents none).
+  const toastNode = toast ? (
+    <Animated.View pointerEvents="none"
+      style={[s.toastWrap, { opacity: toastAnim,
+        transform: [{ translateY: toastAnim.interpolate(
+          { inputRange: [0, 1], outputRange: [16, 0] }) }] }]}>
+      <Glass style={s.toastCard} pointerEvents="none">
+        <Text style={s.toastTitle}>{toast.title}</Text>
+        {toast.body ? <Text style={s.toastBody}>{toast.body}</Text> : null}
+      </Glass>
+    </Animated.View>) : null;
+
   // Página de login: quem abre sem conta vê a entrada primeiro
   // (Apple, Google, email) ou explora sem conta.
   if (onboardStep === null && authReady && !session && (showLogin || !guestOk)) {
@@ -7750,6 +7946,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             <Text style={s.amber} onPress={() => Linking.openURL(PRIVACY_URL)}>Política de Privacidade</Text>.
           </Text>
         </ScrollView>
+        {toastNode}
       </SafeAreaView>
     );
   }
@@ -7796,7 +7993,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   return (
                 <Tap style={[s.smallBtn, inWant && s.actionOn]}
                   onPress={() => started
-                    ? Alert.alert("Já saiu do Quero ver 🎬",
+                    ? showToast("Já saiu do Quero ver 🎬",
                         "Como você já começou, este título saiu do Quero ver automaticamente. Se desmarcar tudo, ele volta para lá.")
                     : toggleSaved(detail)}>
                   <Text style={s.smallBtnText}>{started ? "▶ Começou" : inWant ? "✓ Quero ver" : "＋ Quero ver"}</Text>
@@ -7848,7 +8045,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     const search = PROVIDER_SEARCH[w.id];
                     const url = search ? search + encodeURIComponent(title) : w.link;
                     if (url) Linking.openURL(url);
-                    else Alert.alert(w.name, "Sem link direto para este provedor na sua região.");
+                    else showToast(w.name, "Sem link direto para este provedor na sua região.");
                   }}
                   style={{width:96,alignItems:"center",gap:6,paddingVertical:10,
                     paddingHorizontal:6,borderRadius:C.layout.radius,
@@ -7928,7 +8125,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               {(showAllImages ? detail.images : detail.images.slice(0,2)).map((im,i)=>(
                 <Tap key={i} style={s.imageCell}
                   onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${im.file_path}`});
-                    Alert.alert("Capa atualizada 🎬","Esta imagem agora é a capa do seu perfil."); }}
+                    showToast("Capa atualizada 🎬","Esta imagem agora é a capa do seu perfil."); }}
                   onLongPress={()=>Linking.openURL(`https://image.tmdb.org/t/p/original${im.file_path}`)}>
                   <Image source={{uri:`https://image.tmdb.org/t/p/w342${im.file_path}`}} style={s.imageThumb} />
                 </Tap>))}
@@ -8015,7 +8212,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Tap key={f} onPress={async()=>{
                           if (!episodeAirReleased(ep.air_date,
                               detail.networks, todayLocal())) {
-                            Alert.alert("Ainda não lançou",
+                            showToast("Ainda não lançou",
                               "Sentimento é para depois de assistir — este episódio ainda não saiu.");
                             return;
                           }
@@ -8074,7 +8271,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               [{text:"Cancelar",style:"cancel"},
                                {text:"Já lançou, marcar",onPress:proceed}]);
                           } else {
-                            Alert.alert("Ainda não lançou",
+                            showToast("Ainda não lançou",
                               ep.air_date
                                 ? `Este episódio estreia em ${ep.air_date.split("-").reverse().join("/")}. Quando sair, você marca aqui.`
                                 : "Este episódio ainda não tem data de estreia.");
@@ -8201,7 +8398,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 if (!comment.trim() || commentBusyRef.current) return;
                 const body = comment.trim();
                 if (hasOffensiveWord(body)) {
-                  Alert.alert("Comentário bloqueado",
+                  showToast("Comentário bloqueado",
                     "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
                   return;
                 }
@@ -8210,7 +8407,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 try {
                 if (!session) {
                   updateMy(detail, { comments: [...(mine.comments || []), body] });
-                  Alert.alert("Comentário salvo neste aparelho",
+                  showToast("Comentário salvo neste aparelho",
                     "Entre na sua conta para o comentário aparecer para a comunidade.");
                 } else if (sbKey) {
                   try {
@@ -8226,7 +8423,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       : { body, spoiler: spoilerOn, user_id: session.user.id };
                     setCommunity((prev) => [row, ...prev]);
                   } catch(e) {
-                    Alert.alert("Não consegui publicar",
+                    showToast("Não consegui publicar",
                       "O servidor não confirmou o comentário. Confira a conexão e tente de novo.");
                   }
                 }
@@ -8282,13 +8479,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     const already=(l.items||[]).some(x=>x.id===detail.id&&x.media_type===detail.media_type);
                     return (
                     <Tap key={i} style={[s.actionPill,already&&s.actionOn]} onPress={async()=>{
-                      if(already){ Alert.alert("Já está na lista",`"${detail.title||detail.name}" já está em ${l.name}.`); return; }
+                      if(already){ showToast("Já está na lista",`"${detail.title||detail.name}" já está em ${l.name}.`); return; }
                       const next=lists.map((x,j)=>j===i?{...x,items:[...(x.items||[]),
                         {id:detail.id,media_type:detail.media_type,title:detail.title||detail.name,poster_path:detail.poster_path}]}:x);
                       commitState(withAlive(myStateRef.current,
                         "listitem:" + l.name + "|" + detail.media_type + "-" + detail.id), []);
                       setLists(next); await AsyncStorage.setItem("binge_lists",JSON.stringify(next)); pushLists(next);
-                      Alert.alert("Adicionado ✓",`"${detail.title||detail.name}" entrou em ${l.name}.`);
+                      showToast("Adicionado ✓",`"${detail.title||detail.name}" entrou em ${l.name}.`);
                     }}><Text style={s.actionText}>{already?"✓ ":"＋ "}{l.name}</Text></Tap>);})}
                 </View>
               </> : null}
@@ -8327,6 +8524,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       {renderFilterResults()}
       {renderFilterSheet()}
       {renderShareCard()}
+      {toastNode}
       </SafeAreaView>
     );
   }
@@ -8339,7 +8537,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v09:38</Text>
+        <Text style={s.brand}>● Binge Theory · v09:50</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8369,17 +8567,14 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 </Tap>) : null}
             </Glass>
             <Text style={s.sub}>{"Filmes, séries e pessoas reais · sem colar chave"}</Text>
-            <View style={s.row}>
-              {[["movie","Filmes"],["tv","Séries"],["users","Usuários"]].map(([v,label]) => (
-                <Tap key={v} style={[s.genreChip, discoverType===v && s.pillOn]}
-                  onPress={() => { setDiscoverType(v); setGenreFilter(null);
-                    if (v === "users") { loadPeople();
-                      if (query.trim().length >= 2) searchUsers(query); }
-                    else if (query.trim().length >= 2) search(query, v);
-                  }}>
-                  <Text style={s.chipText}>{label}</Text>
-                </Tap>))}
-            </View>
+            <Segmented
+              options={[["movie","Filmes"],["tv","Séries"],["users","Usuários"]]}
+              value={discoverType}
+              onChange={(v) => { setDiscoverType(v); setGenreFilter(null);
+                if (v === "users") { loadPeople();
+                  if (query.trim().length >= 2) searchUsers(query); }
+                else if (query.trim().length >= 2) search(query, v);
+              }} />
           </>
         )}
         {tab !== "Buscar" && (
@@ -8493,7 +8688,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   !(x.release_date && x.release_date > today) &&
                   !(x.first_air_date && x.first_air_date > today));
                 if (!pool.length) {
-                  Alert.alert("Nada na fila 🎬",
+                  showToast("Nada na fila 🎬",
                     "Seu Quero ver está vazio (ou tudo já começou). Salve títulos no Buscar e eu sorteio um para agora.");
                   return;
                 }
@@ -8627,7 +8822,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             <Tap onPress={async()=>{
                               const hit=awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())] || await resolveAwardItem(title, a.name);
                               if(hit) openDetail(hit);
-                              else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
+                              else showToast("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
                             }}>
                               {awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())]?.img
                                 ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())].img}`}} style={s.awardThumb} />
@@ -8637,7 +8832,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             <Tap style={{flex:1}} onPress={async()=>{
                               const hit=awardMedia[a.name+"|"+(AWARD_ALIASES[title.replace(/🏆/g,"").trim()]||title.replace(/🏆/g,"").trim())] || await resolveAwardItem(title, a.name);
                               if(hit) openDetail(hit);
-                              else Alert.alert("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
+                              else showToast("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
                             }}><Text style={[s.body, winner && {fontWeight:"900",color:C.amberLight}]}>{title}{winner ? "  · VENCEDOR" : ""} <Text style={s.amber}>›</Text></Text></Tap>
                             <Tap style={[s.checkBtn,done&&s.checkOn]} onPress={()=>{
                               const cur=myStateRef.current;
@@ -8869,7 +9064,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         {library.filter(x=>x.poster_path).slice(0,30).map(x=>(
                           <Tap key={"capa"+x.media_type+x.id} style={s.castCard}
                             onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`});
-                              Alert.alert("Capa atualizada 🎬", `A capa do seu perfil agora é ${x.title}.`); }}>
+                              showToast("Capa atualizada 🎬", `A capa do seu perfil agora é ${x.title}.`); }}>
                             <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.castPhoto} />
                             <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
                           </Tap>))}
@@ -9126,7 +9321,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   setItems((r.results||[]).map(x=>({...x,media_type:discoverType})));
                 } catch (e) {
                   if (seq === searchSeqRef.current)
-                    Alert.alert("Sem conexão", "Não consegui carregar esse gênero agora.");
+                    showToast("Sem conexão", "Não consegui carregar esse gênero agora.");
                 } finally { if (seq === searchSeqRef.current) setLoading(false); }
               }}><Text style={s.chipText}>{label}</Text></Tap>))}
         </ScrollView>
@@ -9294,7 +9489,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           {items.length === 0
             ? (loading
-              ? <ActivityIndicator color={C.amber} size="large" />
+              ? <SkeletonPosters count={9} />
               : <Text style={[s.body,{textAlign:"center"}]}>{userMsg
                   ? userMsg
                   : query
@@ -9325,7 +9520,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? <Text style={s.sub}>Procure pelo nome ou @ para seguir e ver o perfil, nível, listas e atividade.</Text>
                 : null}
               {loading && searching
-                ? <ActivityIndicator color={C.amber} size="large" />
+                ? <SkeletonRows count={5} thumbW={48} thumbH={48}
+                    thumbRadius={24} />
                 : rows.length === 0
                   ? <Text style={[s.body, { textAlign: "center" }]}>
                       {searching ? (userMsg || "Nenhum usuário encontrado.")
@@ -9399,7 +9595,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                          {text:"Já lançou, marcar",
                           onPress:()=>save({...patch, _force:true})}]);
                     } else {
-                      Alert.alert("Ainda não lançou",
+                      showToast("Ainda não lançou",
                         episodeDetail.ep.air_date
                           ? `Este episódio estreia em ${episodeDetail.ep.air_date.split("-").reverse().join("/")}.`
                           : "Este episódio ainda não tem data de estreia.");
@@ -9458,12 +9654,20 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Text style={s.actionText}>{f} {label}</Text></Tap>))}
                   </View>
                   {st.watched ? (
-                    <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:8}]}
-                      onPress={() => save({ rewatch: (st.rewatch || 0) + 1 })}>
-                      <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
-                        🔁 Reassisti este episódio{st.rewatch ? ` · ${st.rewatch}× reassistido` : ""}
+                    <View style={[s.row, { alignItems: "center",
+                        flexWrap: "nowrap", justifyContent: "space-between",
+                        marginTop: SPACE.xs }]}>
+                      <Text style={[s.body, { flex: 1, fontWeight: "800" }]}>
+                        🔁 Reassistido{st.rewatch ? ` · ${st.rewatch}×` : ""}
                       </Text>
-                    </Tap>) : null}
+                      <Stepper value={st.rewatch || 0} min={0} max={999}
+                        accessibilityLabel="Vezes reassistido"
+                        onChange={(v) => save({ rewatch: v })}
+                        display={(
+                          <Text style={{ minWidth: 40, textAlign: "center",
+                            color: C.bone, fontSize: TYPE.m,
+                            fontWeight: "900" }}>{st.rewatch || 0}</Text>)} />
+                    </View>) : null}
                   <Text style={s.h2}>Personagem favorito do episódio</Text>
                   {epCast.length === 0
                     ? <Text style={s.body}>Carregando o elenco para você votar…</Text>
@@ -9535,12 +9739,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       const body=epComment.trim();
                       if(!body || commentBusyRef.current) return;
                       if (hasOffensiveWord(body)) {
-                        Alert.alert("Comentário bloqueado",
+                        showToast("Comentário bloqueado",
                           "Seu comentário contém palavras ofensivas e não foi publicado. Edite e tente de novo.");
                         return;
                       }
                       if(!session?.access_token){
-                        Alert.alert("Entre na sua conta",
+                        showToast("Entre na sua conta",
                           "Comentário de episódio aparece para a comunidade com conta logada.");
                         return;
                       }
@@ -9558,7 +9762,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           :{body,spoiler:epSpoilerOn,user_id:session.user.id};
                         setEpComments((prev)=>[row,...prev]);
                       }catch(err){
-                        Alert.alert("Não consegui publicar","O servidor não confirmou o comentário.");
+                        showToast("Não consegui publicar","O servidor não confirmou o comentário.");
                       } finally { commentBusyRef.current = false; }
                     }}><Text style={s.bigPrimaryText}>Publicar comentário</Text></Tap>
                 </>); })()}
@@ -9579,7 +9783,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${collectionDetail.poster_path}`}} style={[s.castPhoto,{alignSelf:"center"}]} /> : null}
               <Text style={[s.h1,{textAlign:"center"}]}>{collectionDetail.name}</Text>
               {collectionDetail.loading
-                ? <><ActivityIndicator color={C.amber} size="large" />
+                ? <><SkeletonPosters count={6} />
                     <Text style={[s.body,{textAlign:"center"}]}>Carregando os filmes da coleção…</Text></>
                 : collectionDetail.parts.length===0
                   ? <Text style={[s.body,{textAlign:"center"}]}>Não consegui listar os filmes desta coleção agora. Confira a conexão e tente de novo.</Text>
@@ -9900,6 +10104,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           ))}
         </Glass>
       </View>
+      {toastNode}
     </SafeAreaView>
   );
 }
@@ -10124,4 +10329,16 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   heroStatCard: { ...glassCard, borderRadius: L.radius, padding: SPACE.m,
     marginVertical: SPACE.xs, alignItems: "flex-start" },
   finaleText: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16, fontWeight: "900", letterSpacing: 0.6 },
+  // Toast de vidro: acima do dock, borda âmbar, fontes 16/13.
+  toastWrap: { position: "absolute", bottom: 104, left: SPACE.s,
+    right: SPACE.s, zIndex: 90, alignItems: "center" },
+  toastCard: { borderRadius: L.radius, borderColor: C.borderAccent,
+    paddingHorizontal: SPACE.s, paddingVertical: SPACE.s,
+    maxWidth: 480, alignSelf: "center",
+    shadowColor: "#000", shadowOpacity: 0.4, shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 }, elevation: 10 },
+  toastTitle: { color: C.bone, fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "900", textAlign: "center" },
+  toastBody: { color: C.muted, fontSize: TYPE.s, lineHeight: 16,
+    textAlign: "center", marginTop: 4 },
 }); }
