@@ -2377,6 +2377,147 @@ function MorphIcon({ on, offGlyph, onGlyph, offStyle, onStyle,
         outputRange: [0.8, 1] }) }] }]}>{onGlyph}</Animated.Text>
   </View>);
 }
+// ===== Botões com vida (29/12/2026, 4 de 11 aprovados) =====
+// Treme no erro: ±6px em ~300ms, slow in/out, interrompível (novo
+// erro no meio recomeça do valor na tela). Só acompanha a mensagem
+// inline — nunca é o único sinal. Sem animações, fica parado.
+function ShakeOnError({ signal, style, children }) {
+  const x = useRef(new Animated.Value(0)).current;
+  const prev = useRef(signal);
+  useEffect(() => {
+    if (signal === prev.current) return undefined;
+    prev.current = signal;
+    if (!ANIMATIONS_ON) { x.setValue(0); return undefined; }
+    x.stopAnimation();
+    const step = (v) => Animated.timing(x, { toValue: v, duration: 60,
+      easing: MOTION.ease, useNativeDriver: true });
+    const a = Animated.sequence([step(-6), step(6), step(-4), step(4), step(0)]);
+    a.start();
+    return () => a.stop();
+  }, [signal, x]);
+  return (<Animated.View style={[style,
+    { transform: [{ translateX: x }] }]}>{children}</Animated.View>);
+}
+// Coração que estoura: 8 partículas âmbar irradiam do centro e somem
+// em 380ms, só ao favoritar (desfavoritar não estoura). Overlay sem
+// toque e sem layout shift; pulso/morph existentes seguem iguais.
+const BURST_ANGLES = [0, 45, 90, 135, 180, 225, 270, 315];
+function FavoriteBurst({ on, radius = 28, style, children }) {
+  const anim = useRef(new Animated.Value(1)).current;
+  const prev = useRef(!!on);
+  useEffect(() => {
+    const turnedOn = !!on && !prev.current;
+    prev.current = !!on;
+    if (!turnedOn || !ANIMATIONS_ON) return undefined;
+    anim.stopAnimation();
+    anim.setValue(0);
+    const a = Animated.timing(anim, { toValue: 1, duration: 380,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [on, anim]);
+  const T = CURRENT_THEME;
+  return (<View style={[{ position: "relative" }, style]}>
+    {children}
+    <View pointerEvents="none" style={{ position: "absolute", top: 0,
+        left: 0, right: 0, bottom: 0, alignItems: "center",
+        justifyContent: "center" }}>
+      {BURST_ANGLES.map((deg, i) => {
+        const rad = (deg * Math.PI) / 180;
+        const dx = Math.cos(rad) * radius, dy = Math.sin(rad) * radius;
+        return (<Animated.View key={deg} style={{
+          position: "absolute", width: 6, height: 6, borderRadius: 3,
+          backgroundColor: i % 2 ? T.amberLight : T.amber,
+          opacity: anim.interpolate({ inputRange: [0, 0.15, 1],
+            outputRange: [0, 1, 0] }),
+          transform: [
+            { translateX: anim.interpolate({ inputRange: [0, 1],
+                outputRange: [0, dx] }) },
+            { translateY: anim.interpolate({ inputRange: [0, 1],
+                outputRange: [0, dy] }) },
+            { scale: anim.interpolate({ inputRange: [0, 1],
+                outputRange: [1, 0.4] }) },
+          ] }} />);
+      })}
+    </View>
+  </View>);
+}
+// Segurar pra confirmar (destrutivo): preencher por ~1,2s dispara o
+// fluxo atual (que mantém TODAS as confirmações); soltar antes cancela
+// e o preenchimento volta. Toque curto não faz nada além de mostrar a
+// dica; o rótulo acessível anuncia o gesto ("Segure para excluir…").
+const HOLD_MS = 1200;
+function HoldToConfirm({ style, textStyle, label, rightText, onConfirm }) {
+  const fill = useRef(new Animated.Value(0)).current;
+  const [width, setWidth] = useState(0);
+  const [hint, setHint] = useState(false);
+  const fired = useRef(false);
+  const animRef = useRef(null);
+  const flat = StyleSheet.flatten(style) || {};
+  const start = () => {
+    fired.current = false;
+    setHint(false);
+    if (animRef.current) animRef.current.stop();
+    fill.stopAnimation();
+    const a = Animated.timing(fill, { toValue: 1, duration: HOLD_MS,
+      easing: Easing.linear, useNativeDriver: false });
+    animRef.current = a;
+    a.start(({ finished }) => {
+      if (!finished || fired.current) return;
+      fired.current = true;
+      fill.setValue(0);
+      onConfirm();
+    });
+  };
+  const cancel = () => {
+    if (animRef.current) animRef.current.stop();
+    if (fired.current) { fill.setValue(0); return; }
+    Animated.timing(fill, { toValue: 0, duration: 180,
+      easing: MOTION.ease, useNativeDriver: false }).start();
+  };
+  return (
+    <Pressable accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint="Mantenha pressionado por cerca de um segundo para continuar. Soltar antes cancela."
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      onPressIn={start} onPressOut={cancel}
+      onPress={() => { if (!fired.current) setHint(true); }}
+      style={({ pressed }) => [style,
+        { overflow: "hidden", position: "relative" },
+        pressed && { opacity: 0.85 }]}>
+      <Animated.View pointerEvents="none" style={{
+        position: "absolute", top: 0, bottom: 0, left: 0,
+        width: fill.interpolate({ inputRange: [0, 1],
+          outputRange: [0, Math.max(width, 1)] }),
+        backgroundColor: "rgba(224,122,95,0.35)",
+        borderRadius: flat.borderRadius || 0 }} />
+      <Text style={textStyle}>{hint
+        ? "Segure para excluir — soltar antes cancela" : label}</Text>
+      {rightText ? <Text style={{ color: CURRENT_THEME.amber,
+        fontSize: 13, lineHeight: 16, fontWeight: "800" }}>{rightText}</Text> : null}
+    </Pressable>);
+}
+// Botão que vira carregando: indicador discreto girando no próprio
+// botão enquanto a operação real roda (status real, sem tempo
+// inventado). Sem animações, fica estático.
+function BusyMark({ busy, color }) {
+  const spin = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!busy) return undefined;
+    if (!ANIMATIONS_ON) { spin.setValue(0); return undefined; }
+    spin.setValue(0);
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1,
+      duration: 700, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [busy, spin]);
+  if (!busy) return null;
+  return (<Animated.Text style={{ color: color || CURRENT_THEME.amber,
+      fontSize: 16, lineHeight: 24, fontWeight: "900", marginRight: 8,
+      transform: [{ rotate: spin.interpolate({ inputRange: [0, 1],
+        outputRange: ["0deg", "360deg"] }) }] }}>↻</Animated.Text>);
+}
+
 // 5) Revelar com máscara: a imagem entra como cortina — desliza de
 // -32px com fade e leve escala dentro de um clip arredondado, uma
 // vez por montagem/carregamento (chave estável = não re-anima no
@@ -3051,6 +3192,12 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [authMsg, setAuthMsg] = useState("");
   const [authTouched, setAuthTouched] = useState({});
+  const [authShake, setAuthShake] = useState({ email: 0, password: 0 });
+  const [authAction, setAuthAction] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const syncBusyCount = useRef(0);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const profileSavingCount = useRef(0);
   const [usernameTouched, setUsernameTouched] = useState(false);
   const [syncStatus, setSyncStatus] = useState("");
   const [myState, setMyState] = useState({});
@@ -4043,27 +4190,33 @@ export default function App() {
     if (next) setTimeout(() => loginScrollRef.current?.scrollToEnd(
       { animated: !!prefs.animations }), prefs.animations ? 240 : 0);
   }
+  function bumpAuthShake(emailBad, passwordBad) {
+    setAuthShake((p) => ({ email: p.email + (emailBad ? 1 : 0),
+      password: p.password + (passwordBad ? 1 : 0) }));
+  }
   async function resetPassword() {
     if (authBusyRef.current) return;
     if (emailInlineError(email)) {
       setAuthTouched((p) => ({ ...p, email: true }));
+      bumpAuthShake(true, false);
       setAuthMsg("Escreva seu e-mail aí em cima que eu mando o link de recuperação.");
       return;
     }
-    authBusyRef.current = true; setAuthBusy(true);
+    authBusyRef.current = true; setAuthBusy(true); setAuthAction("recover");
     try {
       await sbAuth("recover", { email: cleanEmailInput(email) });
       setAuthMsg("Link de recuperação enviado. Confere seu e-mail.");
     } catch (e) { setAuthMsg(e.message); }
-    finally { authBusyRef.current = false; setAuthBusy(false); }
+    finally { authBusyRef.current = false; setAuthBusy(false); setAuthAction(""); }
   }
   async function signIn() {
     if (authBusyRef.current) return;
     if (emailInlineError(email) || passwordInlineError(password)) {
       setAuthTouched({ email: true, password: true });
+      bumpAuthShake(!!emailInlineError(email), !!passwordInlineError(password));
       setAuthMsg("Confira o e-mail e a senha (mínimo 6 caracteres)."); return;
     }
-    authBusyRef.current = true; setAuthBusy(true);
+    authBusyRef.current = true; setAuthBusy(true); setAuthAction("entrar");
     try {
       const d = await sbAuth("token?grant_type=password", { email: cleanEmailInput(email), password });
       const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
@@ -4074,16 +4227,17 @@ export default function App() {
       setAuthMsg("Login feito. Sincronizando tudo…");
       await syncAll(sess);
     } catch (e) { setAuthMsg(e.message); }
-    finally { authBusyRef.current = false; setAuthBusy(false); }
+    finally { authBusyRef.current = false; setAuthBusy(false); setAuthAction(""); }
   }
   async function signUp() {
     if (!termsOk) { setAuthMsg("Para criar conta, aceite os Termos de Uso."); return; }
     if (authBusyRef.current) return;
     if (emailInlineError(email) || passwordInlineError(password)) {
       setAuthTouched({ email: true, password: true });
+      bumpAuthShake(!!emailInlineError(email), !!passwordInlineError(password));
       setAuthMsg("Confira o e-mail e a senha (mínimo 6 caracteres)."); return;
     }
-    authBusyRef.current = true; setAuthBusy(true);
+    authBusyRef.current = true; setAuthBusy(true); setAuthAction("criar");
     try {
       const d = await sbAuth("signup", { email: cleanEmailInput(email), password });
       if (d.access_token) {
@@ -4100,7 +4254,7 @@ export default function App() {
         setAuthMode("entrar");
       }
     } catch (e) { setAuthMsg(e.message); }
-    finally { authBusyRef.current = false; setAuthBusy(false); }
+    finally { authBusyRef.current = false; setAuthBusy(false); setAuthAction(""); }
   }
   async function signInApple() {
     if (authBusyRef.current) return;
@@ -4827,7 +4981,23 @@ export default function App() {
   function pushProfile(p) {
     const sess = sessionRef.current;
     if (!sess?.access_token) return Promise.resolve(false);
-    return enqueueSync(() => pushProfileRaw(p, sess));
+    profileSavingCount.current += 1; setProfileSaving(true);
+    const run = enqueueSync(() => pushProfileRaw(p, sess));
+    const unlock = () => {
+      profileSavingCount.current = Math.max(0, profileSavingCount.current - 1);
+      if (!profileSavingCount.current) setProfileSaving(false);
+    };
+    run.then(unlock, unlock);
+    return run;
+  }
+  // Salvar perfil agora (sem esperar o debounce): usado pelo botão
+  // "Salvar e fechar", que mostra o estado carregando de verdade.
+  async function saveProfileNow() {
+    if (profilePushTimer.current) {
+      clearTimeout(profilePushTimer.current);
+      profilePushTimer.current = null;
+    }
+    await pushProfile(profileRef.current);
   }
   async function pullProfileRaw(sess) {
     let row = null;
@@ -4894,7 +5064,8 @@ export default function App() {
   function syncAll(sess) {
     if (!sess?.access_token) return Promise.resolve(false);
     sessionRef.current = sess;
-    return enqueueSync(async () => {
+    syncBusyCount.current += 1; setSyncBusy(true);
+    const run = enqueueSync(async () => {
       // Status real: cada texto é o passo que está rodando agora.
       try {
         setSyncStatus("Sincronizando: conferindo sua conta…");
@@ -4927,6 +5098,13 @@ export default function App() {
         return false;
       }
     });
+    // Botão de sincronizar destrava sempre, inclusive em erro.
+    const unlock = () => {
+      syncBusyCount.current = Math.max(0, syncBusyCount.current - 1);
+      if (!syncBusyCount.current) setSyncBusy(false);
+    };
+    run.then(unlock, unlock);
+    return run;
   }
   async function updateMy(item, patch) {
     const id = item.media_type + "-" + item.id;
@@ -8332,8 +8510,14 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Text style={s.amber}>›</Text>
             </Tap>
             {session ? (<>
-              <Tap style={s.bigGhost} onPress={() => syncAll(session)}>
-                <Text style={s.bigGhostText}>Sincronizar tudo</Text><Text style={s.amber}>↻</Text>
+              <Tap style={[s.bigGhost, syncBusy && { opacity: 0.5 }]}
+                disabled={syncBusy} accessibilityRole="button"
+                accessibilityLabel="Sincronizar tudo"
+                accessibilityState={{ disabled: syncBusy, busy: syncBusy }}
+                onPress={() => syncAll(session)}>
+                <BusyMark busy={syncBusy} />
+                <Text style={s.bigGhostText}>{syncBusy ? "Sincronizando…" : "Sincronizar tudo"}</Text>
+                <Text style={s.amber}>↻</Text>
               </Tap>
               {syncStatus ? <Text style={s.sub}>{syncStatus}</Text> : null}
               <Tap style={s.bigGhost} onPress={signOut}>
@@ -8496,10 +8680,10 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Text style={s.amber}>›</Text>
             </Tap>
             {session ? (
-              <Tap style={s.bigGhost} onPress={deleteAccount}>
-                <Text style={[s.bigGhostText,{color:"#e07a5f"}]}>Excluir minha conta</Text>
-                <Text style={s.amber}>›</Text>
-              </Tap>) : null}
+              <HoldToConfirm style={s.bigGhost}
+                textStyle={[s.bigGhostText,{color:"#e07a5f"}]}
+                label="Segure para excluir minha conta" rightText="segurar ›"
+                onConfirm={deleteAccount} />) : null}
           </>)}
 
           {settingsPage === "ajuda" && (<>
@@ -8776,19 +8960,23 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             opacity: emailFormAnim,
             transform: [{ translateY: emailFormAnim.interpolate(
               { inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
+            <ShakeOnError signal={authShake.email}>
             <TextInput style={s.search} placeholder="E-mail"
               placeholderTextColor={C.muted} accessibilityLabel="E-mail"
               value={email} onChangeText={(t) => setEmail(cleanEmailInput(t))}
               onBlur={() => setAuthTouched((p) => ({ ...p, email: true }))}
               autoCapitalize="none" autoCorrect={false}
               keyboardType="email-address" textContentType="emailAddress" />
+            </ShakeOnError>
             {authTouched.email && emailInlineError(email) ? (
               <Text style={s.loginFieldError}>{emailInlineError(email)}</Text>) : null}
+            <ShakeOnError signal={authShake.password}>
             <TextInput style={s.search} placeholder="Senha"
               placeholderTextColor={C.muted} accessibilityLabel="Senha"
               value={password} onChangeText={setPassword} secureTextEntry
               textContentType={authMode === "criar" ? "newPassword" : "password"}
               onBlur={() => setAuthTouched((p) => ({ ...p, password: true }))} />
+            </ShakeOnError>
             {(authTouched.password || password.length > 0) &&
               passwordInlineError(password) ? (
               <Text style={s.loginFieldError}>{passwordInlineError(password)}</Text>) : null}
@@ -8806,10 +8994,16 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Tap>) : null}
             <Tap disabled={authBusy} accessibilityRole="button"
               accessibilityLabel={authMode === "criar" ? "Criar conta" : "Entrar"}
-              style={[s.bigPrimary, { marginTop: 8 }, authBusy && { opacity: 0.5 }]}
+              accessibilityState={{ disabled: authBusy, busy: authBusy }}
+              style={[s.bigPrimary, { marginTop: 8, flexDirection: "row" },
+                authBusy && { opacity: 0.5 }]}
               onPress={authMode === "criar" ? signUp : signIn}>
+              <BusyMark busy={authBusy && (authAction === "entrar" || authAction === "criar")}
+                color={C.onAmber} />
               <Text style={s.bigPrimaryText}>
-                {authBusy ? "Um instante…" : authMode === "criar" ? "Criar conta" : "Entrar"}
+                {authBusy && authAction === "criar" ? "Criando conta…"
+                  : authBusy && authAction === "entrar" ? "Entrando…"
+                  : authMode === "criar" ? "Criar conta" : "Entrar"}
               </Text>
             </Tap>
             <View style={s.loginFormLinks}>
@@ -8909,6 +9103,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 </Tap>
               </View>
               <ConfirmPulse on={isFavorite(mine)}>
+              <FavoriteBurst on={isFavorite(mine)} radius={32}>
               <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:8},
                   isFavorite(mine) && s.actionOn]}
                 onPress={() => updateMy(detail, { favorite: !isFavorite(mine) })}>
@@ -8918,6 +9113,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     : `☆ Favoritar — fixar em ${detail.media_type === "tv" ? "Séries favoritas" : "Filmes favoritos"} no perfil`}
                 </Text>
               </Tap>
+              </FavoriteBurst>
               </ConfirmPulse>
               <Text style={[s.sub,{textAlign:"center",marginTop:4}]}>
                 Curtir é gostar ♥ · Favoritar ★ fixa o título no seu perfil.
@@ -9456,6 +9652,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>↗</Text></Glass>
               </Tap>
               <ConfirmPulse on={isFavorite(myState[detail.media_type + "-" + detail.id] || {})}>
+              <FavoriteBurst on={isFavorite(myState[detail.media_type + "-" + detail.id] || {})} radius={22}>
               <Tap onPress={() => updateMy(detail,
                   { favorite: !isFavorite(myState[detail.media_type + "-" + detail.id] || {}) })}
                 accessibilityLabel="Favoritar">
@@ -9466,6 +9663,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     onStyle={[s.roundText, { color: C.amberLight, lineHeight: 24 }]} />
                 </Glass>
               </Tap>
+              </FavoriteBurst>
               </ConfirmPulse>
             </View>)}
         </View>
@@ -9489,7 +9687,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:36</Text>
+        <Text style={s.brand}>● Binge Theory · v10:43</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9963,8 +10161,19 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   </Text>
 <Text style={[s.h1,{textAlign:"center"}]}>{profile.name || "Seu nome"}</Text>
 <Text style={[s.sub,{textAlign:"center"}]}>{profile.username ? "@"+profile.username : profile.instagram ? "@"+profile.instagram.replace(/^@+/,"") : "Cinéfilo do Binge Theory"}</Text>
-<Tap style={[s.editBtn,{alignSelf:"center",marginVertical:8}]} onPress={()=>setEditingProfile(!editingProfile)}>
-                    <Text style={s.actionText}>{editingProfile?"Fechar edição":"✏️ Editar perfil"}</Text>
+<Tap style={[s.editBtn,{alignSelf:"center",marginVertical:8,flexDirection:"row",alignItems:"center"},
+                    profileSaving && {opacity:0.5}]}
+                    disabled={profileSaving} accessibilityRole="button"
+                    accessibilityLabel={editingProfile ? "Salvar perfil e fechar edição" : "Editar perfil"}
+                    accessibilityState={{ disabled: profileSaving, busy: profileSaving }}
+                    onPress={async()=>{
+                      if (!editingProfile) { setEditingProfile(true); return; }
+                      await saveProfileNow();
+                      setEditingProfile(false);
+                    }}>
+                    <BusyMark busy={profileSaving} />
+                    <Text style={s.actionText}>{profileSaving ? "Salvando perfil…"
+                      : editingProfile ? "Salvar e fechar" : "✏️ Editar perfil"}</Text>
                   </Tap>
                   {profile.bio ? <Text style={[s.body,{textAlign:"center"}]}>{profile.bio}</Text> : null}
                   <SocialButtons instagram={profile.instagram} x={profile.x} colors={C} />
@@ -10235,15 +10444,22 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Text style={s.h2}>Conta Binge Theory</Text>
               {session ? (<>
                 <Text style={s.body}>Logado como {session.user?.email}</Text>
-                <Tap style={s.bigGhost} onPress={() => syncAll(session)}>
-                  <Text style={s.bigGhostText}>Sincronizar tudo</Text><Text style={s.amber}>↻</Text>
+                <Tap style={[s.bigGhost, syncBusy && { opacity: 0.5 }]}
+                  disabled={syncBusy} accessibilityRole="button"
+                  accessibilityLabel="Sincronizar tudo"
+                  accessibilityState={{ disabled: syncBusy, busy: syncBusy }}
+                  onPress={() => syncAll(session)}>
+                  <BusyMark busy={syncBusy} />
+                  <Text style={s.bigGhostText}>{syncBusy ? "Sincronizando…" : "Sincronizar tudo"}</Text>
+                  <Text style={s.amber}>↻</Text>
                 </Tap>
                 <Tap style={s.bigGhost} onPress={signOut}>
                   <Text style={s.bigGhostText}>Sair da conta</Text><Text style={s.amber}>→</Text>
                 </Tap>
-                <Tap style={s.bigGhost} onPress={deleteAccount}>
-                  <Text style={[s.bigGhostText,{color:"#e07a5f"}]}>Excluir minha conta</Text><Text style={s.amber}>›</Text>
-                </Tap>
+                <HoldToConfirm style={s.bigGhost}
+                  textStyle={[s.bigGhostText,{color:"#e07a5f"}]}
+                  label="Segure para excluir minha conta" rightText="segurar ›"
+                  onConfirm={deleteAccount} />
               </>) : (<>
                 <Text style={s.body}>Você está explorando sem conta. Entre para sincronizar sua lista, avaliações e comentários.</Text>
                 <Tap style={s.bigPrimary} onPress={() => setShowLogin(true)}>
