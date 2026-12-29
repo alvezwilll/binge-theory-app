@@ -188,6 +188,35 @@ const radiusTokens = (L) => ({ card: L.radius,
   sheet: L.radius, sheetInner: concentric(L.radius, SPACE.s),
   button: L.button, chip: L.chip, dock: L.dock,
   dockInner: concentric(L.dock, SPACE.xs), poster: L.poster });
+// Stretchy highlight do dock (29/12/2026, reel de menus de vidro,
+// item 3): o destaque da aba ativa estica em direção à nova aba e
+// encaixa — borda da frente chega primeiro (com leve overshoot),
+// borda de trás vem atrasada, então a pílula alonga e depois
+// assenta. Funções puras em unidades de aba (índice), p/ simular
+// em Node: bordas [a, b] da pílula no progresso p da transição.
+const dockHlSmooth = (t) => { const x = Math.min(1, Math.max(0, t));
+  return x * x * (3 - 2 * x); };
+function dockHighlightEdges(fromA, fromB, to, p) {
+  const dir = Math.sign((to + 0.5) - (fromA + fromB) / 2);
+  if (!dir || p >= 1) return [to, to + 1];
+  if (p <= 0) return [fromA, fromB];
+  // Frente: 0→0,55 do tempo; trás: 0,30→1 (atraso = estica).
+  const lead = dockHlSmooth(p / 0.55);
+  const trail = dockHlSmooth((p - 0.3) / 0.7);
+  const over = dir * 0.07 * Math.sin(Math.PI * Math.min(1, p / 0.55));
+  const a = fromA + (to - fromA) * (dir > 0 ? trail : lead) +
+    (dir < 0 ? over : 0);
+  const b = fromB + (to + 1 - fromB) * (dir > 0 ? lead : trail) +
+    (dir > 0 ? over : 0);
+  return [a, Math.max(b, a + 0.2)];
+}
+// Bordas (unidades de aba) → transform da pílula de largura tabW
+// ancorada em left=padding: scaleX = largura em abas; translateX
+// compensa a origem no centro (borda esquerda visual cai em a).
+function dockHighlightTransform(a, b, tabW) {
+  return { scaleX: Math.max(0.2, b - a),
+    translateX: tabW * ((a + b - 1) / 2) };
+}
 // Pico-Fim (29/12/2026, reel do Will): a tarefa principal não
 // termina caindo na tela inicial — marco concluído ganha tela
 // própria de celebração, e avaliação (da obra agora; da App Store
@@ -3295,6 +3324,26 @@ export default function App() {
   // uma aba abre atalhos em sheet de vidro. Tudo Animated nativo.
   const dockAnim = useRef(new Animated.Value(0)).current; // 0 aberto, 1 encolhido
   const dockIconAnim = useRef(new Animated.Value(1)).current;
+  // Stretchy highlight: pílula de vidro/âmbar atrás da aba ativa.
+  // dockHlAnim é o progresso 0→1 da transição; a transição guarda
+  // as bordas de partida (capturadas no meio do voo se trocar de
+  // aba rápido — interrompe e recomeça do ponto atual, sem fila).
+  const [dockW, setDockW] = useState(0);
+  const dockHlAnim = useRef(new Animated.Value(1)).current;
+  const dockHlProgressRef = useRef(1);
+  const dockHlTransRef = useRef(null);
+  const [dockHlTrans, setDockHlTrans] = useState(() => {
+    const i = Math.max(0, TABS.indexOf(tab));
+    const tr = { fromA: i, fromB: i + 1, to: i };
+    dockHlTransRef.current = tr;
+    return tr;
+  });
+  useEffect(() => {
+    const id = dockHlAnim.addListener(({ value }) => {
+      dockHlProgressRef.current = value;
+    });
+    return () => dockHlAnim.removeListener(id);
+  }, [dockHlAnim]);
   const dockShrunkRef = useRef(false);
   const dockIdleTimerRef = useRef(null);
   const lastScrollYRef = useRef(0);
@@ -3369,6 +3418,33 @@ export default function App() {
     // Trocar de aba reabre o dock e pulsa o ícone ativo (item 5).
     setDockShrunk(false);
     lastScrollYRef.current = 0;
+    // Stretchy highlight segue a aba: parte das bordas atuais
+    // (mesmo no meio de uma transição anterior) e estica até a
+    // nova aba em 260ms; sem animações, encaixa direto.
+    {
+      const to = Math.max(0, TABS.indexOf(tab));
+      const cur = dockHlTransRef.current;
+      const [curA, curB] = dockHighlightEdges(cur.fromA, cur.fromB,
+        cur.to, dockHlProgressRef.current);
+      const settled = Math.abs(curA - to) < 0.001 &&
+        Math.abs(curB - (to + 1)) < 0.001;
+      dockHlAnim.stopAnimation();
+      if (prefs.animations && !settled) {
+        const tr = { fromA: curA, fromB: curB, to };
+        dockHlTransRef.current = tr;
+        setDockHlTrans(tr);
+        dockHlProgressRef.current = 0;
+        dockHlAnim.setValue(0);
+        Animated.timing(dockHlAnim, { toValue: 1, duration: 260,
+          easing: Easing.linear, useNativeDriver: true }).start();
+      } else {
+        const tr = { fromA: to, fromB: to + 1, to };
+        dockHlTransRef.current = tr;
+        setDockHlTrans(tr);
+        dockHlProgressRef.current = 1;
+        dockHlAnim.setValue(1);
+      }
+    }
     if (prefs.animations) {
       dockIconAnim.stopAnimation();
       Animated.sequence([
@@ -9413,7 +9489,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:30</Text>
+        <Text style={s.brand}>● Binge Theory · v10:36</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11027,10 +11103,36 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
             { inputRange: [0, 1], outputRange: [1, 0.92] }) },
           { translateY: dockAnim.interpolate(
             { inputRange: [0, 1], outputRange: [0, 8] }) },
-        ] }]}>
+        ] }]}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          if (Math.abs(w - dockW) > 0.5) setDockW(w);
+        }}>
         <Glass style={s.tabbar} intensity={65}>
+          {dockW > 0 && (() => {
+            // Pílula atrás dos ícones, sem capturar toque: largura
+            // de uma aba, transform amostrado das bordas puras.
+            const tabW = (dockW - SPACE.xs * 2) / TABS.length;
+            const ps = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75,
+              0.875, 1];
+            const trs = ps.map((p) => {
+              const [a, b] = dockHighlightEdges(dockHlTrans.fromA,
+                dockHlTrans.fromB, dockHlTrans.to, p);
+              return dockHighlightTransform(a, b, tabW);
+            });
+            return (
+              <Animated.View pointerEvents="none"
+                style={[s.dockHighlight, { width: tabW, transform: [
+                  { translateX: dockHlAnim.interpolate({
+                    inputRange: ps,
+                    outputRange: trs.map((x) => x.translateX) }) },
+                  { scaleX: dockHlAnim.interpolate({
+                    inputRange: ps,
+                    outputRange: trs.map((x) => x.scaleX) }) },
+                ] }]} />);
+          })()}
           {TABS.map((t) => (
-            <Tap key={t} style={[s.tab, tab === t && s.tabOn]}
+            <Tap key={t} style={s.tab}
               onPress={() => {
                 // Long-press não troca de aba: ignora o release dele.
                 if (Date.now() - dockLongPressAtRef.current < 700) return;
@@ -11240,8 +11342,13 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
   tab: { flex: 1, minHeight: 64, borderRadius: R.dockInner, alignItems: "center",
     justifyContent: "center", paddingHorizontal: 0, gap: 0 },
-  tabOn: { backgroundColor: C.actionOn,
-    borderColor: C.amber, borderWidth: 1 },
+  // Stretchy highlight: vidro/âmbar translúcido atrás da aba
+  // ativa (actionOn + borda de acento contida, 10% de impacto);
+  // posição/largura vêm do render, animadas por transform.
+  dockHighlight: { position: "absolute", left: SPACE.xs,
+    top: SPACE.xs, bottom: SPACE.xs, borderRadius: R.dockInner,
+    backgroundColor: C.actionOn, borderColor: C.borderAccent,
+    borderWidth: 1 },
   tabIcon: { color: C.amberLight, fontSize: TYPE.l, fontWeight: "700", lineHeight: 32 },
   tabText: { color: C.muted, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
   tabTextOn: { color: C.bone },
