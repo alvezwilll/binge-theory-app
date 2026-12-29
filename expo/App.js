@@ -2138,6 +2138,50 @@ function Tap({ style, children, ...rest }) {
       {children}
     </Pressable>);
 }
+// Fade nas bordas do carrossel (29/12/2026, reel de detalhes de
+// design): fileira horizontal de pôsteres não corta seco na borda —
+// dissolve no fundo do tema (coal dos 6 temas) em 32px, sinalizando
+// que há mais pra arrastar. Sem lib de gradiente: 8 faixas de 4px
+// com opacidade decrescente (curva suave, teto 0,88 pra o glow/luz
+// ambiente do fundo ainda respirar na borda, sem costura dura).
+// pointerEvents none: não bloqueia toque nem rolagem, sem layout
+// shift (overlay absoluto sobre a fileira). Decisão pela
+// simplicidade: fade sempre presente e discreto, mesmo se o
+// conteúdo couber sem rolar — sem estado de scroll por fileira,
+// sem re-render ao arrastar; nas pontas em repouso ele só amacia
+// a borda do primeiro/último pôster.
+function hexToRgba(hex, alpha) {
+  const h = String(hex || "#000000").replace("#", "");
+  const n = parseInt(h.length === 3
+    ? h.split("").map((c) => c + c).join("") : h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+}
+const RAIL_FADE_STEPS = 8;
+const RAIL_FADE_W = 32;
+function railFadeAlpha(i) {
+  // i=0 na borda externa -> i=7 encostando no conteúdo.
+  const x = 1 - (i + 0.5) / RAIL_FADE_STEPS;
+  return Math.round(0.88 * Math.pow(x, 1.6) * 1000) / 1000;
+}
+function RailFade({ children, style }) {
+  const T = CURRENT_THEME;
+  const strip = (side, i) => (
+    <View key={side + i} style={{ width: RAIL_FADE_W / RAIL_FADE_STEPS,
+      backgroundColor: hexToRgba(T.coal, railFadeAlpha(i)) }} />);
+  const idx = Array.from({ length: RAIL_FADE_STEPS }, (_, i) => i);
+  return (
+    <View style={[{ position: "relative" }, style]}>
+      {children}
+      <View pointerEvents="none" style={{ position: "absolute", top: 0,
+        bottom: 0, left: 0, width: RAIL_FADE_W, flexDirection: "row" }}>
+        {idx.map((i) => strip("l", i))}
+      </View>
+      <View pointerEvents="none" style={{ position: "absolute", top: 0,
+        bottom: 0, right: 0, width: RAIL_FADE_W, flexDirection: "row" }}>
+        {idx.slice().reverse().map((i) => strip("r", i))}
+      </View>
+    </View>);
+}
 // ===== Componentes Cinema Vivo (29/12/2026, pacote aprovado) =====
 // Skeleton, stepper e segmented em JS puro, vidro do tema atual
 // (CURRENT_THEME, como Glass/PosterImage), grade de 8, fontes 13/16.
@@ -9449,7 +9493,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           </> : null}
           {detail.cast?.length ? <>
             <Text style={s.h2}>Elenco principal</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {detail.cast.map((c) => (
                 <Tap key={c.id} style={s.castCard}
                   onPress={() => openDetail({ id: c.id, media_type: "person" })}>
@@ -9460,11 +9504,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.amber} numberOfLines={1}>{c.character}</Text>
                 </Tap>
               ))}
-            </ScrollView>
+            </ScrollView></RailFade>
           </> : null}
           {detail.similar?.length ? <>
             <Text style={s.h2}>Semelhantes</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {detail.similar.map((x) => (
                 <Tap key={x.media_type+x.id} style={s.castCard} onPress={() => openDetail(x)}>
                   {x.poster_path
@@ -9473,7 +9517,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.tileTitle} numberOfLines={2}>{x.title || x.name}</Text>
                   <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)} · {x.media_type === "tv" ? "Série" : "Filme"}{(x.release_date || x.first_air_date) ? " · " + (x.release_date || x.first_air_date).slice(0,4) : ""}</Text>
                 </Tap>))}
-            </ScrollView>
+            </ScrollView></RailFade>
           </> : null}
           {detail.credits?.length ? <>
             <Text style={s.h2}>Filmografia</Text>
@@ -9687,7 +9731,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:43</Text>
+        <Text style={s.brand}>● Binge Theory · v10:57</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9825,7 +9869,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Text style={s.h2} onLayout={(e)=>{ emBreveYRef.current = e.nativeEvent.layout.y; }}>Em breve</Text>
               {visibleCalendar().length===0
                 ? <Text style={s.body}>Episódios futuros das suas séries salvas aparecem aqui, com quantos dias faltam.</Text>
-                : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                : <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                     {visibleCalendar().slice(0,30).map((c,i)=>{
                       const days = c.air_date
                         ? Math.round((new Date(c.air_date+"T00:00:00") - new Date(todayLocal()+"T00:00:00"))/86400000)
@@ -9838,7 +9882,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{c.title}</Text>
                         <Text style={[s.sub,{textAlign:"center"}]}>{c.media_type==="movie" ? "Estreia do filme" : `T${c.season_number} E${c.episode_number}`} · {days===null?"data a anunciar":days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}{c.finale?" · FINAL":""}</Text>
                       </Tap>);})}
-                  </ScrollView>}
+                  </ScrollView></RailFade>}
               <Tap style={s.bigPrimary} onPress={()=>{
                 const today = todayLocal();
                 const pool = wantToWatchList().filter((x) =>
@@ -9862,7 +9906,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Text style={[s.amber,{textAlign:"center",fontSize:16}]}>Descubra novos filmes</Text>
                     </Tap>
                   </View>);
-                return (<ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                return (<RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                   {toWatch.slice(0,30).map(x=>(
                     <Tap key={"fw"+x.id} style={s.soonCard} onPress={()=>openDetail(x)}>
                       {x.poster_path
@@ -9871,7 +9915,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{x.title}</Text>
                       <Text style={[s.sub,{textAlign:"center"}]}>★ {(x.vote_average||0).toFixed(1)} no TMDB</Text>
                     </Tap>))}
-                </ScrollView>); })()}
+                </ScrollView></RailFade>); })()}
               <Tap style={s.bigPrimary} onPress={() => setTab("Buscar")}>
                 <Text style={s.bigPrimaryText}>Buscar o que assistir</Text>
               </Tap>
@@ -10241,7 +10285,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.body}>Toque num pôster dos seus títulos para usar como capa. Na página de um filme/série, tocar numa imagem também define a capa.</Text>
                   {library.filter(x=>x.poster_path).length===0
                     ? <Text style={s.body}>Salve ou assista títulos para escolher a capa aqui.</Text>
-                    : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    : <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                         {library.filter(x=>x.poster_path).slice(0,30).map(x=>(
                           <Tap key={"capa"+x.media_type+x.id} style={s.castCard}
                             onPress={async()=>{ await saveProfile({bg:`https://image.tmdb.org/t/p/w780${x.poster_path}`});
@@ -10249,7 +10293,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                             <Image source={{uri:`https://image.tmdb.org/t/p/w342${x.poster_path}`}} style={s.castPhoto} />
                             <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
                           </Tap>))}
-                      </ScrollView>}
+                      </ScrollView></RailFade>}
                   {profile.bg ? (
                     <Tap style={[s.actionPill,{alignSelf:"center"}]} onPress={()=>saveProfile({bg:null})}>
                       <Text style={s.actionText}>Remover capa</Text></Tap>) : null}
@@ -10308,12 +10352,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               <PosterCard key={title+"all"+x.id} x={x} />))}
                           </View>
                         ) : (
-                          <FlatList horizontal data={data}
+                          <RailFade><FlatList horizontal data={data}
                             keyExtractor={(x)=>title+x.media_type+x.id}
                             showsHorizontalScrollIndicator={false}
                             initialNumToRender={6} maxToRenderPerBatch={6}
                             windowSize={5} removeClippedSubviews
-                            renderItem={({item})=><PosterCard x={item} />} />
+                            renderItem={({item})=><PosterCard x={item} />} /></RailFade>
                         )}
                     </>);
                     return (<>
@@ -10525,7 +10569,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <Text style={[s.sub,{textAlign:"center"}]}>
             Coleções montadas do catálogo — arraste para o lado e toque para abrir.
           </Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}
             decelerationRate="fast" snapToInterval={202}
             contentContainerStyle={{paddingBottom:6}}>
             {CURATED_LISTS.map((list) => (
@@ -10550,7 +10594,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     Ver lista ›</Text>
                 </View>
               </Tap>))}
-          </ScrollView>
+          </ScrollView></RailFade>
           {sections.map((sec) => (
             <View key={sec.title} style={{marginBottom:30}}>
               <View style={[s.sectionHead,{marginTop:14,marginBottom:16}]}>
@@ -10561,7 +10605,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={[s.amber,{fontSize:13}]}>Ver todos ›</Text>
                 </Tap>
               </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {sec.items.map((x) => (
                   <Tap key={sec.title+x.id} style={s.castCard} onPress={() => openDetail(x)}>
                     {x.poster_path
@@ -10570,7 +10614,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <Text style={s.tileTitle} numberOfLines={2}>{displayTitle(x)}</Text>
                     <Text style={s.amber}>★ {(x.vote_average||0).toFixed(1)}</Text>
                   </Tap>))}
-              </ScrollView>
+              </ScrollView></RailFade>
             </View>))}
           <Text style={s.h2}>🍅 Rotten Tomatoes</Text>
           <View style={s.card}>
@@ -10591,7 +10635,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           {trailers.length ? (<>
             <Text style={s.h2}>Trailers populares</Text>
             <Text style={[s.sub,{textAlign:"center"}]}>Estreias e lançamentos atuais, trailer oficial</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}
               decelerationRate="fast" snapToInterval={292}>
               {trailers.map(({ item, key, label }) => (
                 <Tap key={"tr"+item.id} style={{width:280,marginRight:12}}
@@ -10613,7 +10657,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={[s.tileTitle,{textAlign:"center"}]} numberOfLines={1}>{displayTitle(item)}</Text>
                   <Text style={[s.sub,{textAlign:"center"}]}>{label || "Trailer"} · {(item.release_date || item.first_air_date || "").slice(0,4)}</Text>
                 </Tap>))}
-            </ScrollView>
+            </ScrollView></RailFade>
           </>) : null}
           {newsItems.length ? (<>
             <Text style={s.h2}>Últimas notícias</Text>
@@ -10892,7 +10936,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.h2}>Personagem favorito do episódio</Text>
                   {epCast.length === 0
                     ? <Text style={s.body}>Carregando o elenco para você votar…</Text>
-                    : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                    : <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                         {epCast.map((c) => {
                           const chosen = st.favChar?.id === c.id;
                           return (
@@ -10907,7 +10951,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               <Text style={s.sub} numberOfLines={1}>{c.name}</Text>
                             </Tap>);
                         })}
-                      </ScrollView>}
+                      </ScrollView></RailFade>}
                   {st.favChar ? <Text style={s.sub}>
                     Seu voto: ★ {st.favChar.character || st.favChar.name} — toque de novo para tirar.</Text> : null}
                   <Text style={s.h2}>Comentários do episódio ({epComments.length})</Text>
@@ -11152,7 +11196,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
                   </Tap>))}
               </View>
-            : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            : <RailFade><ScrollView horizontal showsHorizontalScrollIndicator={false}>
                 {data.slice(0, 30).map((x) => (
                   <Tap key={title + x.id} style={s.posterCard}
                     onPress={() => openDetail(x)}>
@@ -11163,7 +11207,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           <Text style={s.posterText}>{x.title}</Text></View>}
                     <Text style={s.tileTitle} numberOfLines={1}>{x.title}</Text>
                   </Tap>))}
-              </ScrollView>}
+              </ScrollView></RailFade>}
         </>) : null;
         const verb = (a) => a.kind === "rated" ? "Avaliou" :
           a.kind === "liked" ? "Curtiu" :
@@ -11565,7 +11609,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     top: SPACE.xs, bottom: SPACE.xs, borderRadius: R.dockInner,
     backgroundColor: C.actionOn, borderColor: C.borderAccent,
     borderWidth: 1 },
-  tabIcon: { color: C.amberLight, fontSize: TYPE.l, fontWeight: "700", lineHeight: 32 },
+  tabIcon: { color: C.amberLight, fontSize: TYPE.l, fontWeight: "800", lineHeight: 32 },
   tabText: { color: C.muted, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
   tabTextOn: { color: C.bone },
   tabIconOn: { color: C.amber },
