@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Animated, Easing, FlatList, Image, Linking, PanResponder, Platform, Pressable, SafeAreaView, Share,
-  ScrollView, SectionList, StyleSheet, Text, TextInput, View,
+  KeyboardAvoidingView, ScrollView, SectionList, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 let fflate = null;
@@ -3009,6 +3009,12 @@ export default function App() {
   const [guestOk, setGuestOk] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [authMode, setAuthMode] = useState("entrar");
+  // Login Cinema Vivo (29/12/2026, reel do Will): fluxo único, sem
+  // abas Entrar/Criar — Apple/Google primeiro, e-mail expande.
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [lastLoginMethod, setLastLoginMethod] = useState(null);
+  const emailFormAnim = useRef(new Animated.Value(0)).current;
+  const loginScrollRef = useRef(null);
   const [termsOk, setTermsOk] = useState(false);
   const [collectionDetail, setCollectionDetail] = useState(null);
   const [nextEpisodes, setNextEpisodes] = useState({});
@@ -3523,6 +3529,12 @@ export default function App() {
       } catch (e) {} }
     });
     AsyncStorage.getItem("binge_onboarded").then((v) => { if (!v) setOnboardStep(0); });
+    // Selo "Último login": só o método (apple/google/email), nunca
+    // credencial nenhuma.
+    AsyncStorage.getItem("binge_last_login").then((v) => {
+      if (v === "apple" || v === "google" || v === "email")
+        setLastLoginMethod(v);
+    }).catch(() => {});
     AsyncStorage.getItem("binge_following").then((v) => {
       if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
     });
@@ -3774,6 +3786,34 @@ export default function App() {
     if (!r.ok) throw new Error(d.msg || d.error_description || d.message || "Erro de login");
     return d;
   }
+  function rememberLoginMethod(method) {
+    setLastLoginMethod(method);
+    AsyncStorage.setItem("binge_last_login", method).catch(() => {});
+  }
+  function toggleEmailForm() {
+    const next = !emailOpen;
+    setEmailOpen(next);
+    emailFormAnim.stopAnimation();
+    Animated.timing(emailFormAnim, { toValue: next ? 1 : 0,
+      duration: prefs.animations ? 220 : 0,
+      easing: Easing.inOut(Easing.cubic), useNativeDriver: true }).start();
+    if (next) setTimeout(() => loginScrollRef.current?.scrollToEnd(
+      { animated: !!prefs.animations }), prefs.animations ? 240 : 0);
+  }
+  async function resetPassword() {
+    if (authBusyRef.current) return;
+    if (emailInlineError(email)) {
+      setAuthTouched((p) => ({ ...p, email: true }));
+      setAuthMsg("Escreva seu e-mail aí em cima que eu mando o link de recuperação.");
+      return;
+    }
+    authBusyRef.current = true; setAuthBusy(true);
+    try {
+      await sbAuth("recover", { email: cleanEmailInput(email) });
+      setAuthMsg("Link de recuperação enviado. Confere seu e-mail.");
+    } catch (e) { setAuthMsg(e.message); }
+    finally { authBusyRef.current = false; setAuthBusy(false); }
+  }
   async function signIn() {
     if (authBusyRef.current) return;
     if (emailInlineError(email) || passwordInlineError(password)) {
@@ -3786,6 +3826,7 @@ export default function App() {
       const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      rememberLoginMethod("email");
       setShowLogin(false);
       setAuthMsg("Login feito. Sincronizando tudo…");
       await syncAll(sess);
@@ -3806,11 +3847,13 @@ export default function App() {
         const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
         setSession(sess);
         await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+        rememberLoginMethod("email");
         setShowLogin(false);
-        setAuthMsg("Conta criada. Bem-vindo ao Binge Theory!");
+        setAuthMsg("Conta criada. Boa maratona.");
         await syncAll(sess);
       } else {
-        setAuthMsg("Conta criada! Confirme pelo link que enviamos para seu email e depois entre aqui.");
+        rememberLoginMethod("email");
+        setAuthMsg("Conta criada. Confirma pelo link no seu e-mail e entra aqui.");
         setAuthMode("entrar");
       }
     } catch (e) { setAuthMsg(e.message); }
@@ -3832,8 +3875,9 @@ export default function App() {
       const sess = { access_token: d.access_token, refresh_token: d.refresh_token, user: d.user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      rememberLoginMethod("apple");
       setShowLogin(false);
-      setAuthMsg("Sessão iniciada com Apple. Bem-vindo ao Binge Theory!");
+      setAuthMsg("Sessão iniciada com Apple. Boa maratona.");
       await syncAll(sess);
     } catch (e) {
       if (e?.code === "ERR_REQUEST_CANCELED") return;
@@ -3947,8 +3991,9 @@ export default function App() {
       const sess = { access_token: access, refresh_token: refresh, user };
       setSession(sess);
       await AsyncStorage.setItem("binge_session", JSON.stringify(sess));
+      rememberLoginMethod("google");
       setShowLogin(false);
-      setAuthMsg("Sessão iniciada com Google. Bem-vindo ao Binge Theory!");
+      setAuthMsg("Sessão iniciada com Google. Boa maratona.");
       await syncAll(sess);
     } catch (err) { setAuthMsg("Não consegui concluir o login com Google."); }
     finally { authBusyRef.current = false; setAuthBusy(false); }
@@ -8260,81 +8305,159 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
       </Glass>
     </Animated.View>) : null;
 
-  // Página de login: quem abre sem conta vê a entrada primeiro
-  // (Apple, Google, email) ou explora sem conta.
+  // Página de login Cinema Vivo (29/12/2026, reel do Will): arte
+  // full-bleed (backdrop em alta via proxy TMDB já carregado no
+  // trending; sem rede, glow do tema), Apple/Google primeiro em
+  // botões grandes, e-mail expande, selo de último login, copy
+  // curta. Fluxos de auth intactos; nunca Facebook.
   if (onboardStep === null && authReady && !session && (showLogin || !guestOk)) {
+    const loginBackdrop = (items || []).find((x) => x.backdrop_path)?.backdrop_path;
+    const amb = ambientLight();
+    const lastBadge = (method) => lastLoginMethod === method ? (
+      <View style={s.loginBadge} pointerEvents="none">
+        <Text style={s.loginBadgeText}>Último login</Text>
+      </View>) : null;
     return (
       <SafeAreaView style={s.root}>
-        <StatusBar style={C.dark ? "light" : "dark"} />
+        <StatusBar style="light" />
         <ThemeBackground />
-        <ScrollView contentContainerStyle={{flexGrow:1,justifyContent:"center",padding:28,gap:12}}>
-          <Text style={{fontSize:72,textAlign:"center"}}>🎬</Text>
-          <Text style={[s.h1,{textAlign:"center",fontSize:28}]}>Binge Theory</Text>
-          <Text style={[s.body,{textAlign:"center"}]}>
-            Sua maratona, suas regras. Entre para sincronizar sua lista,
-            avaliações e comentários em qualquer aparelho.
+        {loginBackdrop ? (
+          <CurtainImage uri={`https://image.tmdb.org/t/p/w1280${loginBackdrop}`}
+            style={s.loginBackdrop} />) : null}
+        <View pointerEvents="none" style={s.loginVeil} />
+        <View pointerEvents="none" style={[s.loginAmbient,
+          { backgroundColor: amb.glow }]} />
+        <KeyboardAvoidingView style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView ref={loginScrollRef}
+          contentContainerStyle={s.loginScroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={s.loginMark} accessibilityLabel="Binge Theory">
+            <Text style={s.loginMarkCut}>✂</Text>
+          </View>
+          <Text style={s.loginTitle}>Binge Theory</Text>
+          <Text style={s.loginTagline}>
+            O que você assiste, lembrado do seu jeito.
           </Text>
+          <View style={s.loginActions}>
           {Platform.OS === "ios" && AppleAuth?.AppleAuthenticationButton ? (
-            <AppleAuth.AppleAuthenticationButton
-              buttonType={AppleAuth.AppleAuthenticationButtonType.SIGN_IN}
-              buttonStyle={AppleAuth.AppleAuthenticationButtonStyle.WHITE}
-              cornerRadius={999}
-              style={{height:52,marginTop:12}}
-              disabled={authBusy}
-              onPress={signInApple} />
+            <View>
+              <AppleAuth.AppleAuthenticationButton
+                buttonType={AppleAuth.AppleAuthenticationButtonType.SIGN_IN}
+                buttonStyle={AppleAuth.AppleAuthenticationButtonStyle.WHITE}
+                cornerRadius={999}
+                style={{ height: 56 }}
+                disabled={authBusy}
+                onPress={signInApple} />
+              {lastBadge("apple")}
+            </View>
           ) : (
-            <Tap disabled={authBusy} style={[s.bigGhost,{justifyContent:"center",marginTop:12},authBusy&&{opacity:0.5}]} onPress={signInApple}>
-              <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}> Entrar com Apple</Text>
-            </Tap>)}
-          <Tap disabled={authBusy} style={[s.bigGhost,{justifyContent:"center"},authBusy&&{opacity:0.5}]} onPress={signInGoogle}>
-            <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>G  Entrar com Google</Text>
-          </Tap>
-          <Text style={[s.sub,{textAlign:"center",marginTop:8}]}>ou com email</Text>
-          <TextInput style={s.search} placeholder="Seu e-mail" placeholderTextColor={C.muted}
-            value={email} onChangeText={(t) => setEmail(cleanEmailInput(t))}
-            onBlur={() => setAuthTouched((p) => ({ ...p, email: true }))}
-            autoCapitalize="none" autoCorrect={false} keyboardType="email-address" />
-          {authTouched.email && emailInlineError(email) ? (
-            <Text style={{ fontSize: 13, color: "#ff9d8a", marginTop: -4 }}>
-              {emailInlineError(email)}</Text>) : null}
-          <TextInput style={s.search} placeholder="Sua senha" placeholderTextColor={C.muted}
-            value={password} onChangeText={setPassword} secureTextEntry
-            onBlur={() => setAuthTouched((p) => ({ ...p, password: true }))} />
-          {(authTouched.password || password.length > 0) &&
-            passwordInlineError(password) ? (
-            <Text style={{ fontSize: 13, color: "#ff9d8a", marginTop: -4 }}>
-              {passwordInlineError(password)}</Text>) : null}
-          {authMode === "criar" ? (
-            <Tap style={[s.row,{alignItems:"center"}]} onPress={() => setTermsOk(!termsOk)}>
-              <Text style={{fontSize:22,color:termsOk ? C.amber : C.muted}}>{termsOk ? "☑" : "☐"}</Text>
-              <Text style={[s.body,{flex:1}]}>
-                Li e aceito os Termos de Uso (tolerância zero para conteúdo ofensivo)
-                e a Política de Privacidade.
+            <View>
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Continuar com Apple"
+                style={[s.loginSocialBtn, authBusy && { opacity: 0.5 }]}
+                onPress={signInApple}>
+                <Text style={s.loginSocialText}>Continuar com Apple</Text>
+              </Tap>
+              {lastBadge("apple")}
+            </View>)}
+          <View>
+            <Tap disabled={authBusy} accessibilityRole="button"
+              accessibilityLabel="Continuar com Google"
+              style={[s.loginSocialBtn, authBusy && { opacity: 0.5 }]}
+              onPress={signInGoogle}>
+              <Text style={s.loginSocialText}>G  Continuar com Google</Text>
+            </Tap>
+            {lastBadge("google")}
+          </View>
+          <View>
+            <Tap disabled={authBusy} accessibilityRole="button"
+              accessibilityLabel="Continuar com e-mail"
+              accessibilityState={{ expanded: emailOpen }}
+              style={[s.loginEmailBtn, authBusy && { opacity: 0.5 }]}
+              onPress={toggleEmailForm}>
+              <Text style={s.loginEmailText}>
+                Continuar com e-mail {emailOpen ? "▴" : "▾"}
               </Text>
-            </Tap>) : null}
-          <Tap disabled={authBusy} style={[s.bigPrimary,{marginTop:6},authBusy&&{opacity:0.5}]}
-            onPress={authMode === "criar" ? signUp : signIn}>
-            <Text style={s.bigPrimaryText}>{authMode === "criar" ? "Criar conta" : "Entrar"}</Text>
-          </Tap>
-          <Tap onPress={() => { setAuthMode(authMode === "criar" ? "entrar" : "criar"); setAuthMsg(""); }}>
-            <Text style={[s.amber,{textAlign:"center"}]}>
-              {authMode === "criar" ? "Já tenho conta — entrar" : "Ainda não tenho conta — criar conta"}
-            </Text>
-          </Tap>
-          {syncStatus ? <Text style={[s.sub,{textAlign:"center"}]}>{syncStatus}</Text> : null}
-          {authMsg ? <Text style={[s.sub,{textAlign:"center"}]}>{authMsg}</Text> : null}
-          <Tap style={[s.bigGhost,{justifyContent:"center"}]} onPress={exploreGuest}>
-            <Text style={[s.bigGhostText,{flex:0,textAlign:"center"}]}>
+            </Tap>
+            {lastBadge("email")}
+          </View>
+          {emailOpen ? (
+          <Animated.View style={[s.loginForm, {
+            opacity: emailFormAnim,
+            transform: [{ translateY: emailFormAnim.interpolate(
+              { inputRange: [0, 1], outputRange: [-8, 0] }) }] }]}>
+            <TextInput style={s.search} placeholder="E-mail"
+              placeholderTextColor={C.muted} accessibilityLabel="E-mail"
+              value={email} onChangeText={(t) => setEmail(cleanEmailInput(t))}
+              onBlur={() => setAuthTouched((p) => ({ ...p, email: true }))}
+              autoCapitalize="none" autoCorrect={false}
+              keyboardType="email-address" textContentType="emailAddress" />
+            {authTouched.email && emailInlineError(email) ? (
+              <Text style={s.loginFieldError}>{emailInlineError(email)}</Text>) : null}
+            <TextInput style={s.search} placeholder="Senha"
+              placeholderTextColor={C.muted} accessibilityLabel="Senha"
+              value={password} onChangeText={setPassword} secureTextEntry
+              textContentType={authMode === "criar" ? "newPassword" : "password"}
+              onBlur={() => setAuthTouched((p) => ({ ...p, password: true }))} />
+            {(authTouched.password || password.length > 0) &&
+              passwordInlineError(password) ? (
+              <Text style={s.loginFieldError}>{passwordInlineError(password)}</Text>) : null}
+            {authMode === "criar" ? (
+              <Tap style={[s.row, { alignItems: "center" }]}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: termsOk }}
+                accessibilityLabel="Aceitar Termos de Uso e Política de Privacidade"
+                onPress={() => setTermsOk(!termsOk)}>
+                <Text style={{ fontSize: 22, color: termsOk ? C.amber : C.muted }}>
+                  {termsOk ? "☑" : "☐"}</Text>
+                <Text style={[s.body, { flex: 1, color: "#f2ead8" }]}>
+                  Aceito os Termos de Uso e a Política de Privacidade.
+                </Text>
+              </Tap>) : null}
+            <Tap disabled={authBusy} accessibilityRole="button"
+              accessibilityLabel={authMode === "criar" ? "Criar conta" : "Entrar"}
+              style={[s.bigPrimary, { marginTop: 8 }, authBusy && { opacity: 0.5 }]}
+              onPress={authMode === "criar" ? signUp : signIn}>
+              <Text style={s.bigPrimaryText}>
+                {authBusy ? "Um instante…" : authMode === "criar" ? "Criar conta" : "Entrar"}
+              </Text>
+            </Tap>
+            <View style={s.loginFormLinks}>
+              <Tap accessibilityRole="button"
+                onPress={() => { setAuthMode(authMode === "criar" ? "entrar" : "criar"); setAuthMsg(""); }}>
+                <Text style={s.loginLink}>
+                  {authMode === "criar" ? "Já tenho conta" : "Criar conta"}
+                </Text>
+              </Tap>
+              {authMode === "entrar" ? (
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Esqueci minha senha" onPress={resetPassword}>
+                <Text style={s.loginLink}>Esqueci a senha</Text>
+              </Tap>) : null}
+            </View>
+          </Animated.View>) : null}
+          {syncStatus ? <Text style={s.loginMsg}>{syncStatus}</Text> : null}
+          {authMsg ? <Text style={s.loginMsg}>{authMsg}</Text> : null}
+          <Tap accessibilityRole="button"
+            accessibilityLabel={guestOk ? "Voltar" : "Explorar sem conta"}
+            style={s.loginGuest} onPress={exploreGuest}>
+            <Text style={s.loginGuestText}>
               {guestOk ? "Voltar" : "Explorar sem conta"}
             </Text>
           </Tap>
-          <Text style={[s.sub,{textAlign:"center"}]}>
-            Ao entrar, você concorda com os{" "}
-            <Text style={s.amber} onPress={() => Linking.openURL(TERMS_URL)}>Termos de Uso</Text>
+          </View>
+          <Text style={s.loginLegal}>
+            Ao continuar, você concorda com os{" "}
+            <Text style={s.loginLegalLink}
+              onPress={() => Linking.openURL(TERMS_URL)}>Termos</Text>
             {" "}e a{" "}
-            <Text style={s.amber} onPress={() => Linking.openURL(PRIVACY_URL)}>Política de Privacidade</Text>.
+            <Text style={s.loginLegalLink}
+              onPress={() => Linking.openURL(PRIVACY_URL)}>Privacidade</Text>.
           </Text>
         </ScrollView>
+        </KeyboardAvoidingView>
         {toastNode}
       </SafeAreaView>
     );
@@ -8948,7 +9071,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:03</Text>
+        <Text style={s.brand}>● Binge Theory · v10:06</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -10642,6 +10765,65 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     paddingHorizontal: SPACE.m, marginVertical: SPACE.xs,
   },
   bigGhostText: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "800", flex: 1 },
+  // Login Cinema Vivo: arte full-bleed + véu escuro + glow âmbar
+  // ambiente; ações em vidro sobre a arte, grade de 8, 13/16/28.
+  loginBackdrop: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, backgroundColor: C.petrol },
+  loginVeil: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, backgroundColor: "rgba(5,4,2,0.62)" },
+  loginAmbient: { position: "absolute", top: -120, left: -80,
+    width: 320, height: 320, borderRadius: 160 },
+  loginScroll: { flexGrow: 1, justifyContent: "flex-end",
+    paddingHorizontal: SPACE.m, paddingTop: SPACE.xl,
+    paddingBottom: SPACE.l, gap: SPACE.s },
+  loginMark: { width: 56, height: 56, borderRadius: 16,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: C.amber, shadowColor: "#000",
+    shadowOpacity: 0.45, shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  loginMarkCut: { color: C.onAmber, fontSize: TYPE.l, fontWeight: "900",
+    lineHeight: 32 },
+  loginTitle: { color: "#fff8ea", fontSize: TYPE.l, lineHeight: 32,
+    fontWeight: "900", letterSpacing: 0.2 },
+  loginTagline: { color: "#e8dcc4", fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "700" },
+  loginActions: { gap: SPACE.s, marginTop: SPACE.s },
+  loginSocialBtn: { ...glassCard, minHeight: 56, borderRadius: 999,
+    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: SPACE.m,
+    backgroundColor: "rgba(20,14,8,0.55)" },
+  loginSocialText: { color: "#fff8ea", fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "900", textAlign: "center" },
+  loginEmailBtn: { minHeight: 56, borderRadius: 999,
+    alignItems: "center", justifyContent: "center",
+    paddingHorizontal: SPACE.m, borderWidth: 1,
+    borderColor: C.borderAccent,
+    backgroundColor: "rgba(5,4,2,0.35)" },
+  loginEmailText: { color: "#f2ead8", fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "800", textAlign: "center" },
+  loginBadge: { position: "absolute", top: -8, right: SPACE.s,
+    backgroundColor: C.amber, borderRadius: 999,
+    paddingHorizontal: SPACE.xs, paddingVertical: 2, zIndex: 2 },
+  loginBadgeText: { color: C.onAmber, fontSize: TYPE.s, lineHeight: 16,
+    fontWeight: "900" },
+  loginForm: { gap: SPACE.xs },
+  loginFieldError: { fontSize: TYPE.s, lineHeight: 16,
+    color: "#ffb59d", marginTop: -4 },
+  loginFormLinks: { flexDirection: "row", justifyContent: "space-between",
+    alignItems: "center", paddingHorizontal: SPACE.xs,
+    paddingVertical: SPACE.xs },
+  loginLink: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16,
+    fontWeight: "800" },
+  loginMsg: { color: "#f2ead8", fontSize: TYPE.s, lineHeight: 16,
+    textAlign: "center" },
+  loginGuest: { minHeight: 48, alignItems: "center",
+    justifyContent: "center" },
+  loginGuestText: { color: "#d8cbb2", fontSize: TYPE.m, lineHeight: 24,
+    fontWeight: "800" },
+  loginLegal: { color: "#b9ab90", fontSize: TYPE.s, lineHeight: 16,
+    textAlign: "center" },
+  loginLegalLink: { color: C.amberLight, fontSize: TYPE.s,
+    lineHeight: 16, fontWeight: "800" },
   round: {
     width: 48, height: 48, borderRadius: 24,
     borderColor: C.border, borderWidth: 1,
