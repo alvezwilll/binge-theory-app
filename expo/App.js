@@ -2170,8 +2170,114 @@ function Segmented({ options, value, onChange, style }) {
   </View>);
 }
 
+// ===== Detalhes de design (29/12/2026, pacote aprovado) =====
+// Tokens de movimento: interface sempre <300ms, slow in/out,
+// interrompível, frequência de uso manda na discrição.
+const MOTION = { fast: 150, base: 220, slow: 300,
+  ease: Easing.inOut(Easing.cubic) };
+// 1) Pulsar pra confirmar: escala 1→1,15→1 em 220ms quando `on`
+// vira true (marcar/favoritar) ou quando `signal` muda (check de
+// próximo episódio, que não tem estado on/off). Desmarcar NÃO
+// pulsa — confirmação é só da ação positiva; o toast cobre o resto.
+// O wrapper não captura toque: o botão segue tocável durante o pulso.
+function ConfirmPulse({ on, signal, style, children }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const prev = useRef({ on: !!on, signal });
+  useEffect(() => {
+    const turnedOn = !!on && !prev.current.on;
+    const signaled = signal !== undefined &&
+      prev.current.signal !== undefined && signal !== prev.current.signal;
+    prev.current = { on: !!on, signal };
+    if ((!turnedOn && !signaled) || !ANIMATIONS_ON) return undefined;
+    scale.stopAnimation();
+    scale.setValue(1);
+    const a = Animated.sequence([
+      Animated.timing(scale, { toValue: 1.15, duration: 110,
+        easing: MOTION.ease, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 110,
+        easing: MOTION.ease, useNativeDriver: true }),
+    ]);
+    a.start();
+    return () => a.stop();
+  }, [on, signal, scale]);
+  return (<Animated.View style={[style,
+    { transform: [{ scale }] }]}>{children}</Animated.View>);
+}
+// 3) Ícone com desfoque: blur real não existe para glifo de texto
+// sem lib (blurRadius é só de Image), então o morph é crossfade +
+// escala com uma camada-halo transitória (opacidade máxima no meio
+// da troca, maior e translúcida) que simula o desfoque — sem corte
+// seco entre vazio e preenchido.
+function MorphIcon({ on, offGlyph, onGlyph, offStyle, onStyle,
+    size = 24 }) {
+  const anim = useRef(new Animated.Value(on ? 1 : 0)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false;
+      anim.setValue(on ? 1 : 0); return undefined; }
+    if (!ANIMATIONS_ON) { anim.setValue(on ? 1 : 0); return undefined; }
+    anim.stopAnimation();
+    const a = Animated.timing(anim, { toValue: on ? 1 : 0,
+      duration: MOTION.base, easing: MOTION.ease,
+      useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [on, anim]);
+  const layer = { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, textAlign: "center" };
+  return (<View pointerEvents="none" style={{ width: size,
+      height: size, alignItems: "center", justifyContent: "center" }}>
+    <Animated.Text style={[offStyle, layer, {
+      opacity: anim.interpolate({ inputRange: [0, 1],
+        outputRange: [1, 0] }),
+      transform: [{ scale: anim.interpolate({ inputRange: [0, 1],
+        outputRange: [1, 0.8] }) }] }]}>{offGlyph}</Animated.Text>
+    <Animated.Text style={[onStyle, layer, {
+      opacity: anim.interpolate({ inputRange: [0, 0.5, 1],
+        outputRange: [0, 0.35, 0] }),
+      transform: [{ scale: anim.interpolate(
+        { inputRange: [0, 0.5, 1], outputRange: [1, 1.4, 1.15] }) }] }]}>
+      {onGlyph}</Animated.Text>
+    <Animated.Text style={[onStyle, layer, {
+      opacity: anim,
+      transform: [{ scale: anim.interpolate({ inputRange: [0, 1],
+        outputRange: [0.8, 1] }) }] }]}>{onGlyph}</Animated.Text>
+  </View>);
+}
+// 5) Revelar com máscara: a imagem entra como cortina — desliza de
+// -32px com fade e leve escala dentro de um clip arredondado, uma
+// vez por montagem/carregamento (chave estável = não re-anima no
+// scroll). Usado em heroes e pôsteres de cartão via PosterImage;
+// grades grandes de busca ficam de fora por performance (documentado).
+function CurtainImage({ uri, style, onError }) {
+  const anim = useRef(new Animated.Value(ANIMATIONS_ON ? 0 : 1)).current;
+  const flat = StyleSheet.flatten(style) || {};
+  const reveal = () => {
+    if (!ANIMATIONS_ON) { anim.setValue(1); return; }
+    anim.stopAnimation();
+    Animated.timing(anim, { toValue: 1, duration: MOTION.slow,
+      easing: MOTION.ease, useNativeDriver: true }).start();
+  };
+  return (<View style={[style, { overflow: "hidden" }]}>
+    <Animated.View style={{ position: "absolute", top: 0, left: 0,
+        right: 0, bottom: 0, opacity: anim,
+        transform: [
+          { translateX: anim.interpolate({ inputRange: [0, 1],
+              outputRange: [-32, 0] }) },
+          { scale: anim.interpolate({ inputRange: [0, 1],
+              outputRange: [1.06, 1] }) },
+        ] }}>
+      <Image source={{ uri }} fadeDuration={0} onLoad={reveal}
+        onError={onError}
+        style={{ position: "absolute", top: 0, left: 0, right: 0,
+          bottom: 0, borderRadius: flat.borderRadius || 0 }} />
+    </Animated.View>
+  </View>);
+}
+
 // Pôster com fallback de verdade: se a imagem falhar ao carregar
 // (URL morta/sem rede), mostra o título em vez de retângulo em branco.
+// Carregando, entra com revelação de cortina (CurtainImage).
 function PosterImage({ uri, style, title, textStyle }) {
   const [failed, setFailed] = useState(false);
   if (!uri || failed) return (
@@ -2180,7 +2286,7 @@ function PosterImage({ uri, style, title, textStyle }) {
       <Text style={textStyle || { color: CURRENT_THEME.bone, fontSize: 13,
         fontWeight: "800" }} numberOfLines={3}>{title || "🎬"}</Text>
     </View>);
-  return <Image source={{ uri }} style={style} fadeDuration={0}
+  return <CurtainImage uri={uri} style={style}
     onError={() => setFailed(true)} />;
 }
 
@@ -6533,6 +6639,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         justifyContent: "center", padding: 24 }]}
         {...swipeBack(() => setSealAch(null)).panHandlers}>
         <ThemeBackground />
+        <View pointerEvents="none" style={s.sheetBackdrop} />
         <View ref={sealRef} collapsable={false}
           style={{ width: "100%", maxWidth: 360, alignItems: "center",
             backgroundColor: "#0a0705", borderColor: "#c9974f", borderWidth: 2,
@@ -8133,7 +8240,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           decelerationRate="normal" scrollEventThrottle={16}
           onScroll={handleDetailScroll}
           showsVerticalScrollIndicator={false}>
-          {img ? <Image source={{ uri: `https://image.tmdb.org/t/p/w780${img}` }} style={s.hero} /> : null}
+          {img ? <CurtainImage uri={`https://image.tmdb.org/t/p/w780${img}`} style={s.hero} /> : null}
           <Text style={s.h1}>{title}</Text>
           <Text style={s.sub}>
             {detail.person ? (detail.known_for_department || "Cinema")
@@ -8174,6 +8281,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   <Text style={s.smallBtnText}>{mine.liked ? "♥ Curtido" : "♡ Curtir"}</Text>
                 </Tap>
               </View>
+              <ConfirmPulse on={isFavorite(mine)}>
               <Tap style={[s.bigGhost,{justifyContent:"center",marginTop:8},
                   isFavorite(mine) && s.actionOn]}
                 onPress={() => updateMy(detail, { favorite: !isFavorite(mine) })}>
@@ -8183,6 +8291,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     : `☆ Favoritar — fixar em ${detail.media_type === "tv" ? "Séries favoritas" : "Filmes favoritos"} no perfil`}
                 </Text>
               </Tap>
+              </ConfirmPulse>
               <Text style={[s.sub,{textAlign:"center",marginTop:4}]}>
                 Curtir é gostar ♥ · Favoritar ★ fixa o título no seu perfil.
               </Text>
@@ -8343,6 +8452,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>
                     <Text style={s.amber}>{isOpen?"↑":"↓"}</Text>
                   </Tap>
+                  <ConfirmPulse on={seasonComplete}>
                   <Tap onPress={()=>toggleSeasonWatched(season)}
                     accessibilityLabel={seasonComplete
                       ? `Temporada ${season.season_number} assistida — toque para desfazer`
@@ -8350,10 +8460,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     style={[s.seasonCheck,
                       seasonComplete && {backgroundColor:C.amber,borderColor:C.amber},
                       seasonPartial && {backgroundColor:C.actionOn,borderColor:C.amber}]}>
-                    <Text style={{fontSize:20,fontWeight:"900",
-                      color: seasonComplete ? C.onAmber
-                        : seasonPartial ? C.amberLight : C.muted}}>✓</Text>
+                    <MorphIcon on={seasonComplete} offGlyph="✓" onGlyph="✓" size={24}
+                      offStyle={{fontSize:20,fontWeight:"900",lineHeight:24,
+                        color: seasonPartial ? C.amberLight : C.muted}}
+                      onStyle={{fontSize:20,fontWeight:"900",lineHeight:24,color:C.onAmber}} />
                   </Tap>
+                  </ConfirmPulse>
                 </View>
                 {isOpen && (seasonLoading===season.season_number && seasonEps.length===0
                   ? <Text style={[s.body,{textAlign:"center"}]}>Carregando episódios…</Text>
@@ -8387,6 +8499,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                           commitState({...base,[eid]:{...(base[eid]||{}),feeling:f}},[eid]);
                         }}><Text style={{fontSize:18,opacity:myState[eid]?.feeling===f?1:0.35}}>{f}</Text></Tap>))}
                     </View>
+                    <ConfirmPulse on={done}>
                     <Tap style={[s.checkBtn, done && s.checkOn]}
   onPress={async()=>{
                         const proceed = () => {
@@ -8447,8 +8560,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         }
                         proceed();
                       }}>
-                      <Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text>
+                      <MorphIcon on={done} offGlyph="✓" onGlyph="✓"
+                        offStyle={{color:C.amber,fontWeight:"800",fontSize:16,lineHeight:24}}
+                        onStyle={{color:C.onAmber,fontWeight:"800",fontSize:16,lineHeight:24}} />
                     </Tap>
+                    </ConfirmPulse>
                   </View>);
               })}
                       </>)}
@@ -8683,15 +8799,18 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 accessibilityLabel="Compartilhar">
                 <Glass style={s.glassRound} pointerEvents="none"><Text style={s.roundText}>↗</Text></Glass>
               </Tap>
+              <ConfirmPulse on={isFavorite(myState[detail.media_type + "-" + detail.id] || {})}>
               <Tap onPress={() => updateMy(detail,
                   { favorite: !isFavorite(myState[detail.media_type + "-" + detail.id] || {}) })}
                 accessibilityLabel="Favoritar">
                 <Glass style={s.glassRound} pointerEvents="none">
-                  <Text style={[s.roundText, { color: C.amberLight }]}>
-                    {isFavorite(myState[detail.media_type + "-" + detail.id] || {}) ? "★" : "☆"}
-                  </Text>
+                  <MorphIcon on={isFavorite(myState[detail.media_type + "-" + detail.id] || {})}
+                    offGlyph="☆" onGlyph="★"
+                    offStyle={[s.roundText, { color: C.amberLight, lineHeight: 24 }]}
+                    onStyle={[s.roundText, { color: C.amberLight, lineHeight: 24 }]} />
                 </Glass>
               </Tap>
+              </ConfirmPulse>
             </View>)}
         </View>
         {renderSectionPage()}
@@ -8713,7 +8832,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v09:56</Text>
+        <Text style={s.brand}>● Binge Theory · v10:02</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -8773,7 +8892,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 const img=x.backdrop_path||x.poster_path;
                 return (
                 <View style={s.todayHero}>
-                  {img ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${img}`}}
+                  {img ? <CurtainImage uri={`https://image.tmdb.org/t/p/w780${img}`}
                     style={s.todayHeroImg} /> : null}
                   <View style={s.todayHeroShade}>
                     <Text style={s.todayHeroEyebrow}>Próximo episódio</Text>
@@ -8788,9 +8907,11 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Text style={[s.amber,{color:C.amberLight}]}>{done}/{total} episódios lançados</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </View>
+                      <ConfirmPulse signal={done}>
                       <Tap style={s.checkBtn} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
                         <Text style={{color:C.onAmber,fontWeight:"900",fontSize:16}}>✓</Text></Tap>
+                      </ConfirmPulse>
                     </View>
                   </View>
                 </View>); })()}
@@ -8824,7 +8945,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       </>)}
                       <Tap onPress={()=>key&&openDetail(x)}>
                         {x.poster_path
-                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.watchPoster} />
+                          ? <CurtainImage uri={`https://image.tmdb.org/t/p/w185${x.poster_path}`} style={s.watchPoster} />
                           : <View style={[s.watchPoster,s.posterFallback]} />}
                       </Tap>
                       <Tap style={{flex:1}} onPress={()=>key&&openDetail(x)}>
@@ -8835,9 +8956,14 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         <Text style={s.amber}>{done}/{total} episódios lançados</Text>
                         <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
                       </Tap>
+                      <ConfirmPulse on={!!isMarking}>
                       <Tap style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color: C.onAmber,fontWeight:"900",fontSize:16}}>✓</Text></Tap>
+                        <MorphIcon on={!!isMarking} offGlyph="✓" onGlyph="✓"
+                          offStyle={{color:C.onAmber,fontWeight:"900",fontSize:16,lineHeight:24}}
+                          onStyle={{color:C.onAmber,fontWeight:"900",fontSize:16,lineHeight:24}} />
+                      </Tap>
+                      </ConfirmPulse>
                     </View>);})}
                   <Text style={[s.sub,{textAlign:"center"}]}>Toque no ✓ para marcar o próximo episódio como assistido. Toque no pôster para abrir a série.{watching.length>30?` Mostrando 30 de ${watching.length}.`:""}</Text>
                 </>); })()}
@@ -8852,7 +8978,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       return (<Tap key={i} style={s.soonCard}
                         onPress={()=>openDetail({id:c.id,media_type:c.media_type,title:c.title,poster_path:c.poster_path})}>
                         {c.poster_path
-                          ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${c.poster_path}`}} style={s.soonPoster} />
+                          ? <CurtainImage uri={`https://image.tmdb.org/t/p/w185${c.poster_path}`} style={s.soonPoster} />
                           : <View style={[s.soonPoster,s.posterFallback]} />}
                         <Text style={[s.body,{textAlign:"center",fontWeight:"700"}]} numberOfLines={2}>{c.title}</Text>
                         <Text style={[s.sub,{textAlign:"center"}]}>{c.media_type==="movie" ? "Estreia do filme" : `T${c.season_number} E${c.episode_number}`} · {days===null?"data a anunciar":days<=0?"hoje":days===1?"amanhã":`em ${days} dias`}{c.finale?" · FINAL":""}</Text>
@@ -9011,11 +9137,16 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               if(hit) openDetail(hit);
                               else showToast("Sem página no TMDB", `"${title}" ainda não tem página no catálogo. O bolão e o ✓ funcionam mesmo assim.`);
                             }}><Text style={[s.body, winner && {fontWeight:"900",color:C.amberLight}]}>{title}{winner ? "  · VENCEDOR" : ""} <Text style={s.amber}>›</Text></Text></Tap>
+                            <ConfirmPulse on={done}>
                             <Tap style={[s.checkBtn,done&&s.checkOn]} onPress={()=>{
                               const cur=myStateRef.current;
                               commitState({...cur,[id]:{...(cur[id]||{}),
                                 watched:!(cur[id]||{}).watched}},[id]);
-                            }}><Text style={{color:done?C.onAmber:C.amber,fontWeight:"800"}}>✓</Text></Tap>
+                            }}><MorphIcon on={done} offGlyph="✓" onGlyph="✓"
+                              offStyle={{color:C.amber,fontWeight:"800",fontSize:16,lineHeight:24}}
+                              onStyle={{color:C.onAmber,fontWeight:"800",fontSize:16,lineHeight:24}} /></Tap>
+                            </ConfirmPulse>
+                            <ConfirmPulse on={pick}>
                             <Tap style={[s.checkBtn,pick&&s.checkOn]} onPress={()=>{
                               const cur=myStateRef.current;
                               const wasPick=!!(cur[id]||{}).pick;
@@ -9026,6 +9157,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               next[id]={...(next[id]||{}),pick:!wasPick};
                               commitState(next,changed);
                             }}><Text style={{fontSize:16}}>🎯</Text></Tap>
+                            </ConfirmPulse>
                           </View>);
                       })}
 <Text style={s.sub}>✓ = já vi · 🎯 = meu bolão · 🏆 dourado = vencedor</Text>
@@ -9738,7 +9870,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
           <ThemeBackground />
           <ScrollView>
             {episodeDetail.ep.still_path
-              ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`}} style={s.backdrop} />
+              ? <CurtainImage uri={`https://image.tmdb.org/t/p/w780${episodeDetail.ep.still_path}`} style={s.backdrop} />
               : null}
             <View style={{padding:16,paddingTop:16,gap:8}}>
               <Tap style={s.genreChip} onPress={goBack}>
@@ -9956,7 +10088,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               <Tap style={s.genreChip} onPress={goBack}>
                 <Text style={s.actionText}>‹ Voltar</Text></Tap>
               {collectionDetail.backdrop_path
-                ? <Image source={{uri:`https://image.tmdb.org/t/p/w780${collectionDetail.backdrop_path}`}} style={s.hero} />
+                ? <CurtainImage uri={`https://image.tmdb.org/t/p/w780${collectionDetail.backdrop_path}`} style={s.hero} />
                 : collectionDetail.poster_path
                   ? <Image source={{uri:`https://image.tmdb.org/t/p/w342${collectionDetail.poster_path}`}} style={[s.castPhoto,{alignSelf:"center"}]} /> : null}
               <Text style={[s.h1,{textAlign:"center"}]}>{collectionDetail.name}</Text>
@@ -10411,8 +10543,12 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   // Sheet de atalhos do dock (long-press): vidro acima do dock.
   dockSheetWrap: { position: "absolute", top: 0, left: 0, right: 0,
     bottom: 0, zIndex: 35, justifyContent: "flex-end" },
+  // Backdrop escuro padrão de sheet/diálogo próprio (item 6):
+  // mesmo véu em todo sheet — foco no conteúdo, fundo recua.
+  sheetBackdrop: { position: "absolute", top: 0, left: 0, right: 0,
+    bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" },
   dockSheetBackdrop: { position: "absolute", top: 0, left: 0, right: 0,
-    bottom: 0, backgroundColor: "rgba(0,0,0,0.35)" },
+    bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" },
   dockSheetCard: { marginHorizontal: SPACE.s, marginBottom: 104 },
   dockSheetGlass: { borderRadius: 24, padding: SPACE.s, gap: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
