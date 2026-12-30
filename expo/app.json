@@ -16,7 +16,8 @@
       "bundleIdentifier": "pt.bingetheory.app",
       "usesAppleSignIn": true,
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Escolher foto de perfil no Binge Theory"
+        "NSPhotoLibraryUsageDescription": "Escolher foto de perfil no Binge Theory",
+        "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
@@ -31,7 +32,14 @@
     "scheme": "bingetheory",
     "plugins": [
       "expo-notifications",
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Escolher foto de perfil no Binge Theory",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-apple-authentication"
     ],
     "updates": {

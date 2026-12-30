@@ -2971,18 +2971,21 @@ function applyCountRepair(state, removableKeys) {
   const removedSeries = new Set();
   let removed = 0;
   const deleted = { ...(next.__deleted || {}) };
+  const alive = { ...(next.__alive || {}) };
   for (const k of removableKeys || []) {
     const e = epParse(k);
     if (!e || !next[k]?.watched) continue;
     if (next[k]._ts || next[k].rating || next[k].feeling ||
         next[k].favChar || next[k].rewatch || next[k].source)
       continue; // proteção final, mesmo se listado
-    deleted[k] = Math.max(now, deleted[k] || 0);
+    deleted[k] = Math.max(now, deleted[k] || 0, (alive[k] || 0) + 1);
+    delete alive[k];
     delete next[k];
     removedSeries.add(e.id);
     removed += 1;
   }
   next.__deleted = deleted;
+  next.__alive = alive;
   let wholeCleared = 0;
   const remainingBySeries = new Set();
   for (const k of Object.keys(next)) {
@@ -3698,6 +3701,7 @@ export default function App() {
   function captureFrame() {
     return { detail, sectionPage, episodeDetail, visitProfile, openList,
       collectionDetail, episodes, openSeason, community,
+      episodesSeriesId: episodesSeriesRef.current,
       seriesPageOpen, filmsPageOpen, seriesTab, achievementsOpen, settingsPage,
       filterResults };
   }
@@ -3718,6 +3722,7 @@ export default function App() {
   }
   function goBack() {
     detailSeqRef.current += 1; // invalida commit pendente de detalhe/coleção
+    setLoading(false); // quem invalida o seq destrava o skeleton
     const frame = navStackRef.current.pop();
     if (!frame) { clearOverlays(); return; }
     setDetail(frame.detail || null);
@@ -3734,6 +3739,7 @@ export default function App() {
     if (frame.episodes) setEpisodes(frame.episodes);
     if (frame.openSeason) setOpenSeason(frame.openSeason);
     if (frame.community) setCommunity(frame.community);
+    episodesSeriesRef.current = frame.episodesSeriesId ?? null;
   }
   function openEpisode(series, ep) {
     pushFrame(); clearOverlays();
@@ -3977,14 +3983,18 @@ export default function App() {
       if (sess) { try { const parsed = JSON.parse(sess); setSession(parsed); refreshSession(parsed); } catch (e) {} }
       const ms = pairs[2] && pairs[2][1];
       if (ms) { try { const parsed = JSON.parse(ms);
-        myStateRef.current = parsed; setMyState(parsed); } catch (e) {} }
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          for (const kk of Object.keys(parsed))
+            if (!parsed[kk] || typeof parsed[kk] !== "object") delete parsed[kk];
+          myStateRef.current = parsed; setMyState(parsed);
+        } } catch (e) {} }
       const ls = pairs[3] && pairs[3][1];
-      if (ls) { try { setLists(JSON.parse(ls)); } catch (e) {} }
+      if (ls) { try { const v = JSON.parse(ls); if (Array.isArray(v)) setLists(v); } catch (e) {} }
       const pf = pairs[4] && pairs[4][1];
       if (pf) { try { setProfile(JSON.parse(pf)); } catch (e) {} }
       if (pairs[5] && pairs[5][1]) setGuestOk(true);
-      try { if (pairs[6] && pairs[6][1]) setBlocked(JSON.parse(pairs[6][1])); } catch (e) {}
-      try { if (pairs[7] && pairs[7][1]) setReported(JSON.parse(pairs[7][1])); } catch (e) {}
+      try { if (pairs[6] && pairs[6][1]) { const v = JSON.parse(pairs[6][1]); if (Array.isArray(v)) setBlocked(v); } } catch (e) {}
+      try { if (pairs[7] && pairs[7][1]) { const v = JSON.parse(pairs[7][1]); if (Array.isArray(v)) setReported(v); } } catch (e) {}
       try { if (pairs[8] && pairs[8][1]) { const parsed = JSON.parse(pairs[8][1]);
         // Cache gravado antes do episódio sair: promove o que venceu
         // de ontem pra hoje já na abertura, sem esperar a rede.
@@ -3993,7 +4003,7 @@ export default function App() {
         releasedInfoRef.current = parsed; setReleasedInfo(parsed); } } catch (e) {}
       try { if (pairs[9] && pairs[9][1]) setAchDates(JSON.parse(pairs[9][1])); } catch (e) {}
       try { if (pairs[10] && pairs[10][1]) { const parsed = JSON.parse(pairs[10][1]);
-        savedRef.current = parsed; setSaved(parsed); } } catch (e) {}
+        if (Array.isArray(parsed)) { savedRef.current = parsed; setSaved(parsed); } } } catch (e) {}
       try { if (pairs[11] && pairs[11][1]) { const parsed = JSON.parse(pairs[11][1]);
         validSnapshotRef.current = parsed; setValidSnapshot(parsed); } } catch (e) {}
       if (pairs[12] && pairs[12][1]) stateDirtyRef.current = true;
@@ -4021,7 +4031,7 @@ export default function App() {
         setLastLoginMethod(v);
     }).catch(() => {});
     AsyncStorage.getItem("binge_following").then((v) => {
-      if (v) { try { setFollowing(JSON.parse(v)); } catch (err) {} }
+      if (v) { try { const a = JSON.parse(v); if (Array.isArray(a)) setFollowing(a); } catch (err) {} }
     });
     AsyncStorage.getItem("binge_award_media").then((v) => {
       if (v) { try { setAwardMedia(JSON.parse(v)); } catch (e) {} }
@@ -4506,6 +4516,7 @@ export default function App() {
     releasedInfoRef.current = {}; setReleasedInfo({});
     titleMetaRef.current = {}; setTitleMeta({});
     navStackRef.current = []; clearOverlays();
+    try { setRepairDiag(null); setRepairSel({}); setDataTool(null); setDataMsg(""); } catch (e) {}
     await AsyncStorage.multiRemove(["binge_session","binge_saved","binge_my_state",
       "binge_lists","binge_profile","binge_following","binge_guest",
       "binge_blocked","binge_reported","binge_next_episodes",
@@ -4518,6 +4529,14 @@ export default function App() {
     libraryRef.current = [];
   }
   async function signOut() {
+    if (stateDirtyRef.current) {
+      const go = await new Promise((res) => Alert.alert(
+        "Há mudanças ainda não sincronizadas",
+        "Se sair agora, marcações/deleções deste aparelho que ainda não subiram podem voltar atrás no próximo login. Fique online e sincronize antes, ou saia mesmo assim.",
+        [{ text: "Ficar e sincronizar", style: "cancel", onPress: () => res(false) },
+         { text: "Sair mesmo assim", style: "destructive", onPress: () => res(true) }]));
+      if (!go) return;
+    }
     // Revoga a sessão no servidor e limpa os dados do aparelho: o
     // próximo usuário não herda nem "adota" a biblioteca de quem saiu.
     const sess = sessionRef.current || session;
@@ -4670,12 +4689,14 @@ export default function App() {
   // e espera a anterior. Push confere r.ok e tenta de novo; se falhar,
   // marca "sujo" e o próximo sync reenvia — nada some em silêncio.
   function enqueueSync(job) {
-    const run = syncQueueRef.current.then(job, job);
+    const gen = sessionGenRef.current;
+    const guarded = () => (gen === sessionGenRef.current ? job() : false);
+    const run = syncQueueRef.current.then(guarded, guarded);
     syncQueueRef.current = run.catch(() => {});
     return run;
   }
   function sbHeaders(sess) {
-    return { apikey: sbKey, Authorization: `Bearer ${(sess || sessionRef.current).access_token}`,
+    return { apikey: sbKey, Authorization: `Bearer ${(sess || sessionRef.current)?.access_token || sbKey}`,
       "Content-Type": "application/json" };
   }
   async function markDirty(dirty) {
@@ -4949,7 +4970,7 @@ export default function App() {
       { headers: sbHeaders(sess) });
     if (!r.ok) throw new Error("lists " + r.status);
     const rows = await r.json();
-    const localLists = JSON.parse(await AsyncStorage.getItem("binge_lists") || "[]");
+    let localLists = []; try { const v = JSON.parse(await AsyncStorage.getItem("binge_lists") || "[]"); if (Array.isArray(v)) localLists = v; } catch (e) {}
     if (!Array.isArray(rows) || !rows.length) {
       const alive = localLists.filter((l) =>
         !isTombstoned(myStateRef.current, "list:" + (l.id || l.name)));
@@ -5958,6 +5979,7 @@ export default function App() {
   // filmes pelo nome e confirmamos pelo belongs_to_collection de cada um.
   async function openCollection(col) {
     const seq = ++detailSeqRef.current;
+    setLoading(false);
     pushFrame(); clearOverlays();
     setCollectionDetail({ ...col, loading: true, parts: [] });
     try {
@@ -6922,7 +6944,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     // sem depender do loadCalendar (throttle de 5 min).
     if (type === "tv" && d.seasons?.length)
       ensureSeriesReleasedInfo(item.id, d);
-    setShowAllImages(false); setCommunity([]);
+    if (seq === detailSeqRef.current) { setShowAllImages(false); setCommunity([]); }
     if (sbKey && type !== "person") {
       fetch(`${sbUrl}/rest/v1/comments?tmdb_id=eq.${item.id}&media_type=eq.${type}&season=is.null&select=id,user_id,body,spoiler,created_at&order=created_at.desc&limit=50`,
         { headers: { apikey: sbKey, Authorization: `Bearer ${session?.access_token || sbKey}` } })
@@ -7843,21 +7865,32 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   async function loadOwnActivity() {
     const sess = sessionRef.current;
     const epKeys = new Set(), seriesIds = new Set();
-    if (!sess?.access_token) return { epKeys, seriesIds };
+    if (!sess?.access_token) return { epKeys, seriesIds, ok: true, guest: true };
     try {
-      const r = await fetch(
-        `${sbUrl}/rest/v1/activity?select=tmdb_id,media_type,payload&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000`,
-        { headers: sbHeaders(sess) });
-      const rows = r.ok ? await r.json().catch(() => []) : [];
-      (Array.isArray(rows) ? rows : []).forEach((a) => {
-        if (a.media_type && a.media_type !== "tv") return;
-        seriesIds.add(Number(a.tmdb_id));
-        const pl = a.payload || {};
-        if (pl.season && pl.episode)
-          epKeys.add(a.tmdb_id + "-" + pl.season + "-" + pl.episode);
-      });
-    } catch (e) {}
-    return { epKeys, seriesIds };
+      // Pagina até esgotar: atividade antiga também protege série zerada.
+      for (let offset = 0; offset < 20000; offset += 1000) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 15000);
+        let r;
+        try {
+          r = await fetch(
+            `${sbUrl}/rest/v1/activity?select=tmdb_id,media_type,payload&user_id=eq.${sess.user.id}&order=created_at.desc&limit=1000&offset=${offset}`,
+            { headers: sbHeaders(sess), signal: ctrl.signal });
+        } finally { clearTimeout(timer); }
+        if (!r.ok) return { epKeys, seriesIds, ok: false };
+        const rows = await r.json().catch(() => null);
+        if (!Array.isArray(rows)) return { epKeys, seriesIds, ok: false };
+        rows.forEach((a) => {
+          if (a.media_type && a.media_type !== "tv") return;
+          seriesIds.add(Number(a.tmdb_id));
+          const pl = a.payload || {};
+          if (pl.season && pl.episode)
+            epKeys.add(a.tmdb_id + "-" + pl.season + "-" + pl.episode);
+        });
+        if (rows.length < 1000) break;
+      }
+      return { epKeys, seriesIds, ok: true };
+    } catch (e) { return { epKeys, seriesIds, ok: false }; }
   }
   // Datas da atividade real no servidor (assistido/avaliado), para
   // ordenar Minhas Séries/Meus Filmes por "visto por último" também
@@ -7891,6 +7924,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
     setDataBusy("Lendo seu histórico de atividade…"); setDataMsg("");
     try {
       const activity = await loadOwnActivity();
+      if (!activity.ok) {
+        setDataMsg("Não consegui conferir seu histórico de atividade no servidor " +
+          "(conexão ou sessão). Reparo pausado por segurança: sem essa conferência, " +
+          "série que você zerou de verdade poderia entrar como suspeita. " +
+          "Confira a conexão, sincronize e analise de novo.");
+        return;
+      }
       // "Zerada" exige metadados de lançados; sem eles a série cai em
       // "outras" e a assinatura some. Calendário carrega/valida antes.
       if (Object.keys(releasedInfoRef.current).length < 20) {
@@ -7935,15 +7975,32 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
          onPress: async () => {
            setDataBusy(`Removendo ${keys.length.toLocaleString("pt-BR")} marcações de ${chosen.length} séries…`);
            try {
-             const res = applyCountRepair(myStateRef.current, keys);
+             // Rechecagem final: série que ganhou rastro desde a análise sai.
+             const fresh = await loadOwnActivity();
+             if (!fresh.ok) {
+               setDataMsg("Não consegui reconferir seu histórico agora. Nada foi removido; tente de novo online.");
+               return;
+             }
+             const safeKeys = chosen
+               .filter((x) => !(x.suspicious && fresh.seriesIds.has(Number(x.id))))
+               .flatMap((x) => x.removableKeys);
+             if (!safeKeys.length) {
+               setDataMsg("Nada removido: as séries escolhidas têm rastro seu no histórico.");
+               setRepairDiag(null); setRepairSel({});
+               return;
+             }
+             const res = applyCountRepair(myStateRef.current, safeKeys);
              myStateRef.current = res.state;
              setMyState(res.state);
              setDataBusy("Salvando neste aparelho…");
              await AsyncStorage.setItem("binge_my_state",
-               JSON.stringify(res.state)).catch(() => {});
+               JSON.stringify(res.state));
              setDataBusy("Sincronizando a remoção com o servidor…");
              const ok = await pushState(res.state);
-             persistValidSnapshot();
+             // Snapshot antigo segurava o número inflado no Perfil: invalida.
+             validSnapshotRef.current = null; setValidSnapshot(null);
+             validationReadyRef.current = false; setValidationReady(false);
+             AsyncStorage.removeItem("binge_valid_stats").catch(() => {});
              if (ok) {
                setDataBusy("Conferindo conquistas e nível…");
                await reconcileAchievementsAfterCleanup();
@@ -7957,7 +8014,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                  `Reconstrução rápida.`
                : `Removido neste aparelho (${res.removed.toLocaleString("pt-BR")}), mas o servidor ` +
                  `não confirmou ainda. As deleções ficaram registradas e sobem no próximo sync — ` +
-                 `não voltam atrás.`);
+                 `não voltam atrás — mas não saia da conta nem apague o app até sincronizar.`);
              loadCalendar(true);
            } catch (e) {
              setDataMsg("O reparo falhou no meio. Nada foi apagado sem registro; tente de novo.");
@@ -9790,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v12:49</Text>
+        <Text style={s.brand}>● Binge Theory · v13:07</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
