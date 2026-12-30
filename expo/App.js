@@ -7219,7 +7219,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         onPress={() => openDetail(x)}>
                         {x.poster_path
                           ? <Image source={{ uri: `https://image.tmdb.org/t/p/w342${x.poster_path}` }}
-                              style={[s.poster, exact && s.posterExact]} />
+                              style={s.poster} />
                           : <View style={[s.poster, s.posterFallback]}>
                               <Text style={s.posterText}>{displayTitle(x)}</Text></View>}
                         <Text style={s.tileTitle} numberOfLines={2}>{displayTitle(x)}</Text>
@@ -8355,6 +8355,12 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 </Text>
                 {(repairShowAll ? repairDiag.otherSeries
                   : repairDiag.otherSeries.slice(0, 30)).map(repairRow)}
+                {!repairShowAll && repairDiag.otherSeries.length > 30 ? (
+                  <Tap style={s.bigGhost} onPress={() => setRepairShowAll(true)}>
+                    <Text style={s.bigGhostText}>
+                      Mostrar todas as {repairDiag.otherSeries.length} outras séries</Text>
+                    <Text style={s.amber}>↓</Text>
+                  </Tap>) : null}
               </>) : null}
               {repairDiag.protectedSeries.length ? (
                 <Text style={s.sub}>
@@ -9784,7 +9790,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v11:38</Text>
+        <Text style={s.brand}>● Binge Theory · v12:49</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
