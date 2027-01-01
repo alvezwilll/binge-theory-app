@@ -9452,7 +9452,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     style={[s.seasonCheck,
                       seasonComplete && {backgroundColor:C.amber,borderColor:C.amber},
                       seasonPartial && {backgroundColor:C.actionOn,borderColor:C.amber}]}>
-                    <MorphIcon on={seasonComplete} offGlyph="✓" onGlyph="✓" size={28}
+                    <MorphIcon on={seasonComplete} offGlyph="✓" onGlyph="✓" size={30}
                       offStyle={{fontSize:20,fontWeight:"900",lineHeight:24,
                         color: seasonPartial ? C.amberLight : C.muted}}
                       onStyle={{fontSize:20,fontWeight:"900",lineHeight:24,color:C.onAmber}} />
@@ -9856,7 +9856,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v15:12</Text>
+        <Text style={s.brand}>● Binge Theory · v16:20</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11500,7 +11500,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 ? { transform: [{ scale: dockIconAnim }] } : null}>
                 {Platform.OS === "ios" && SymbolView ? <SymbolView name={{ "Hoje": "house.fill", "Buscar": "magnifyingglass",
                      "Premiações": "star.fill", "Social": "person.2.fill", "Perfil": "person.crop.circle.fill" }[t]}
-                     size={28} tintColor={tab === t ? "#ffffff" : "rgba(255,255,255,0.55)"} /> :
+                     size={30} tintColor={tab === t ? "#ffffff" : "rgba(255,255,255,0.55)"} /> :
                 <Text style={[s.tabIcon, tab === t && s.tabIconOn]}>
                   {{ "Hoje": "⌂", "Buscar": "⌕",
                      "Premiações": "★", "Social": "◎", "Perfil": "◉" }[t]}
@@ -11508,7 +11508,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               </Animated.View>
               <Animated.View style={{ opacity: dockAnim.interpolate(
                 { inputRange: [0, 1], outputRange: [1, 0] }) }}>
-                <Text style={[s.tabText, tab === t && s.tabTextOn]} numberOfLines={1} adjustsFontSizeToFit>{t}</Text>
               </Animated.View>
             </Tap>
           ))}
@@ -11695,7 +11694,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   tabbar: { flex: 1, flexDirection: "row", borderRadius: L.dock, padding: SPACE.xs,
     shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 20,
     shadowOffset: { width: 0, height: 8 }, elevation: 10 },
-  tab: { flex: 1, minHeight: 56, borderRadius: R.dockInner, alignItems: "center",
+  tab: { flex: 1, minHeight: 52, borderRadius: R.dockInner, alignItems: "center",
     justifyContent: "center", paddingHorizontal: 0, gap: 0 },
   // Stretchy highlight: vidro/âmbar translúcido atrás da aba
   // ativa (actionOn + borda de acento contida, 10% de impacto);
