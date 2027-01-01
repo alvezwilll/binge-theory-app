@@ -9856,7 +9856,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v15:04</Text>
+        <Text style={s.brand}>● Binge Theory · v15:12</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11498,7 +11498,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               accessibilityHint="Segure para atalhos">
               <Animated.View style={tab === t
                 ? { transform: [{ scale: dockIconAnim }] } : null}>
-                {SymbolView ? <SymbolView name={{ "Hoje": "house.fill", "Buscar": "magnifyingglass",
+                {Platform.OS === "ios" && SymbolView ? <SymbolView name={{ "Hoje": "house.fill", "Buscar": "magnifyingglass",
                      "Premiações": "star.fill", "Social": "person.2.fill", "Perfil": "person.crop.circle.fill" }[t]}
                      size={28} tintColor={tab === t ? "#ffffff" : "rgba(255,255,255,0.55)"} /> :
                 <Text style={[s.tabIcon, tab === t && s.tabIconOn]}>
