@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v13:07</Text>
+        <Text style={s.brand}>● Binge Theory · v06:52</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -10355,13 +10355,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   </Tap>
                   <View style={s.heroStatCard}>
                     <Text style={s.heroNum}>{Number(watchedCount||0).toLocaleString("pt-BR")}</Text>
-                    <Text style={s.sub}>episódios e filmes assistidos</Text>
+                    <Text style={[s.sub,{textAlign:"center"}]}>episódios e filmes assistidos</Text>
                   </View>
                   <View style={s.statsGrid}>
                     {[[watchedCount,"Assistidos"],[movieWatched.length,"Filmes"],[hours+"h","Tempo total"],
                       [followCounts.seguindo,"Seguindo"],[followCounts.seguidores,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
                       <View key={label} style={s.statBox}>
-                        <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
+                        <Text style={s.statNum}>{typeof n==="number"?n.toLocaleString("pt-BR"):n}</Text><Text style={s.sub}>{label}</Text>
                       </View>))}
                   </View>
                   {editingProfile && (<>
@@ -11395,7 +11395,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                   [vp.seguidores || 0, "Seguidores"], [vp.comments || 0, "Comentários"]]
                   .map(([n, label]) => (
                     <View key={label} style={s.statBox}>
-                      <Text style={s.statNum}>{n}</Text><Text style={s.sub}>{label}</Text>
+                      <Text style={s.statNum}>{typeof n==="number"?n.toLocaleString("pt-BR"):n}</Text><Text style={s.sub}>{label}</Text>
                     </View>))}
               </View>
               <Text style={[s.sub, { textAlign: "center" }]}>
@@ -11815,9 +11815,9 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   imageThumb: { width: "100%", height: 104, borderRadius: R.poster, backgroundColor: C.petrol },
   episodeRow: { flexDirection: "row", alignItems: "center", gap: SPACE.s, marginVertical: SPACE.xs },
   episodeThumb: { width: 96, height: 56, borderRadius: R.poster, backgroundColor: C.petrol },
-  checkBtn: { width: 56, height: 56, borderRadius: 28, borderColor: C.amberLight, borderWidth: 1, backgroundColor: C.amber,
+  checkBtn: { width: 44, height: 44, borderRadius: 22, borderColor: C.amber, borderWidth: 1.5, backgroundColor: "transparent",
     alignItems: "center", justifyContent: "center" },
-  checkOn: { backgroundColor: C.amberLight },
+  checkOn: { backgroundColor: C.amber, borderColor: C.amberLight },
   watchCard: { flexDirection: "row", gap: SPACE.s, alignItems: "center", marginVertical: SPACE.xs,
     ...glassCard, borderRadius: L.radius,
     padding: SPACE.s, position: "relative" },
@@ -11874,9 +11874,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     borderColor: C.border, borderWidth: 1 },
   finaleBadge: { position: "absolute", top: SPACE.xs, left: SPACE.xs, backgroundColor: "#050508d9",
     borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: SPACE.xs, paddingVertical: 0 },
-  todayHero: { height: 320, marginHorizontal: -L.pad, marginTop: SPACE.s,
-    marginBottom: SPACE.s, borderBottomLeftRadius: R.card,
-    borderBottomRightRadius: R.card, overflow: "hidden", backgroundColor: C.petrol },
+  todayHero: { height: 260, marginTop: SPACE.s, marginBottom: SPACE.s, borderRadius: R.card, overflow: "hidden", backgroundColor: C.petrol },
   todayHeroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   todayHeroShade: { flex: 1, justifyContent: "flex-end", padding: SPACE.m,
     backgroundColor: "rgba(5,5,8,0.42)" },
@@ -11886,7 +11884,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     fontWeight: "900", marginVertical: SPACE.xs },
   todayHeroEp: { color: "#ffffff", fontSize: TYPE.m, lineHeight: 24, fontWeight: "800" },
   heroStatCard: { ...glassCard, borderRadius: L.radius, padding: SPACE.m,
-    marginVertical: SPACE.xs, alignItems: "flex-start" },
+    marginVertical: SPACE.xs, alignItems: "center" },
   finaleText: { color: C.amberLight, fontSize: TYPE.s, lineHeight: 16, fontWeight: "900", letterSpacing: 0.6 },
   // Toast de vidro: acima do dock, borda âmbar, fontes 16/13.
   toastWrap: { position: "absolute", bottom: 104, left: SPACE.s,
