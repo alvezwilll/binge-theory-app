@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v06:52</Text>
+        <Text style={s.brand}>● Binge Theory · v06:55</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11775,7 +11775,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     backgroundColor: C.card, marginRight: SPACE.xs },
   star: { color: C.muted, fontSize: TYPE.l },
   starOn: { color: C.amber },
-  cover: { height: 224, marginHorizontal: -L.pad, marginTop: -L.pad, borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card },
+  cover: { height: 224, borderRadius: R.card, borderWidth: 1, borderColor: C.border, overflow: "hidden" },
   avatarRing: { width: 128, height: 128, borderRadius: 64, alignSelf: "center",
     marginTop: -64, backgroundColor: C.slate, borderColor: C.amber, borderWidth: 3,
     alignItems: "center", justifyContent: "center" },
