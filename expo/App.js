@@ -550,8 +550,8 @@ function Glass({ style, children, intensity = 55, pointerEvents }) {
     backgroundColor: T.glass,
     borderColor: T.glassBorder, borderWidth: 1 }, style];
   if (GlassView && (!isLiquidGlassAvailable || isLiquidGlassAvailable())) {
-    return (<GlassView glassEffectStyle="regular" isInteractive
-      style={glassStyle} pointerEvents={pointerEvents}>
+    return (<GlassView glassEffectStyle="regular" isInteractive tintColor="transparent"
+      style={[style, { overflow: "hidden", backgroundColor: "transparent" }]} pointerEvents={pointerEvents}>
       {children}</GlassView>);
   }
   if (BlurView) {
@@ -9854,7 +9854,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:38</Text>
+        <Text style={s.brand}>● Binge Theory · v14:46</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
