@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v11:27</Text>
+        <Text style={s.brand}>● Binge Theory · v14:16</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -10271,7 +10271,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 const topRated = library.filter(x=>myState[x.media_type+"-"+x.id]?.rating)
                   .sort((a,b)=>(myState[b.media_type+"-"+b.id].rating)-(myState[a.media_type+"-"+a.id].rating));
                 return (<>
-{profile.bg ? <Image source={{uri:profile.bg}} style={s.cover} /> : <View style={[s.cover,{backgroundColor:C.slate}]} />}
+<View style={s.cover}>{profile.bg ? <Image source={{uri:profile.bg}} style={{width:"100%",height:"100%"}} /> : null}{[0.12,0.28,0.48,0.7,0.9,1].map((o,i)=>(<View key={i} style={{position:"absolute",left:0,right:0,bottom:(5-i)*14,height:15,backgroundColor:C.bg,opacity:o}} />))}</View>
                   <Tap style={s.avatarRing} onPress={pickProfilePhoto}
                     accessibilityLabel="Trocar foto de perfil">
                     <Text style={{fontSize:52,position:"absolute"}}>{profile.avatar}</Text>
@@ -10410,7 +10410,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         {x.poster_path
                           ? <Image source={{uri:`https://image.tmdb.org/t/p/w185${x.poster_path}`}} style={s.profilePoster} />
                           : <View style={[s.profilePoster,s.posterFallback]}><Text style={s.posterText}>{x.title}</Text></View>}
-                        <View style={s.progressTrack}><View style={[s.progressFill,{width: progressOf(x) + "%"}]} /></View>
+                        <View style={s.progressTrack}><View style={[s.progressFill,{width: progressOf(x) + "%", backgroundColor: progressOf(x)>=100 ? "#3fae6a" : progressOf(x)>0 ? C.amber : C.slate}]} /></View>
                         <Text style={s.profileTileTitle} numberOfLines={1}>{x.title}</Text>
                       </Tap>);
                     // Fileira horizontal virtualizada: todas lado a lado,
@@ -11743,7 +11743,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   levelCard: { ...glassCard,
     borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
   statsGrid: { flexDirection: "row", flexWrap: "wrap", marginVertical: SPACE.xs, ...glassCard, borderRadius: L.radius, paddingVertical: SPACE.s },
-  statBox: { width: "33.33%", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.xs, alignItems: "center" },
+  statBox: { width: "33.33%", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.xs, alignItems: "center", borderRightWidth: 1, borderRightColor: C.border },
   statNum: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "900" },
   heroNum: { color: C.amberLight, fontSize: 40, lineHeight: 48, fontWeight: "900", letterSpacing: 0.2 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
