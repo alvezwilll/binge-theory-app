@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v10:22</Text>
+        <Text style={s.brand}>● Binge Theory · v11:27</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9898,48 +9898,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="tv").length} séries</Text>
                 <Text style={s.pill}>{libraryTitles().filter(x=>x.media_type==="movie").length} filmes</Text>
               </View>
-              {(()=>{ const watching=libraryTitles().filter(x=>x.media_type==="tv" && hasPendingReleasedEpisode(x));
-                const x=watching[0]; if (!x) return null;
-                const nextEp=nextEpisodes[x.id];
-                const done=watchedEpisodeCount(x.id);
-                const total=releasedInfo[x.id]?.releasedCount||done+1;
-                const pct=Math.min(100,Math.round(done/Math.max(total,1)*100));
-                const closingHint=seasonClosingHint(x.id,nextEp?.season);
-                const img=x.backdrop_path||x.poster_path;
-                return (
-                <View style={s.todayHero}>
-                  {img ? <CurtainImage uri={`https://image.tmdb.org/t/p/w780${img}`}
-                    style={s.todayHeroImg} /> : null}
-                  <View style={s.todayHeroShade}>
-                    <Text style={s.todayHeroEyebrow}>Próximo episódio</Text>
-                    <Tap onPress={()=>key&&openDetail(x)}>
-                      <Text style={s.todayHeroTitle} numberOfLines={2}>{x.title}</Text>
-                      <Text style={s.todayHeroEp} numberOfLines={2}>
-                        {nextEp ? `T${nextEp.season} E${nextEp.episode}${nextEp.name ? " · " + nextEp.name : ""}`
-                          : "Próximo episódio para assistir"}</Text>
-                    </Tap>
-                    <View style={[s.row,{alignItems:"center",flexWrap:"nowrap",marginTop:8}]}>
-                      <View style={{flex:1}}>
-                        <Text style={[s.amber,{color:C.amberLight}]}>{done}/{total} episódios lançados</Text>
-                        <View style={s.progressTrack}><View style={[s.progressFill,{width:pct+"%"}]} /></View>
-                        {closingHint ? <Text style={[s.closingHint,{color:"#ffffff",opacity:0.85}]}>{closingHint}</Text> : null}
-                      </View>
-                      <ConfirmPulse signal={done}>
-                      <Tap style={s.checkBtn} onPress={()=>markNextEpisode(x)}
-                        accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color:C.amberLight,fontWeight:"900",fontSize:18}}>✓</Text></Tap>
-                      </ConfirmPulse>
-                    </View>
-                  </View>
-                </View>); })()}
               <Text style={s.h2}>Assistindo · Próximo</Text>
               {(()=>{ const watching=libraryTitles().filter(x=>x.media_type==="tv" && hasPendingReleasedEpisode(x));
                 if (watching.length===0) return (
                   <Text style={[s.body,{textAlign:"center"}]}>Nenhum episódio lançado esperando por você. Quando sair um novo das suas séries, ele aparece aqui.</Text>);
-                if (watching.length===1) return (
-                  <Text style={s.sub}>O destaque acima é o seu próximo episódio. Marque o ✓ quando assistir.</Text>);
+
                 return (<>
-                  {watching.slice(1,30).map(x=>{
+                  {watching.slice(0,30).map(x=>{
                     const isMarking = marking && marking.id===x.id;
                     const stWhole=myStateRef.current["tv-"+x.id]||{};
                     const doneRaw=watchedEpisodeCount(x.id);
@@ -10353,10 +10318,6 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                     </View>
                     <Text style={s.amber}>›</Text>
                   </Tap>
-                  <View style={s.heroStatCard}>
-                    <Text style={s.heroNum}>{Number(watchedCount||0).toLocaleString("pt-BR")}</Text>
-                    <Text style={[s.sub,{textAlign:"center"}]}>episódios e filmes assistidos</Text>
-                  </View>
                   <View style={s.statsGrid}>
                     {[[watchedCount,"Assistidos"],[movieWatched.length,"Filmes"],[hours+"h","Tempo total"],
                       [followCounts.seguindo,"Seguindo"],[followCounts.seguidores,"Seguidores"],[comments,"Comentários"]].map(([n,label])=>(
@@ -11781,9 +11742,8 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     alignItems: "center", justifyContent: "center" },
   levelCard: { ...glassCard,
     borderRadius: L.radius, padding: SPACE.s, marginVertical: SPACE.xs },
-  statsGrid: { flexDirection: "row", flexWrap: "wrap", gap: SPACE.xs, marginVertical: SPACE.xs },
-  statBox: { width: "31%", ...glassCard, borderRadius: L.radius,
-    paddingVertical: SPACE.s, paddingHorizontal: SPACE.xs, alignItems: "center" },
+  statsGrid: { flexDirection: "row", flexWrap: "wrap", marginVertical: SPACE.xs, ...glassCard, borderRadius: L.radius, paddingVertical: SPACE.s },
+  statBox: { width: "33.33%", paddingVertical: SPACE.xs, paddingHorizontal: SPACE.xs, alignItems: "center" },
   statNum: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "900" },
   heroNum: { color: C.amberLight, fontSize: 40, lineHeight: 48, fontWeight: "900", letterSpacing: 0.2 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
@@ -11819,8 +11779,8 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     alignItems: "center", justifyContent: "center" },
   checkOn: { backgroundColor: C.amber, borderColor: C.amberLight },
   watchCard: { flexDirection: "row", gap: SPACE.s, alignItems: "center", marginVertical: SPACE.xs,
-    ...glassCard, borderRadius: L.radius,
-    padding: SPACE.s, position: "relative" },
+    borderBottomWidth: 1, borderBottomColor: C.border,
+    paddingVertical: SPACE.s, position: "relative" },
   sweep: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: L.radius, backgroundColor: C.amber },
   markCheck: { position: "absolute", top: SPACE.xs, right: SPACE.xs,
     alignItems: "center", justifyContent: "center" },
