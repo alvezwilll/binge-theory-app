@@ -19,6 +19,8 @@ let AppleAuth = null;
 try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
 let BlurView = null;
 try { BlurView = require("expo-blur").BlurView; } catch (err) {}
+let GlassView = null, isLiquidGlassAvailable = null;
+try { const g = require("expo-glass-effect"); GlassView = g.GlassView; isLiquidGlassAvailable = g.isLiquidGlassAvailable; } catch (err) {}
 let Sharing = null, FileSystem = null, ViewShot = null, DocumentPicker = null;
 try { DocumentPicker = require("expo-document-picker"); } catch (err) {}
 try { ViewShot = require("react-native-view-shot"); } catch (err) {}
@@ -547,6 +549,11 @@ function Glass({ style, children, intensity = 55, pointerEvents }) {
   const glassStyle = [{ overflow: "hidden",
     backgroundColor: T.glass,
     borderColor: T.glassBorder, borderWidth: 1 }, style];
+  if (GlassView && (!isLiquidGlassAvailable || isLiquidGlassAvailable())) {
+    return (<GlassView glassEffectStyle="regular" isInteractive
+      style={glassStyle} pointerEvents={pointerEvents}>
+      {children}</GlassView>);
+  }
   if (BlurView) {
     return (<BlurView intensity={intensity} tint={T.dark ? "dark" : "light"}
       style={glassStyle} pointerEvents={pointerEvents}>
@@ -9847,7 +9854,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:32</Text>
+        <Text style={s.brand}>● Binge Theory · v14:38</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
