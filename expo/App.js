@@ -9854,7 +9854,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:46</Text>
+        <Text style={s.brand}>● Binge Theory · v14:50 {GlassView && isLiquidGlassAvailable && isLiquidGlassAvailable() ? "· vidro nativo" : "· sem vidro"}</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
