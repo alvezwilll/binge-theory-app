@@ -20,6 +20,8 @@ try { AppleAuth = require("expo-apple-authentication"); } catch (err) {}
 let BlurView = null;
 try { BlurView = require("expo-blur").BlurView; } catch (err) {}
 let GlassView = null, isLiquidGlassAvailable = null;
+let SymbolView = null;
+try { SymbolView = require("expo-symbols").SymbolView; } catch (err) {}
 try { const g = require("expo-glass-effect"); GlassView = g.GlassView; isLiquidGlassAvailable = g.isLiquidGlassAvailable; } catch (err) {}
 let Sharing = null, FileSystem = null, ViewShot = null, DocumentPicker = null;
 try { DocumentPicker = require("expo-document-picker"); } catch (err) {}
@@ -9854,7 +9856,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v14:50 {GlassView && isLiquidGlassAvailable && isLiquidGlassAvailable() ? "· vidro nativo" : "· sem vidro"}</Text>
+        <Text style={s.brand}>● Binge Theory · v15:00</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11496,10 +11498,13 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               accessibilityHint="Segure para atalhos">
               <Animated.View style={tab === t
                 ? { transform: [{ scale: dockIconAnim }] } : null}>
+                {SymbolView ? <SymbolView name={{ "Hoje": "house.fill", "Buscar": "magnifyingglass",
+                     "Premiações": "star.fill", "Social": "person.2.fill", "Perfil": "person.crop.circle.fill" }[t]}
+                     size={24} tintColor={tab === t ? "#ffffff" : "rgba(255,255,255,0.55)"} /> :
                 <Text style={[s.tabIcon, tab === t && s.tabIconOn]}>
-                  {{ "Hoje": "⌂", "Calendário": "▦", "Buscar": "⌕",
+                  {{ "Hoje": "⌂", "Buscar": "⌕",
                      "Premiações": "★", "Social": "◎", "Perfil": "◉" }[t]}
-                </Text>
+                </Text>}
               </Animated.View>
               <Animated.View style={{ opacity: dockAnim.interpolate(
                 { inputRange: [0, 1], outputRange: [1, 0] }) }}>
@@ -11700,8 +11705,8 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     backgroundColor: C.actionOn, borderColor: C.borderAccent,
     borderWidth: 1 },
   tabIcon: { color: C.amberLight, fontSize: 22, fontWeight: "800", lineHeight: 26, width: 32, height: 26, textAlign: "center" },
-  tabText: { color: C.muted, fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
-  tabTextOn: { color: C.bone },
+  tabText: { color: "rgba(255,255,255,0.55)", fontWeight: "800", fontSize: TYPE.s, lineHeight: 16 },
+  tabTextOn: { color: "#ffffff" },
   tabIconOn: { color: C.amber },
   // Sheet de atalhos do dock (long-press): vidro acima do dock.
   dockSheetWrap: { position: "absolute", top: 0, left: 0, right: 0,
