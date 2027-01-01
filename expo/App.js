@@ -9573,7 +9573,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                         proceed();
                       }}>
                       <MorphIcon on={done} offGlyph="✓" onGlyph="✓"
-                        offStyle={{color:C.amber,fontWeight:"800",fontSize:16,lineHeight:24}}
+                        offStyle={{color:C.amberLight,fontWeight:"800",fontSize:18,lineHeight:24}}
                         onStyle={{color:C.onAmber,fontWeight:"800",fontSize:16,lineHeight:24}} />
                     </Tap>
                     </ConfirmPulse>
@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v06:55</Text>
+        <Text style={s.brand}>● Binge Theory · v06:58</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -9927,7 +9927,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <ConfirmPulse signal={done}>
                       <Tap style={s.checkBtn} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
-                        <Text style={{color:C.onAmber,fontWeight:"900",fontSize:16}}>✓</Text></Tap>
+                        <Text style={{color:C.amberLight,fontWeight:"900",fontSize:18}}>✓</Text></Tap>
                       </ConfirmPulse>
                     </View>
                   </View>
@@ -9979,7 +9979,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                       <Tap style={[s.checkBtn, isMarking && s.checkOn]} onPress={()=>markNextEpisode(x)}
                         accessibilityLabel="Marcar próximo episódio como assistido">
                         <MorphIcon on={!!isMarking} offGlyph="✓" onGlyph="✓"
-                          offStyle={{color:C.onAmber,fontWeight:"900",fontSize:16,lineHeight:24}}
+                          offStyle={{color:C.amberLight,fontWeight:"900",fontSize:18,lineHeight:24}}
                           onStyle={{color:C.onAmber,fontWeight:"900",fontSize:16,lineHeight:24}} />
                       </Tap>
                       </ConfirmPulse>
@@ -10162,7 +10162,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
                               commitState({...cur,[id]:{...(cur[id]||{}),
                                 watched:!(cur[id]||{}).watched}},[id]);
                             }}><MorphIcon on={done} offGlyph="✓" onGlyph="✓"
-                              offStyle={{color:C.amber,fontWeight:"800",fontSize:16,lineHeight:24}}
+                              offStyle={{color:C.amberLight,fontWeight:"800",fontSize:18,lineHeight:24}}
                               onStyle={{color:C.onAmber,fontWeight:"800",fontSize:16,lineHeight:24}} /></Tap>
                             </ConfirmPulse>
                             <ConfirmPulse on={pick}>
