@@ -9847,7 +9847,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v09:42</Text>
+        <Text style={s.brand}>● Binge Theory · v10:22</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
@@ -11785,7 +11785,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
   statBox: { width: "31%", ...glassCard, borderRadius: L.radius,
     paddingVertical: SPACE.s, paddingHorizontal: SPACE.xs, alignItems: "center" },
   statNum: { color: C.bone, fontSize: TYPE.m, lineHeight: 24, fontWeight: "900" },
-  heroNum: { color: C.amberLight, fontSize: TYPE.xl, lineHeight: 72, fontWeight: "900", letterSpacing: 0.2 },
+  heroNum: { color: C.amberLight, fontSize: 40, lineHeight: 48, fontWeight: "900", letterSpacing: 0.2 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   profilePosterCard: { width: 96, marginRight: SPACE.s },
   profilePoster: { width: 96, height: 144, borderRadius: L.poster, backgroundColor: C.petrol, borderColor: C.border, borderWidth: 1 },
@@ -11874,7 +11874,7 @@ function makeStyles(C) { const L = C.layout || { radius: 24, chip: 999,
     borderColor: C.border, borderWidth: 1 },
   finaleBadge: { position: "absolute", top: SPACE.xs, left: SPACE.xs, backgroundColor: "#050508d9",
     borderColor: C.amber, borderWidth: 1, borderRadius: 999, paddingHorizontal: SPACE.xs, paddingVertical: 0 },
-  todayHero: { height: 190, marginTop: SPACE.s, marginBottom: SPACE.s, borderRadius: R.card, overflow: "hidden", backgroundColor: C.petrol },
+  todayHero: { height: 150, marginTop: SPACE.s, marginBottom: SPACE.s, borderRadius: R.card, overflow: "hidden", backgroundColor: C.petrol },
   todayHeroImg: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   todayHeroShade: { flex: 1, justifyContent: "flex-end", padding: SPACE.m,
     backgroundColor: "rgba(5,5,8,0.42)" },
