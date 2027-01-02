@@ -77,10 +77,33 @@ function emailInlineError(email) {
     return "E-mail incompleto — confira o @ e o domínio (ex.: nome@email.com).";
   return "";
 }
-function passwordInlineError(password) {
+function passwordInlineError(password, min) {
+  const m = min || 6;
   if (!password) return "Digite sua senha.";
-  if (password.length < 6) return "Senha curta — mínimo 6 caracteres.";
+  if (password.length < m) return "Senha curta — mínimo " + m + " caracteres.";
   return "";
+}
+// Recuperação de senha (02/01/2027): o link do e-mail volta por
+// deep link bingetheory://auth/recovery com os tokens no hash
+// (#access_token=…&refresh_token=…&type=recovery) ou erro
+// (?error=…&error_code=otp_expired). Parse puro, sem logar ninguém:
+// quem decide é handleRecoveryUrl dentro do App.
+function parseRecoveryUrl(url) {
+  const u = String(url || "");
+  if (!u.startsWith("bingetheory://")) return null;
+  const hash = u.split("#")[1] || "";
+  const query = (u.split("#")[0].split("?")[1]) || "";
+  const params = new URLSearchParams(query);
+  new URLSearchParams(hash).forEach((v, k) => params.set(k, v));
+  const isRecovery = u.includes("auth/recovery") ||
+    params.get("type") === "recovery";
+  if (!isRecovery) return null;
+  if (params.get("error") || params.get("error_code"))
+    return { error: params.get("error_code") || params.get("error") };
+  const access = params.get("access_token");
+  if (!access) return { error: "sem_token" };
+  return { access_token: access,
+    refresh_token: params.get("refresh_token") || "" };
 }
 function usernameInlineError(username) {
   const u = cleanUsernameInput(username);
@@ -3285,6 +3308,13 @@ export default function App() {
   const [authTouched, setAuthTouched] = useState({});
   const [authShake, setAuthShake] = useState({ email: 0, password: 0 });
   const [authAction, setAuthAction] = useState("");
+  // Recuperação: sessão separada da sessão normal — nunca entra em
+  // setSession/AsyncStorage nem sincroniza antes de trocar a senha.
+  const [recovery, setRecovery] = useState(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [newPassword2, setNewPassword2] = useState("");
+  const [recoveryMsg, setRecoveryMsg] = useState("");
+  const [recoveryTouched, setRecoveryTouched] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const syncBusyCount = useRef(0);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -4318,10 +4348,112 @@ export default function App() {
     }
     authBusyRef.current = true; setAuthBusy(true); setAuthAction("recover");
     try {
-      await sbAuth("recover", { email: cleanEmailInput(email) });
-      setAuthMsg("Link de recuperação enviado. Confere seu e-mail.");
+      await sbAuth("recover?redirect_to=" +
+        encodeURIComponent("bingetheory://auth/recovery"),
+        { email: cleanEmailInput(email) });
+      setAuthMsg("Link de recuperação enviado. Confere seu e-mail e toca no link — ele abre o app direto na tela de nova senha.");
     } catch (e) { setAuthMsg(e.message); }
     finally { authBusyRef.current = false; setAuthBusy(false); setAuthAction(""); }
+  }
+  function closeRecovery(msg) {
+    const rec = recovery;
+    setRecovery(null); setNewPassword(""); setNewPassword2("");
+    setRecoveryMsg(""); setRecoveryTouched(false);
+    // Revoga a sessão de recuperação no servidor: token descartado
+    // não continua válido até expirar sozinho.
+    if (rec?.access_token) {
+      fetch(`${sbUrl}/auth/v1/logout`, { method: "POST",
+        headers: { apikey: sbKey,
+          Authorization: `Bearer ${rec.access_token}` } }).catch(() => {});
+    }
+    if (!sessionRef.current) {
+      setShowLogin(true); setAuthMode("entrar"); setEmailOpen(true);
+      emailFormAnim.setValue(1);
+    }
+    if (msg) setAuthMsg(msg);
+  }
+  async function handleRecoveryUrl(url) {
+    const parsed = parseRecoveryUrl(url);
+    if (!parsed) return;
+    setNewPassword(""); setNewPassword2(""); setRecoveryTouched(false);
+    if (parsed.error) {
+      setRecovery({ error: parsed.error });
+      setRecoveryMsg("Este link expirou ou já foi usado. Pede um novo link de recuperação e toca nele assim que chegar.");
+      return;
+    }
+    setRecovery(parsed); setRecoveryMsg("");
+    // Valida já: link expirado mostra erro aqui, não depois de
+    // digitar a senha. Sem rede não condena o link — o PUT decide.
+    try {
+      const r = await fetch(`${sbUrl}/auth/v1/user`, {
+        headers: { apikey: sbKey,
+          Authorization: `Bearer ${parsed.access_token}` } });
+      if (r.status === 401 || r.status === 403) {
+        setRecovery({ error: "expirado" });
+        setRecoveryMsg("Este link expirou ou já foi usado. Pede um novo link de recuperação e toca nele assim que chegar.");
+        return;
+      }
+      if (r.ok) {
+        const user = await r.json().catch(() => null);
+        if (user?.email) setRecovery((prev) =>
+          prev?.access_token === parsed.access_token
+            ? { ...prev, email: user.email } : prev);
+      }
+    } catch (e) {}
+  }
+  useEffect(() => {
+    // App fechado: getInitialURL. App aberto: evento 'url'.
+    Linking.getInitialURL().then((url) => {
+      if (url) handleRecoveryUrl(url);
+    }).catch(() => {});
+    const sub = Linking.addEventListener("url", (ev) => {
+      if (ev?.url) handleRecoveryUrl(ev.url);
+    });
+    return () => { try { sub.remove(); } catch (e) {} };
+  }, []);
+  async function submitNewPassword() {
+    if (authBusyRef.current || !recovery?.access_token) return;
+    setRecoveryTouched(true);
+    if (passwordInlineError(newPassword, 8)) {
+      setRecoveryMsg("A nova senha precisa de pelo menos 8 caracteres.");
+      return;
+    }
+    if (newPassword !== newPassword2) {
+      setRecoveryMsg("As duas senhas não conferem — digita a mesma nos dois campos.");
+      return;
+    }
+    authBusyRef.current = true; setAuthBusy(true);
+    setAuthAction("nova-senha"); setRecoveryMsg("");
+    try {
+      const r = await fetch(`${sbUrl}/auth/v1/user`, {
+        method: "PUT",
+        headers: { apikey: sbKey, "Content-Type": "application/json",
+          Authorization: `Bearer ${recovery.access_token}` },
+        body: JSON.stringify({ password: newPassword }) });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 401 || r.status === 403) {
+        setRecovery({ error: "expirado" });
+        setRecoveryMsg("Este link expirou ou já foi usado. Pede um novo link de recuperação e toca nele assim que chegar.");
+        return;
+      }
+      if (!r.ok) {
+        setRecoveryMsg(d.msg || d.error_description || d.message ||
+          "Não consegui trocar a senha agora. Tenta de novo.");
+        return;
+      }
+      // Sucesso: NÃO loga direto com o token de recuperação. Revoga
+      // essa sessão e volta ao login — entrar com a senha nova prova
+      // que ela funciona e evita sincronizar biblioteca de outra
+      // conta neste aparelho sem a pessoa perceber.
+      if (recovery.email) setEmail(recovery.email);
+      setPassword("");
+      closeRecovery("Senha trocada. Entra com a nova senha.");
+      showToast("Senha trocada", "Entra com a nova senha.");
+    } catch (e) {
+      setRecoveryMsg("Sem conexão para trocar a senha. Confere a internet e tenta de novo — o link continua válido por pouco tempo.");
+    } finally {
+      authBusyRef.current = false; setAuthBusy(false); setAuthAction("");
+    }
   }
   async function signIn() {
     if (authBusyRef.current) return;
@@ -4346,10 +4478,10 @@ export default function App() {
   async function signUp() {
     if (!termsOk) { setAuthMsg("Para criar conta, aceite os Termos de Uso."); return; }
     if (authBusyRef.current) return;
-    if (emailInlineError(email) || passwordInlineError(password)) {
+    if (emailInlineError(email) || passwordInlineError(password, 8)) {
       setAuthTouched({ email: true, password: true });
-      bumpAuthShake(!!emailInlineError(email), !!passwordInlineError(password));
-      setAuthMsg("Confira o e-mail e a senha (mínimo 6 caracteres)."); return;
+      bumpAuthShake(!!emailInlineError(email), !!passwordInlineError(password, 8));
+      setAuthMsg("Confira o e-mail e a senha (mínimo 8 caracteres)."); return;
     }
     authBusyRef.current = true; setAuthBusy(true); setAuthAction("criar");
     try {
@@ -9049,6 +9181,96 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
   // trending; sem rede, glow do tema), Apple/Google primeiro em
   // botões grandes, e-mail expande, selo de último login, copy
   // curta. Fluxos de auth intactos; nunca Facebook.
+  // Tela de nova senha (link de recuperação): vem antes do login e
+  // do app, logado ou não, e não sincroniza nada.
+  if (recovery) {
+    return (
+      <SafeAreaView style={s.root}>
+        <StatusBar style="light" />
+        <ThemeBackground />
+        <View pointerEvents="none" style={s.loginVeil} />
+        <KeyboardAvoidingView style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView contentContainerStyle={s.loginScroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
+          <View style={s.loginMark} accessibilityLabel="Binge Theory">
+            <Text style={s.loginMarkCut}>✂</Text>
+          </View>
+          <Text style={s.loginTitle}>Nova senha</Text>
+          <Text style={s.loginTagline}>
+            {recovery.error
+              ? "Este link não vale mais."
+              : recovery.email
+                ? "Para a conta " + recovery.email + "."
+                : "Escolhe uma senha nova para a tua conta."}
+          </Text>
+          {recovery.error ? (
+            <View style={s.loginActions}>
+              {recoveryMsg ? <Text style={s.loginMsg}>{recoveryMsg}</Text> : null}
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Pedir novo link de recuperação"
+                style={[s.bigPrimary, { flexDirection: "row" }]}
+                onPress={() => closeRecovery(
+                  "Escreve teu e-mail e toca em Esqueci a senha para receber um link novo.")}>
+                <Text style={s.bigPrimaryText}>Pedir novo link</Text>
+              </Tap>
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Cancelar recuperação"
+                style={s.loginGuest} onPress={() => closeRecovery("")}>
+                <Text style={s.loginGuestText}>Cancelar</Text>
+              </Tap>
+            </View>
+          ) : (
+            <View style={s.loginActions}>
+              <TextInput style={s.search} placeholder="Nova senha (mínimo 8)"
+                placeholderTextColor={C.muted}
+                accessibilityLabel="Nova senha"
+                value={newPassword} onChangeText={setNewPassword}
+                secureTextEntry autoCapitalize="none" autoCorrect={false}
+                textContentType="newPassword"
+                onBlur={() => setRecoveryTouched(true)} />
+              {recoveryTouched && passwordInlineError(newPassword, 8) ? (
+                <Text style={s.loginFieldError}>
+                  {passwordInlineError(newPassword, 8)}</Text>) : null}
+              <TextInput style={s.search} placeholder="Repete a nova senha"
+                placeholderTextColor={C.muted}
+                accessibilityLabel="Repete a nova senha"
+                value={newPassword2} onChangeText={setNewPassword2}
+                secureTextEntry autoCapitalize="none" autoCorrect={false}
+                textContentType="newPassword"
+                onSubmitEditing={submitNewPassword} />
+              {recoveryTouched && newPassword2 &&
+                newPassword !== newPassword2 ? (
+                <Text style={s.loginFieldError}>
+                  As duas senhas não conferem.</Text>) : null}
+              {recoveryMsg ? <Text style={s.loginMsg}>{recoveryMsg}</Text> : null}
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Salvar nova senha"
+                accessibilityState={{ disabled: authBusy, busy: authBusy }}
+                style={[s.bigPrimary, { flexDirection: "row" },
+                  authBusy && { opacity: 0.5 }]}
+                onPress={submitNewPassword}>
+                <BusyMark busy={authBusy && authAction === "nova-senha"}
+                  color={C.onAmber} />
+                <Text style={s.bigPrimaryText}>
+                  {authBusy && authAction === "nova-senha"
+                    ? "Salvando…" : "Salvar nova senha"}
+                </Text>
+              </Tap>
+              <Tap disabled={authBusy} accessibilityRole="button"
+                accessibilityLabel="Cancelar recuperação"
+                style={s.loginGuest} onPress={() => closeRecovery("")}>
+                <Text style={s.loginGuestText}>Cancelar</Text>
+              </Tap>
+            </View>
+          )}
+        </ScrollView>
+        </KeyboardAvoidingView>
+        {toastNode}
+      </SafeAreaView>
+    );
+  }
   if (onboardStep === null && authReady && !session && (showLogin || !guestOk)) {
     const loginBackdrop = (items || []).find((x) => x.backdrop_path)?.backdrop_path;
     const amb = ambientLight();
@@ -9145,8 +9367,8 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
               onBlur={() => setAuthTouched((p) => ({ ...p, password: true }))} />
             </ShakeOnError>
             {(authTouched.password || password.length > 0) &&
-              passwordInlineError(password) ? (
-              <Text style={s.loginFieldError}>{passwordInlineError(password)}</Text>) : null}
+              passwordInlineError(password, authMode === "criar" ? 8 : 6) ? (
+              <Text style={s.loginFieldError}>{passwordInlineError(password, authMode === "criar" ? 8 : 6)}</Text>) : null}
             {authMode === "criar" ? (
               <Tap style={[s.row, { alignItems: "center" }]}
                 accessibilityRole="checkbox"
@@ -9856,7 +10078,7 @@ crew: (credits.crew||[]).filter(c=>["Director","Writer","Producer","Creator"].in
         transform: [{ translateX: tabAnim.interpolate(
           { inputRange: [0, 1], outputRange: [22 * tabDirRef.current, 0] }) }] }}>
       <View style={[s.pad, tab === "Buscar" && { paddingBottom: 2 }]}>
-        <Text style={s.brand}>● Binge Theory · v16:20</Text>
+        <Text style={s.brand}>● Binge Theory · v02:40</Text>
         <Text style={s.h1}>{tab}</Text>
         {tab === "Buscar" && (
           <>
